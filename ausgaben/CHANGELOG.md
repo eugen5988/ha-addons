@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.22.0
+
+- Trade-Republic-Anmeldung: Knopf „Trade Republic öffnen“ wechselt direkt in die TR-App zum Bestätigen. Hat das einmal geklappt, wechselt die App bei künftigen Anmeldungen automatisch.
+
 ## 1.21.1
 
 - Beim Bearbeiten eines Eintrags ist „Für … künftig genauso einordnen“ jetzt standardmäßig aus und wird nur bei Bedarf angehakt.
