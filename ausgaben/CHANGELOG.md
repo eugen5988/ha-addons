@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.21.1
+
+- Beim Bearbeiten eines Eintrags ist „Für … künftig genauso einordnen“ jetzt standardmäßig aus und wird nur bei Bedarf angehakt.
+
 ## 1.21.0
 
 - Fix & variabel → Jahr: neues Diagramm **Jahresvergleich** mit Fix- und variablen Kosten je Kalenderjahr (bis zu 10 Jahre). Jahr antippen zeigt Summen und Ø pro Monat, „Öffnen“ springt in dieses Jahr.
