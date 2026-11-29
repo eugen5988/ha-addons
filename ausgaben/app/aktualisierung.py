@@ -71,7 +71,16 @@ def _repo_datei(name):
     m = re.search(r"github\.com/([^/\s]+)/([^/\s]+)/tree/([^/\s]+)/([^\s]+)", konfig)
     if not m:
         return None
-    url = f"https://raw.githubusercontent.com/{m.group(1)}/{m.group(2)}/{m.group(3)}/{m.group(4).strip('/')}/{name}?t={int(time.time())}"
+    besitzer, repo, zweig, ordner_im_repo = m.group(1), m.group(2), m.group(3), m.group(4).strip("/")
+    # Zuerst die GitHub-API (liefert sofort den neuesten Stand), sonst raw.githubusercontent.com (bis ~5 Min. Cache)
+    try:
+        r = httpx.get(f"https://api.github.com/repos/{besitzer}/{repo}/contents/{ordner_im_repo}/{name}?ref={zweig}",
+                      timeout=10, headers={"Accept": "application/vnd.github.raw"})
+        if r.status_code == 200:
+            return r.text
+    except httpx.HTTPError:
+        pass
+    url = f"https://raw.githubusercontent.com/{besitzer}/{repo}/{zweig}/{ordner_im_repo}/{name}?t={int(time.time())}"
     return httpx.get(url, timeout=10, headers={"Cache-Control": "no-cache"}).text
 
 
@@ -179,6 +188,13 @@ def installieren(mit_backup=False):
             log.warning("Update fehlgeschlagen: %s", e)
 
     threading.Thread(target=los, daemon=True).start()
+    return stand
+
+
+def neuerungen_nachladen():
+    """Update bekannt, aber Neuerungen fehlen (GitHub lieferte kurz einen alten Stand): erneut holen."""
+    if stand["verfuegbar"] and not stand["neu"] and stand.get("installiert") and stand.get("neueste"):
+        stand["neu"] = _changelog_neu(stand["installiert"], stand["neueste"])
     return stand
 
 

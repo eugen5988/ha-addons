@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.22.1
+
+- Update-Hinweis zeigt die Neuerungen jetzt zuverlässig: Sie werden direkt über die GitHub-Schnittstelle geholt (ohne Zwischenspeicher-Verzögerung) und beim Öffnen von „Version & Änderungen“ nachgeladen, falls sie noch fehlen.
+
 ## 1.22.0
 
 - Trade-Republic-Anmeldung: Knopf „Trade Republic öffnen“ wechselt direkt in die TR-App zum Bestätigen. Hat das einmal geklappt, wechselt die App bei künftigen Anmeldungen automatisch.
