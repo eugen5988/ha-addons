@@ -1860,9 +1860,12 @@ function trAnmelden(pin = "", danach = null, speichern = false) {
         try { zeigen(await api("tr/login", { method: "POST", body: { code: $("#tl-code")?.value || "" } })); } catch (err) { zeigen({ zustand: "fehler", meldung: err.message }); }
       };
     } else if (s.zustand === "warte") {
-      box.innerHTML = `<div style="text-align:center;padding:18px 0"><div style="font-size:44px">📲</div><p style="font-size:17px;font-weight:600;margin:8px 0">In der Trade-Republic-App bestätigen</p><p class="leise">Die Anfrage ist gerade auf deinem Handy angekommen.</p></div>
-        <div class="knopfreihe"><button class="knopf zweit" id="tl-zu">Schließen</button></div>`;
+      box.innerHTML = `<div style="text-align:center;padding:18px 0"><div style="font-size:44px">📲</div><p style="font-size:17px;font-weight:600;margin:8px 0">In der Trade-Republic-App bestätigen</p><p class="leise">Die Anfrage ist gerade auf deinem Handy angekommen. Danach hierher zurückkehren.</p></div>
+        <div class="knopfreihe"><a class="knopf" id="tl-app" href="${TR_APP}">Trade Republic öffnen</a><button class="knopf zweit" id="tl-zu">Schließen</button></div>`;
       $("#tl-zu").onclick = sheetSchliessen;
+      // Hat das Öffnen schon einmal geklappt (App ging in den Hintergrund), wechselt die App künftig selbst
+      $("#tl-app").addEventListener("click", trAppMerken);
+      if (trAppGeht()) setTimeout(() => { if (!$("#sheet").hidden && $("#tl-app")) location.href = TR_APP; }, 600);
     } else {
       laeuft = false;
       const ok = s.zustand === "ok";
@@ -2550,6 +2553,14 @@ async function allesAktualisieren() {
   } finally {
     aktualisiertGerade = false;
   }
+}
+// Trade-Republic-App öffnen (eigenes URL-Schema der App). Ob es klappt, merkt sich die App am Wechsel in den Hintergrund.
+const TR_APP = "traderepublic://";
+function trAppGeht() { try { return localStorage.getItem("tr_app_oeffnen") === "1"; } catch (_) { return false; } }
+function trAppMerken() {
+  const weg = () => { if (document.hidden) { try { localStorage.setItem("tr_app_oeffnen", "1"); } catch (_) { /* egal */ } } };
+  document.addEventListener("visibilitychange", weg, { once: true });
+  setTimeout(() => document.removeEventListener("visibilitychange", weg), 2500);
 }
 // Nach einer Neuanmeldung ruft der Server Trade Republic von selbst ab; hier auf das Ergebnis warten.
 async function trBeobachten(vorher, bis = Date.now() + 5 * 60000) {
