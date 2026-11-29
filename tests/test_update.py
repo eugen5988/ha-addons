@@ -89,6 +89,10 @@ pruef("Installierte Version fehlt im Changelog: trotzdem nur Neueres",
       [x["version"] for x in aktualisierung._changelog_neu("1.0.5", "1.1.0")] == ["1.1.0"])
 pruef("Öffentlicher Stand ohne Entität", "entitaet" not in aktualisierung.oeffentlich())
 
+aktualisierung.stand["neu"] = []  # GitHub lieferte kurz einen alten Stand
+aktualisierung.neuerungen_nachladen()
+pruef("Fehlende Neuerungen werden beim Öffnen nachgeladen", [x["version"] for x in aktualisierung.stand["neu"]] == ["1.1.0", "1.0.1"])
+
 aktualisierung.installieren(mit_backup=True)
 for _ in range(50):
     if any(a[1] == "/services/update/install" for a in AUFRUFE):

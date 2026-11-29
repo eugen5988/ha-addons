@@ -872,6 +872,7 @@ def changelog():
 
 @app.get("/api/version")
 def version_info():
+    aktualisierung.neuerungen_nachladen()
     return {"version": addon_version(), "aenderungen": changelog(), "update": aktualisierung.oeffentlich()}
 
 
