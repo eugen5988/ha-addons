@@ -365,6 +365,8 @@ def eintrag_aufteilen(eid: int, d: dict = Body(...)):
     if abs(sum(betraege) - e["betrag"]) > 0.009:
         raise HTTPException(422, f"Die Teile ergeben {sum(betraege):.2f}, das Original {e['betrag']:.2f}")
 
+    original = e.get("betrag_original") if e.get("betrag_original") is not None else e["betrag"]
+
     def ausfuehren(c):
         jetzt = db.jetzt_iso()
         kurs = e["kurs"]
@@ -374,16 +376,16 @@ def eintrag_aufteilen(eid: int, d: dict = Body(...)):
                      (t.get("bezeichnung") or e["bezeichnung"])[:120])
             if n == 0:
                 c.execute("UPDATE eintraege SET betrag=?, betrag_eur=?, kategorie_id=?, bezeichnung=?, pruefen=0, "
-                          "kategorisiert_durch='nutzer', geaendert=? WHERE id=?", (*werte, jetzt, eid))
+                          "kategorisiert_durch='nutzer', betrag_original=?, geaendert=? WHERE id=?", (*werte, original, jetzt, eid))
                 ids.append(eid)
             else:
                 ref = f'{e["quelle_ref"]}#{n}' if e["quelle_ref"] else None
                 ids.append(c.execute(
                     "INSERT INTO eintraege(datum, betrag, betrag_eur, kategorie_id, bezeichnung, waehrung, kurs, notiz, "
-                    "konto_id, quelle, quelle_ref, haendler_roh, pruefen, kategorisiert_durch, erstellt, geaendert) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,'nutzer',?,?)",
+                    "konto_id, quelle, quelle_ref, haendler_roh, pruefen, kategorisiert_durch, betrag_original, erstellt, geaendert) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,'nutzer',?,?,?)",
                     (e["datum"], *werte, e["waehrung"], kurs, e["notiz"], e["konto_id"], e["quelle"], ref,
-                     e["haendler_roh"], jetzt, jetzt)).lastrowid)
+                     e["haendler_roh"], original, jetzt, jetzt)).lastrowid)
         return ids
 
     ids = db.transaktion(ausfuehren)

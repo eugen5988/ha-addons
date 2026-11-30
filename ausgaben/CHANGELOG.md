@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.23.0
+
+- Wischen nach rechts markiert einen Eintrag als „noch offen“ (violett „Offen“); bei einem offenen Eintrag nimmt dieselbe Geste die Markierung wieder weg („Erledigt“).
+- In allen Fenstern bleibt die obere Leiste mit „Abbrechen“ und „Sichern“ beim Scrollen sichtbar.
+- Aufgeteilte Einträge zeigen den ursprünglichen Betrag („Aufgeteilt aus 28,44 €“), auch nach mehrfachem Aufteilen.
+- Aufteilen: Wird ein Betrag in einem weiteren Teil eingetragen, rechnet sich der erste Teil automatisch auf den Rest herunter.
+
 ## 1.22.1
 
 - Update-Hinweis zeigt die Neuerungen jetzt zuverlässig: Sie werden direkt über die GitHub-Schnittstelle geholt (ohne Zwischenspeicher-Verzögerung) und beim Öffnen von „Version & Änderungen“ nachgeladen, falls sie noch fehlen.

@@ -118,6 +118,11 @@ button { cursor: pointer; }
   background: #D93A2F; color: #fff; font: inherit; font-size: 15px; font-weight: 600; transition: width .22s ease; }
 .wisch-loeschen span { flex: 0 0 88px; text-align: center; }
 .wisch.voll .wisch-loeschen span { flex-basis: auto; padding-left: 22px; }
+.wisch-offen { position: absolute; top: 0; left: 0; bottom: 0; width: 0; overflow: hidden; border: 0; padding: 0;
+  margin: 0; border-radius: 0; -webkit-appearance: none; display: flex; align-items: center; justify-content: flex-end;
+  background: #8E7CC3; color: #fff; font: inherit; font-size: 15px; font-weight: 600; transition: width .22s ease, background .15s; }
+.wisch-offen span { flex: 0 0 88px; text-align: center; }
+.wisch.bereit .wisch-offen { background: #5B3FB0; }
 .wisch.weg { height: 0 !important; transition: height .28s ease; border-top-color: transparent; }
 .eintrag .ic { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-size: 18px; }
 .eintrag .titel, .eintrag .unter { display: block; }
@@ -233,7 +238,8 @@ button { cursor: pointer; }
 @keyframes hoch { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #sheet { animation: none; } }
 .griff { width: 38px; height: 5px; border-radius: 3px; background: var(--linie); margin: 2px auto 10px; }
-.sheet-kopf { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.sheet-kopf { display: flex; align-items: center; justify-content: space-between; margin: 0 -16px 4px; padding: 6px 16px;
+  position: sticky; top: -8px; z-index: 5; background: var(--grund); }
 .sheet-kopf h3 { margin: 0; font-size: 17px; }
 .sheet-kopf button { border: 0; background: none; color: var(--akzent); font-size: 16px; padding: 6px 0; }
 .sheet-kopf button.fett { font-weight: 700; }
