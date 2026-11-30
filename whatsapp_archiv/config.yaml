@@ -1,5 +1,5 @@
 name: WhatsApp-Archiv
-version: "1.0.1"
+version: "1.1.0"
 slug: whatsapp_archiv
 description: Medien-Viewer für ein WhatsApp-Archiv auf dem NAS – Fotos, Videos, Sprachnachrichten und Dokumente je Chat
 url: https://github.com/eugen5988/ha-addons/tree/main/whatsapp_archiv
@@ -17,6 +17,12 @@ ports:
   8099/tcp: null
 ports_description:
   8099/tcp: Direkter Zugriff als iPhone-Web-App (nur mit Zugriffs-Token)
+homeassistant_api: true
+hassio_api: true
+hassio_role: manager
+backup_exclude:
+  - "cache"
+  - "cache/*"
 map:
   - type: media
     read_only: true
@@ -25,6 +31,14 @@ map:
 options:
   archiv_pfad: ""
   zugriffs_token: ""
+  nas_ip: ""
+  nas_mac: ""
+  nas_einschalten_entity: ""
+  grosse_vorschauen_lokal: false
 schema:
   archiv_pfad: str?
   zugriffs_token: password?
+  nas_ip: str?
+  nas_mac: str?
+  nas_einschalten_entity: str?
+  grosse_vorschauen_lokal: bool
