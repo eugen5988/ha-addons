@@ -44,6 +44,14 @@ header a,header button{color:#fff;background:none;border:0;font-size:16px;paddin
 #lb .bar a,#lb .bar button{color:#fff;background:rgba(255,255,255,.15);border:0;border-radius:8px;padding:6px 10px;font-size:14px;text-decoration:none}
 #lb .st{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden}
 #lb .st img,#lb .st video{max-width:100%;max-height:100%;object-fit:contain}
+#lb .note{display:none;color:#fff;background:rgba(255,255,255,.12);margin:0 12px;border-radius:8px;padding:8px 12px;font-size:13px;align-items:center;gap:10px}
+#lb .note.on{display:flex}#lb .note span{flex:1}
+#lb .note button,#nasbar button{border:0;border-radius:8px;padding:7px 12px;font-size:14px;font-weight:600;background:var(--acc);color:#fff;white-space:nowrap}
+#nasbar{position:fixed;left:0;right:0;bottom:0;z-index:15;display:none;align-items:center;gap:10px;background:#3a3a3c;color:#fff;
+ padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);font-size:14px;box-shadow:0 -2px 8px rgba(0,0,0,.25)}
+#nasbar.on{display:flex}#nasbar span{flex:1}
+body.off{padding-bottom:70px}
+.tile img.broken{visibility:hidden}
 #lb .cap{color:#ddd;font-size:14px;padding:8px 14px calc(env(safe-area-inset-bottom) + 10px);white-space:pre-wrap;max-height:25vh;overflow:auto}
 #lb .nav{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.15);border:0;color:#fff;font-size:26px;width:44px;height:64px;border-radius:8px}
 #lb .prev{left:6px}#lb .next{right:6px}
@@ -56,10 +64,10 @@ header a,header button{color:#fff;background:none;border:0;font-size:16px;paddin
 #ov .bar button,#ov .bar a{color:#fff;background:rgba(255,255,255,.15);border:0;border-radius:8px;padding:6px 10px;font-size:14px;text-decoration:none}
 #ov iframe{flex:1;border:0;width:100%;background:#fff}
 </style></head><body>
-<div id="app"></div>
+<div id="app"></div><div id="nasbar"></div>
 <div id="ov"><div class="bar"><button id="ovx">✕</button><b id="ovt"></b><a id="ovo" target="_blank">Neuer Tab</a></div><iframe id="ovf"></iframe></div>
 <div id="lb"><div class="bar"><button id="lbx">✕</button><div class="i"><b id="lbw"></b><span id="lbd"></span></div><a id="lbo" target="_blank">Öffnen</a></div>
-<div class="st" id="lbs"></div><div class="cap" id="lbc"></div><button class="nav prev" id="lbp">‹</button><button class="nav next" id="lbn">›</button></div>
+<div class="st" id="lbs"></div><div class="note" id="lbnote"></div><div class="cap" id="lbc"></div><button class="nav prev" id="lbp">‹</button><button class="nav next" id="lbn">›</button></div>
 <script>
 const $=s=>document.querySelector(s);
 /* Zugriffs-Token (nur für direkten Aufruf ohne Home Assistant): ?t=… merken und als Cookie mitsenden */
@@ -113,7 +121,7 @@ async function chat(id,tab,year){const c=WA_CHATS.find(x=>x.id==id);if(!c){locat
   for(;pos<end;pos++){const it=items[pos];const d=new Date(it[2]*1000);const m=`${MON[d.getMonth()]} ${d.getFullYear()}`;
    if(m!==lastM){lastM=m;h+=`<div class="mh">${m}</div>`;}
    const u=url(it[0]);
-   if(tab==="i")h+=`<div class="tile" data-i="${pos}"><img loading="lazy" decoding="async" src="${it[6]?url(it[6]):u}" alt=""></div>`;
+   if(tab==="i")h+=`<div class="tile" data-i="${pos}"><img loading="lazy" decoding="async" src="${it[6]?url(it[6]):u}" alt="" onerror="this.classList.add('broken')"></div>`;
    else if(tab==="v")h+=it[6]?`<div class="tile" data-i="${pos}"><img loading="lazy" decoding="async" src="${url(it[6])}" alt=""><span class="b">▶</span></div>`
      :`<div class="tile" data-i="${pos}"><video muted playsinline preload="none" data-src="${u}#t=0.5"></video><span class="b">▶</span></div>`;
    else if(tab==="a")h+=`<div class="item"><div class="t"><div class="n">🎤 ${esc(it[3])}</div><div class="s">${dt(it[2],1)}</div><audio controls preload="none" src="${u}"></audio></div><a href="${u}" class="ext" data-n="${esc(it[3])}">Öffnen</a></div>`;
@@ -126,7 +134,8 @@ async function chat(id,tab,year){const c=WA_CHATS.find(x=>x.id==id);if(!c){locat
  if(window._io)window._io.disconnect();
  window._io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting))fill();},{rootMargin:"1500px"});
  window._io.observe($("#sent"));
- if(!visual)body.onclick=e=>{const a=e.target.closest("a.ext");if(a){e.preventDefault();overlay(a.getAttribute("href"),a.dataset.n);}};
+ if(!visual)body.onclick=e=>{const a=e.target.closest("a.ext");if(a){e.preventDefault();if(OFF())return nasHint();overlay(a.getAttribute("href"),a.dataset.n);}};
+ if(tab==="a")body.addEventListener("play",e=>{if(OFF()){e.target.pause();nasHint();}},true);
  if(visual)box.onclick=e=>{const t=e.target.closest(".tile");if(t)openLB(+t.dataset.i);};
  window.scrollTo(0,0);}
 const vio=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){const v=e.target;v.src=v.dataset.src;v.preload="metadata";v.removeAttribute("data-src");vio.unobserve(v);}}),{rootMargin:"300px"});
@@ -135,11 +144,17 @@ const vio=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){const
 let li=0;const lb=$("#lb");
 function openLB(i){li=i;lb.classList.add("on");document.body.style.overflow="hidden";showLB();}
 function closeLB(){lb.classList.remove("on");document.body.style.overflow="";$("#lbs").innerHTML="";}
-function showLB(){const it=cur.items[li];if(!it)return;const u=url(it[0]);
+function showLB(){const it=cur.items[li];if(!it)return;const u=url(it[0]);const note=$("#lbnote");
+ $("#lbw").textContent=it[3];$("#lbd").textContent=`${dt(it[2],1)} · ${li+1}/${cur.items.length}`;$("#lbc").textContent=it[4]||"";
+ if(OFF()){ /* NAS aus: Vorschau (groß, falls vorhanden) statt Original */
+  const th=it[6]?url(it[6]):"",lg=it[6]&&ST.large?url("large/"+it[6].slice(7)):"";
+  $("#lbs").innerHTML=th?`<img src="${lg||th}" alt=""${lg?` onerror="this.onerror=null;this.src='${th}'"`:""}>`:`<div style="color:#aaa">Keine Vorschau vorhanden</div>`;
+  note.innerHTML=`<span>${it[1]==="v"?"Video":"Original"} nur bei eingeschaltetem NAS verfügbar.</span>`+(ST.wake&&!ST.waking?`<button class="wakeb">NAS einschalten</button>`:ST.waking?`<span>⏳ NAS startet …</span>`:"");
+  note.classList.add("on");$("#lbo").style.display="none";return;}
+ note.classList.remove("on");$("#lbo").style.display="";
  if(it[1]==="v")$("#lbs").innerHTML=`<video src="${u}" controls playsinline autoplay${it[6]?` poster="${url(it[6])}"`:""}></video>`;
  else{$("#lbs").innerHTML=`<img src="${it[6]?url(it[6]):u}" alt="">`;if(it[6]){const im=new Image();im.onload=()=>{const c=$("#lbs img");if(c&&cur.items[li]===it)c.src=u;};im.src=u;}}
- $("#lbw").textContent=it[3];$("#lbd").textContent=`${dt(it[2],1)} · ${li+1}/${cur.items.length}`;
- $("#lbc").textContent=it[4]||"";$("#lbo").href=u;
+ $("#lbo").href=u;
  if(EMB){$("#lbo").setAttribute("download",it[0].split("/").pop());$("#lbo").removeAttribute("target");$("#lbo").textContent="Sichern";}
  [li-1,li+1].forEach(j=>{const n=cur.items[j];if(n&&n[1]==="i"){const im=new Image();im.src=url(n[0]);}});}
 function step(d){const j=li+d;if(j>=0&&j<cur.items.length){li=j;showLB();}}
@@ -157,5 +172,26 @@ window.addEventListener("scroll",()=>{if(!cur)sessionStorage.setItem("ly",window
 window.addEventListener("hashchange",route);
 let _ft=0;const _onSR=()=>{if(_ft)return;_ft=requestAnimationFrame(()=>{_ft=0;if(cur&&window._fill)window._fill();});};
 window.addEventListener("scroll",_onSR,{passive:true});window.addEventListener("resize",_onSR);
+/* ---------- NAS-Status (nur im Home-Assistant-Add-on vorhanden) ---------- */
+let ST={api:false,online:true,wake:false,waking:false,large:false},stT=0;
+const OFF=()=>ST.api&&!ST.online;
+async function refreshStatus(){clearTimeout(stT);
+ try{const r=await fetch("../api/status",{cache:"no-store",credentials:"same-origin"});
+  if(r.ok&&(r.headers.get("content-type")||"").includes("json")){const was=OFF();ST=Object.assign(await r.json(),{api:true});renderBar();
+   if(was&&!OFF()&&lb.classList.contains("on"))showLB();}else return;}catch(e){return;}
+ stT=setTimeout(refreshStatus,ST.waking?5000:OFF()?20000:60000);}
+function renderBar(){const b=$("#nasbar");document.body.classList.toggle("off",OFF());b.classList.toggle("on",OFF());
+ if(!OFF())return;
+ b.innerHTML=ST.waking?`<span>⏳ NAS startet … Originale sind in 1–3 Minuten verfügbar.</span>`
+  :`<span>💤 NAS ist aus – Vorschau-Modus. Originale, Videos und Sprachnachrichten nur bei eingeschaltetem NAS.</span>`+(ST.wake?`<button class="wakeb">NAS einschalten</button>`:"");
+ if(lb.classList.contains("on"))showLB();}
+function nasHint(){const b=$("#nasbar");b.animate([{transform:"translateY(0)"},{transform:"translateY(-8px)"},{transform:"translateY(0)"}],{duration:350});}
+async function wakeNas(btn){if(btn)btn.disabled=true;
+ try{const r=await fetch("../api/wake",{method:"POST",credentials:"same-origin"});const j=await r.json().catch(()=>({}));
+  if(!r.ok){alert(j.message||"Einschalten fehlgeschlagen.");if(btn)btn.disabled=false;return;}}
+ catch(e){alert("Home Assistant nicht erreichbar.");if(btn)btn.disabled=false;return;}
+ ST.waking=true;renderBar();stT=setTimeout(refreshStatus,5000);}
+document.addEventListener("click",e=>{const b=e.target.closest(".wakeb");if(b){e.preventDefault();e.stopPropagation();wakeNas(b);}});
+refreshStatus();
 load("data/chats.js").then(route).catch(()=>{app.innerHTML=`<div class="empty">Archiv-Daten nicht erreichbar.<br>Ist das NAS online?<br><br><small>Beim direkten Aufruf ohne Home Assistant: Adresse einmal mit <code>?t=ZUGRIFFS-TOKEN</code> öffnen.</small></div>`;});
 </script></body></html>
