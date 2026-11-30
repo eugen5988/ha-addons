@@ -125,6 +125,8 @@ def _spalten_ergaenzen(c):
     vorhanden = {r[1] for r in c.execute("PRAGMA table_info(eintraege)")}
     if "anteil" not in vorhanden:
         c.execute("ALTER TABLE eintraege ADD COLUMN anteil REAL")
+    if "betrag_original" not in vorhanden:  # Betrag vor dem Aufteilen (bleibt bei weiterem Aufteilen erhalten)
+        c.execute("ALTER TABLE eintraege ADD COLUMN betrag_original REAL")
     if "offen" not in vorhanden:  # "Noch offen": Betrag kann sich noch ändern / Eintrag evtl. wieder weg
         c.execute("ALTER TABLE eintraege ADD COLUMN offen INTEGER DEFAULT 0")
 

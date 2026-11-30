@@ -476,7 +476,7 @@ function eintragZeile(e, mitDatum = false) {
   const gut = e.betrag < 0;
   const datumText = mitDatum ? ausIso(e.datum).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "2-digit" }) : "";
   const unter = [datumText, k ? k.name : "Ohne Kategorie", e.konto && e.konto !== "Altdaten (Next)" ? e.konto : "", e.datum.slice(11, 16) !== "00:00" ? e.datum.slice(11, 16) : ""].filter(Boolean).join(", ");
-  return `<div class="wisch" data-id="${e.id}"><button class="wisch-loeschen" tabindex="-1"><span>Löschen</span></button><button class="eintrag" data-id="${e.id}">
+  return `<div class="wisch" data-id="${e.id}" data-offen="${e.offen ? 1 : 0}"><button class="wisch-offen" tabindex="-1"><span>${e.offen ? "Erledigt" : "Offen"}</span></button><button class="wisch-loeschen" tabindex="-1"><span>Löschen</span></button><button class="eintrag" data-id="${e.id}">
     <span class="ic" style="${icFarbe(k?.farbe || "#9AA3AE")}">${esc(k?.icon || "❔")}</span>
     <span style="min-width:0"><span class="titel">${esc(e.bezeichnung || e.haendler_roh || "Ohne Bezeichnung")}${e.pruefen ? '<span class="marke pruefen">prüfen</span>' : ""}${e.offen ? '<span class="marke offen">offen</span>' : ""}</span>
       <span class="unter">${esc(unter)}${e.notiz ? " – " + esc(e.notiz) : ""}</span></span>
@@ -541,9 +541,12 @@ function listeKlicks(container, eintraege) {
 // Wischen nach links zum Löschen (wie in iOS): kurz wischen zeigt „Löschen“, ganz durchwischen löscht sofort.
 const WISCH_BREITE = 88;
 let wischOffen = null;
+const OFFEN_SCHWELLE = 90; // so weit nach rechts wischen, um „offen“ umzuschalten
 function wischSetzen(w, x) {
   w.querySelector(".eintrag").style.transform = x ? `translateX(${x}px)` : "";
   w.querySelector(".wisch-loeschen").style.width = Math.max(0, -x) + "px";
+  const o = w.querySelector(".wisch-offen");
+  if (o) { o.style.width = Math.max(0, x) + "px"; w.classList.toggle("bereit", x >= OFFEN_SCHWELLE); }
 }
 function wischSchliessen(w) {
   if (!w) return;
@@ -562,6 +565,7 @@ function wischenAktivieren(container) {
       if (wischOffen && wischOffen !== w) wischSchliessen(wischOffen);
       zeile.style.transition = "none";
       w.querySelector(".wisch-loeschen").style.transition = "none";
+      const o = w.querySelector(".wisch-offen"); if (o) o.style.transition = "none";
     }, { passive: true });
     zeile.addEventListener("touchmove", (ev) => {
       const t = ev.touches[0], mx = t.clientX - x0, my = t.clientY - y0;
@@ -571,17 +575,22 @@ function wischenAktivieren(container) {
       }
       if (richtung !== "h") return;
       ev.preventDefault();
-      dx = Math.min(0, basis + mx);
+      // nach links: Löschen; nach rechts (nur bei echten Einträgen): offen umschalten, mit Widerstand
+      const roh = basis + mx;
+      dx = roh <= 0 || !w.querySelector(".wisch-offen") ? Math.min(0, roh) : (roh < OFFEN_SCHWELLE ? roh : OFFEN_SCHWELLE + (roh - OFFEN_SCHWELLE) * 0.3);
       wischSetzen(w, dx);
       w.classList.toggle("voll", dx < -w.offsetWidth * 0.6);
     }, { passive: false });
     const ende = () => {
       zeile.style.transition = "";
       w.querySelector(".wisch-loeschen").style.transition = "";
+      const o = w.querySelector(".wisch-offen"); if (o) o.style.transition = "";
       if (richtung !== "h") return;
       w.dataset.gewischt = "1";
       setTimeout(() => delete w.dataset.gewischt, 80);
-      if (dx < -w.offsetWidth * 0.6) wischLoeschen(w);
+      if (dx >= OFFEN_SCHWELLE) { offenUmschalten(w); wischSchliessen(w); }
+      else if (dx > 0) wischSchliessen(w);
+      else if (dx < -w.offsetWidth * 0.6) wischLoeschen(w);
       else if (dx < -WISCH_BREITE / 2) { wischSetzen(w, -WISCH_BREITE); w.classList.add("offen"); wischOffen = w; }
       else wischSchliessen(w);
     };
@@ -589,6 +598,19 @@ function wischenAktivieren(container) {
     zeile.addEventListener("touchcancel", ende);
     w.querySelector(".wisch-loeschen").onclick = (ev) => { ev.stopPropagation(); wischLoeschen(w); };
   });
+}
+async function offenUmschalten(w) {
+  const neu = w.dataset.offen !== "1";
+  try {
+    await api(`eintraege/${w.dataset.id}/offen`, { method: "POST", body: { offen: neu } });
+  } catch (err) { toast(err.message); return; }
+  w.dataset.offen = neu ? "1" : "0";
+  const titel = w.querySelector(".titel");
+  titel?.querySelector(".marke.offen")?.remove();
+  if (neu) titel?.insertAdjacentHTML("beforeend", '<span class="marke offen">offen</span>');
+  w.querySelector(".wisch-offen span").textContent = neu ? "Erledigt" : "Offen";
+  toast(neu ? "Als „noch offen“ markiert" : "Nicht mehr offen");
+  try { await metaLaden(); } catch (_) { /* egal */ }
 }
 async function wischLoeschen(w) {
   wischSetzen(w, -w.offsetWidth);
@@ -757,8 +779,12 @@ function erfassen(e = null) {
   };
   const erstattung = d.betrag !== "" && d.betrag < 0;
   const kats = S.meta.kategorien.filter((k) => !k.archiviert || k.id === d.kategorie_id);
-  const herkunft = e && e.quelle !== "manuell" ? `<div class="herkunft">
+  const aufgeteilt = e && e.betrag_original != null && Math.abs(e.betrag_original - e.betrag) > 0.004
+    ? `Aufgeteilt aus <b>${geld(e.betrag_original, e.waehrung)}</b> (ursprünglicher Betrag)` : "";
+  const herkunft = e && e.quelle === "manuell" && aufgeteilt ? `<div class="herkunft">${aufgeteilt}</div>`
+    : e && e.quelle !== "manuell" ? `<div class="herkunft">
       ${e.quelle === "tr" ? "Automatisch von Trade Republic" : e.quelle === "next" ? "Aus Next übernommen" : esc(e.quelle)}
+      ${aufgeteilt ? `<br>${aufgeteilt}` : ""}
       ${e.haendler_roh ? `<br>Händler laut Bank: <b>${esc(e.haendler_roh)}</b>` : ""}
       ${e.kategorisiert_durch ? `<br>Kategorie per ${{ ki: "KI", regel: "gelernter Regel", verlauf: "Verlauf", nutzer: "Hand", next: "Next" }[e.kategorisiert_durch] || e.kategorisiert_durch}${e.ki_sicherheit != null && e.kategorisiert_durch !== "nutzer" ? ` (${Math.round(e.ki_sicherheit * 100)} % sicher)` : ""}` : ""}
     </div>` : "";
@@ -1059,15 +1085,40 @@ function aufteilen(e) {
         <input inputmode="decimal" data-f="betrag" value="${t.betrag ? String(t.betrag).replace(".", ",") : ""}" placeholder="0,00">
         <button data-weg="${i}" aria-label="Teil entfernen" ${teile.length <= 2 ? "disabled" : ""}>×</button></div>`).join("")}
       <div class="summenzeile"><span>Rest</span><span class="zahl" style="color:${Math.abs(rest) > 0.004 ? "var(--pruefen)" : "var(--gutschrift)"}">${geld(rest, e.waehrung)}</span></div>
-      <div class="knopfreihe"><button class="knopf zweit" id="plusteil">Teil hinzufügen</button>${Math.abs(rest) > 0.004 ? '<button class="knopf zweit" id="rest">Rest in letzten Teil</button>' : ""}</div>`);
-    $$("#sheet .teil").forEach((z) => $$("[data-f]", z).forEach((f) => (f.onchange = () => {
-      const t = teile[+z.dataset.i];
-      t[f.dataset.f] = f.dataset.f === "kategorie_id" ? (+f.value || null) : f.value;
-      if (f.dataset.f === "betrag") zeichnen();
-    })));
+      <div class="knopfreihe"><button class="knopf zweit" id="plusteil">Teil hinzufügen</button><button class="knopf zweit" id="rest" ${Math.abs(rest) > 0.004 ? "" : "hidden"}>Rest in letzten Teil</button></div>`);
+    const restZeigen = () => {
+      const r = Math.round((e.betrag - teile.reduce((s, t) => s + (zahlLesen(t.betrag) || 0), 0)) * 100) / 100;
+      const el = $("#sheet .summenzeile .zahl");
+      el.textContent = geld(r, e.waehrung); el.style.color = Math.abs(r) > 0.004 ? "var(--pruefen)" : "var(--gutschrift)";
+      $("#ok").disabled = Math.abs(r) > 0.004;
+      $("#rest")?.toggleAttribute("hidden", Math.abs(r) <= 0.004);
+    };
+    $$("#sheet .teil").forEach((z) => $$("[data-f]", z).forEach((f) => {
+      f.onchange = () => {
+        const t = teile[+z.dataset.i];
+        t[f.dataset.f] = f.dataset.f === "kategorie_id" ? (+f.value || null) : f.value;
+      };
+      if (f.dataset.f !== "betrag") return;
+      // Betrag eines weiteren Teils ändert sich: der erste Teil bekommt automatisch den Rest
+      f.oninput = () => {
+        const i = +z.dataset.i;
+        teile[i].betrag = f.value;
+        if (i > 0) {
+          const andere = teile.slice(1).reduce((s, t) => s + (zahlLesen(t.betrag) || 0), 0);
+          const erster = Math.round((e.betrag - andere) * 100) / 100;
+          teile[0].betrag = erster;
+          const feld = $('#sheet .teil[data-i="0"] [data-f="betrag"]');
+          if (feld) feld.value = String(erster.toFixed(2)).replace(".", ",");
+        }
+        restZeigen();
+      };
+    }));
     $$("#sheet [data-weg]").forEach((b) => (b.onclick = () => { teile.splice(+b.dataset.weg, 1); zeichnen(); }));
     $("#plusteil").onclick = () => { teile.push({ betrag: 0, kategorie_id: null, bezeichnung: "" }); zeichnen(); };
-    $("#rest")?.addEventListener("click", () => { const t = teile.at(-1); t.betrag = Math.round(((zahlLesen(t.betrag) || 0) + rest) * 100) / 100; zeichnen(); });
+    $("#rest").addEventListener("click", () => {
+      const r = e.betrag - teile.reduce((s, t) => s + (zahlLesen(t.betrag) || 0), 0);
+      const t = teile.at(-1); t.betrag = Math.round(((zahlLesen(t.betrag) || 0) + r) * 100) / 100; zeichnen();
+    });
     $("#ok").onclick = async () => {
       if (teile.some((t) => !t.kategorie_id)) { toast("Jeder Teil braucht eine Kategorie"); return; }
       try {
