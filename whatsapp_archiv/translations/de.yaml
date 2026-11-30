@@ -5,5 +5,17 @@ configuration:
   zugriffs_token:
     name: Zugriffs-Token
     description: Nur nötig für den direkten Aufruf über den Port (außerhalb von Home Assistant). Leer = direkter Zugriff gesperrt.
+  nas_ip:
+    name: IP-Adresse des NAS
+    description: Für die schnelle Prüfung, ob das NAS eingeschaltet ist (z. B. 192.168.0.10). Empfohlen, wenn das NAS oft aus ist.
+  nas_mac:
+    name: MAC-Adresse des NAS
+    description: Für den Knopf „NAS einschalten“ (Wake-on-LAN über Home Assistant), z. B. 00:11:32:AA:BB:CC. Die Integration „Wake on LAN“ muss eingerichtet sein.
+  nas_einschalten_entity:
+    name: Entität zum Einschalten (statt MAC)
+    description: Alternativ eine Taste, ein Skript oder ein Schalter, der das NAS einschaltet, z. B. button.nas_einschalten.
+  grosse_vorschauen_lokal:
+    name: Große Vorschauen lokal speichern
+    description: Übernimmt auch die großen Vorschauen (1280 px, mehrere GB) aus dem Archiv, damit das Vollbild ohne NAS scharf ist. Lässt mindestens 2 GB frei.
 network:
   8099/tcp: Direkter Zugriff als iPhone-Web-App (nur mit Zugriffs-Token)
