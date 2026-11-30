@@ -40,6 +40,11 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   sonst Token per `?t=` oder Cookie `wa_token`). Range-Anfragen für Videos auf iOS.
 - `viewer.html` – Viewer-Oberfläche; ersetzt beim Ausliefern die `viewer/index.html` aus dem Archiv, damit
   Verbesserungen per Add-on-Update ankommen. Daten (`viewer/data/*.js`, `viewer/thumbs/`) kommen aus dem Archiv.
+- Offline-Betrieb: Cache in `/data/cache` (Viewer-Daten, `thumbs/`, optional `large/`), Abgleich im
+  Hintergrund, wenn das NAS erreichbar ist; NAS-Zugriffe laufen mit Timeout in eigenem Thread-Pool
+  (hängende SMB-Mounts dürfen den Server nicht blockieren). `/api/status`, `/api/wake` (Wake-on-LAN über
+  Core-API, danach Supervisor `/mounts/<name>/reload`). Cache per `backup_exclude` aus Backups ausgenommen.
+- `viewer.html` stammt aus der Mac-App (`wa_viewer.PAGE`) – Änderungen an beiden Stellen gleich halten.
 - **Slug `whatsapp_archiv` nie ändern.**
 
 ## Tests
