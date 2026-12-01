@@ -1992,7 +1992,7 @@ async function kiAnsicht() {
     <div class="abschnitt">Einordnung</div>
     <p class="leise" style="font-size:14px;margin:0 4px 8px">Reihenfolge: gelernte Zuordnung, dann eigener Verlauf (seit 2013), erst danach Claude. An Claude gehen Händlername, Betrag und Datum der unbekannten Umsätze, deine Kategorien mit typischen Bezeichnungen als Beispiele und, falls eingetragen, dein Wohnort. Beim Kassenbon-Scan geht zusätzlich das Foto des Bons an Claude; gespeichert wird es nicht. API-Key und Modell stellst du in den Add-on-Optionen ein.</p>
     <label class="feld"><span>Wohnort (optional, hilft bei lokalen Händlern)</span><input id="ki-wohnort" placeholder="z. B. Musterstadt" value="${esc(S.meta.einstellungen.wohnort || "")}"></label>
-    <label class="feld"><span>Mehrdeutige Händler (landen immer in „Prüfen“, Komma-getrennt)</span><input id="ki-mehrdeutig" value="${esc(S.meta.einstellungen.mehrdeutig.join(", "))}"></label>
+    <label class="feld"><span>Mehrdeutige Händler (landen immer in „Prüfen“, Komma-getrennt; „paypal!“ = jede PayPal-Zahlung, sonst nur ohne erkennbaren Händler)</span><input id="ki-mehrdeutig" value="${esc(S.meta.einstellungen.mehrdeutig.join(", "))}"></label>
     <div class="knopfreihe" style="margin-top:0"><button class="knopf zweit" id="ki-sichern">Sichern</button></div>
     <label class="feld"><span>Test mit Händlername</span><input id="testname" value="BACKSTUBE SIMON GMBH 0815"></label>
     <div class="knopfreihe"><button class="knopf" id="test" ${ki.aktiv ? "" : "disabled"}>Testen</button><button class="knopf zweit" id="neu">Offene Einträge neu einordnen</button></div>
