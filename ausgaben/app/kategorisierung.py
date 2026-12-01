@@ -52,18 +52,38 @@ def mehrdeutige_muster():
     return json.loads(roh) if roh else STANDARD_MEHRDEUTIG
 
 
+_TLDS = {"de", "com", "net", "org", "eu", "io", "co", "uk", "at", "ch", "fr", "nl", "it", "es", "be", "pl", "app", "shop"}
+
+
+def _sieht_nach_person_aus(text):
+    """PayPal-Zahlungen an Privatpersonen: 'christina.loewen', 'max_muster', E-Mail-Adressen."""
+    t = (text or "").strip().lower()
+    if "@" in t:
+        return True
+    m = re.fullmatch(r"([a-zäöüß]+)[._-]([a-zäöüß]+)\d*", t)
+    return bool(m) and m.group(2) not in _TLDS
+
+
 def ist_mehrdeutig(haendler_roh):
+    """Mehrdeutige Händler landen immer in „Prüfen“. Ein „!“ am Muster (z. B. „paypal!“) heißt: ohne Ausnahme."""
     roh = (haendler_roh or "").lower()
     norm = normalisiere(haendler_roh)
-    for m in mehrdeutige_muster():
-        if m == "paypal":
-            # PayPal nur mehrdeutig, wenn kein Zielhaendler dahinter steht
+    for muster in mehrdeutige_muster():
+        immer = muster.endswith("!")
+        m = muster.rstrip("!").strip()
+        if not m:
+            continue
+        if m == "paypal" and not immer:
+            # PayPal nur mehrdeutig, wenn kein Zielhändler dahinter steht oder eine Privatperson
             if "paypal" in roh:
-                rest = normalisiere(re.sub(r"paypal\s*(europe)?\s*[\*\.]?", " ", roh))
+                rest_roh = re.sub(r"paypal\s*(europe)?\s*[\*\.]?", " ", roh).strip()
+                rest = normalisiere(rest_roh)
                 rest = re.sub(r"\b(s a r l|et cie|s c a|europe)\b", " ", rest).strip()
-                if not rest:
+                if not rest or _sieht_nach_person_aus(rest_roh):
                     return True
             continue
+        if immer and m in roh:  # Rohtext prüfen: normalisiere() entfernt z. B. „PayPal *“
+            return True
         if m in norm.split() or norm.startswith(m):
             return True
     return False

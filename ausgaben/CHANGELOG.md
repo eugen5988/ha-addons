@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.24.0
+
+- PayPal-Zahlungen an Privatpersonen (z. B. „PAYPAL *vorname.nachname“ oder mit E-Mail-Adresse) landen jetzt in „Prüfen“. Vorher galt der Name als Händler und die Zahlung wurde ohne Nachfrage nach dem Verlauf eingeordnet.
+- Mehrdeutige Händler mit „!“ (z. B. „paypal!“ unter Mehr → KI-Kategorisierung) landen ohne Ausnahme in „Prüfen“, auch wenn ein Händler erkennbar ist.
+
 ## 1.23.0
 
 - Wischen nach rechts markiert einen Eintrag als „noch offen“ (violett „Offen“); bei einem offenen Eintrag nimmt dieselbe Geste die Markierung wieder weg („Erledigt“).

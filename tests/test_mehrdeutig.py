@@ -1,0 +1,28 @@
+"""Mehrdeutige Händler (landen in „Prüfen“): PayPal-Sonderregel, Privatpersonen, „!“ für ohne Ausnahme."""
+import os
+import sys
+import tempfile
+
+os.environ["AUSGABEN_DB"] = os.path.join(tempfile.mkdtemp(), "t.db")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ausgaben"))
+from app import kategorisierung as k  # noqa: E402
+
+FAELLE = ["PAYPAL *christina.loewen", "PayPal Europe S.a.r.l. et Cie S.C.A", "PAYPAL *SPOTIFY",
+          "PAYPAL *audible.de", "PAYPAL *max@web.de", "Amazon Mktp DE", "Rewe"]
+
+
+def pruef(name, bed):
+    print(("OK   " if bed else "FEHL ") + name)
+    assert bed, name
+
+
+def ergebnis(muster):
+    k.mehrdeutige_muster = lambda: muster
+    return [k.ist_mehrdeutig(h) for h in FAELLE]
+
+
+pruef("Standard: PayPal ohne Händler und an Privatpersonen prüfen, mit Händler nicht",
+      ergebnis(k.STANDARD_MEHRDEUTIG) == [True, True, False, False, True, True, False])
+pruef("paypal! prüft jede PayPal-Zahlung", ergebnis(["paypal!"]) == [True, True, True, True, True, False, False])
+pruef("amazon! wirkt nur auf Amazon", ergebnis(["amazon!"]) == [False, False, False, False, False, True, False])
+print("Alle Tests für mehrdeutige Händler bestanden")
