@@ -216,6 +216,9 @@ def eintraege(request: Request):
                   args + [limit, offset])
     summe = db.q1(f"SELECT COALESCE(SUM({auswertung.BETRAG}),0) s, COUNT(*) n FROM eintraege e "
                   f"LEFT JOIN kategorien k ON k.id=e.kategorie_id WHERE {where}", args)
+    muster = kategorisierung.mehrdeutige_muster()
+    for z in zeilen:  # mehrdeutige Händler (PayPal & Co.) werden nicht gelernt: Häkchen dann ausblenden
+        z["mehrdeutig"] = bool(z.get("haendler_roh")) and kategorisierung.ist_mehrdeutig(z["haendler_roh"], muster)
     return {"eintraege": zeilen, "summe": round(summe["s"], 2), "anzahl": summe["n"]}
 
 

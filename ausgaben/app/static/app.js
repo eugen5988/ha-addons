@@ -813,7 +813,8 @@ function erfassen(e = null) {
       <div style="margin-left:28px">${checkZeile("anteil-alle", false, "Auch alle bisherigen Einträge umstellen")}</div></div>` : ""}
     <label class="feld" id="kurs-feld" hidden><span>Kurs (EUR je 1 Einheit, leer = automatisch)</span><input id="kurs" inputmode="decimal" value="${e?.kurs && e.waehrung !== "EUR" ? String(e.kurs).replace(".", ",") : ""}"></label>
     ${herkunft}
-    ${!neu && e.haendler_roh ? `<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:8px 2px"><input type="checkbox" id="regel"> Für „${esc(e.haendler_roh)}“ künftig genauso einordnen</label>` : ""}
+    ${!neu && e.haendler_roh && !e.mehrdeutig ? `<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:8px 2px"><input type="checkbox" id="regel"> Für „${esc(e.haendler_roh)}“ künftig genauso einordnen</label>` : ""}
+    ${!neu && e.mehrdeutig ? `<p class="leise" style="font-size:13px;margin:8px 4px">„${esc(e.haendler_roh)}“ gilt als mehrdeutig (z. B. PayPal) und landet immer in „Prüfen“; dafür wird keine Zuordnung gelernt.</p>` : ""}
     ${!neu ? `<div class="knopfreihe"><button class="knopf zweit" id="aufteilen">Aufteilen</button><button class="knopf gefahr" id="loeschen">Löschen</button></div>` : ""}`);
 
   let katId = d.kategorie_id;
