@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.24.1
+
+- PayPal an Privatpersonen wird jetzt auch ohne Punkt im Namen erkannt (z. B. „PAYPAL *vornamenachname92“): PayPal-Namen in Kleinbuchstaben gelten als Person, Händler stehen in Großbuchstaben oder mit Domain.
+- Gelernte Zuordnungen gelten nicht mehr für mehrdeutige Händler (PayPal & Co.). Solche Zahlungen landen immer in „Prüfen“, statt automatisch eine frühere Bezeichnung und Kategorie zu übernehmen.
+- Bei mehrdeutigen Händlern wird „Künftig genauso einordnen“ nicht mehr angeboten; stattdessen ein kurzer Hinweis.
+
 ## 1.24.0
 
 - PayPal-Zahlungen an Privatpersonen (z. B. „PAYPAL *vorname.nachname“ oder mit E-Mail-Adresse) landen jetzt in „Prüfen“. Vorher galt der Name als Händler und die Zahlung wurde ohne Nachfrage nach dem Verlauf eingeordnet.

@@ -56,19 +56,23 @@ _TLDS = {"de", "com", "net", "org", "eu", "io", "co", "uk", "at", "ch", "fr", "n
 
 
 def _sieht_nach_person_aus(text):
-    """PayPal-Zahlungen an Privatpersonen: 'christina.loewen', 'max_muster', E-Mail-Adressen."""
-    t = (text or "").strip().lower()
+    """PayPal-Zahlungen an Privatpersonen: 'christina.loewen', 'christinawiebe92', 'max_muster', E-Mail-Adressen.
+    Händler stehen bei PayPal meist in Großbuchstaben ('SPOTIFY') oder mit Domain ('audible.de');
+    Privatpersonen erscheinen mit ihrem PayPal-Namen in Kleinbuchstaben."""
+    t = (text or "").strip()
     if "@" in t:
         return True
-    m = re.fullmatch(r"([a-zäöüß]+)[._-]([a-zäöüß]+)\d*", t)
-    return bool(m) and m.group(2) not in _TLDS
+    if re.fullmatch(r"[a-zäöüß0-9._-]+", t) and re.search(r"[a-zäöüß]", t):
+        endung = re.split(r"[._-]", t)[-1]
+        return not ("." in t and endung in _TLDS)
+    return False
 
 
-def ist_mehrdeutig(haendler_roh):
+def ist_mehrdeutig(haendler_roh, muster_liste=None):
     """Mehrdeutige Händler landen immer in „Prüfen“. Ein „!“ am Muster (z. B. „paypal!“) heißt: ohne Ausnahme."""
     roh = (haendler_roh or "").lower()
     norm = normalisiere(haendler_roh)
-    for muster in mehrdeutige_muster():
+    for muster in (muster_liste if muster_liste is not None else mehrdeutige_muster()):
         immer = muster.endswith("!")
         m = muster.rstrip("!").strip()
         if not m:
@@ -77,9 +81,10 @@ def ist_mehrdeutig(haendler_roh):
             # PayPal nur mehrdeutig, wenn kein Zielhändler dahinter steht oder eine Privatperson
             if "paypal" in roh:
                 rest_roh = re.sub(r"paypal\s*(europe)?\s*[\*\.]?", " ", roh).strip()
+                rest_orig = re.sub(r"(?i)paypal\s*(europe)?\s*[\*\.]?", " ", haendler_roh or "").strip()
                 rest = normalisiere(rest_roh)
                 rest = re.sub(r"\b(s a r l|et cie|s c a|europe)\b", " ", rest).strip()
-                if not rest or _sieht_nach_person_aus(rest_roh):
+                if not rest or _sieht_nach_person_aus(rest_orig):
                     return True
             continue
         if immer and m in roh:  # Rohtext prüfen: normalisiere() entfernt z. B. „PayPal *“
@@ -302,7 +307,8 @@ def kategorisiere(neue):
     for e in neue:
         roh = e.get("haendler_roh") or ""
         mehrdeutig = ist_mehrdeutig(roh)
-        r = regel_fuer(roh)
+        # Mehrdeutige Händler (PayPal & Co.) nie per Regel einordnen: dahinter stecken wechselnde Zwecke
+        r = None if mehrdeutig else regel_fuer(roh)
         if r and not r["mehrdeutig"]:
             e.update(kategorie_id=r["kategorie_id"], bezeichnung=r["bezeichnung"] or roh,
                      kategorisiert_durch="regel", ki_sicherheit=1.0, pruefen=1 if mehrdeutig else 0)
