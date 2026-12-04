@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.26.1
+
+- Offline-Leiste steht jetzt oben im Seiteninhalt statt fest am Bildschirmrand. iOS hat sie unter der Statusleiste weichgezeichnet; jetzt ist sie scharf.
+- Verbindungstest: Bei einer Heimnetz-Adresse (z. B. 192.168.…) weist die App darauf hin, dass sie unterwegs nur über Tailscale mit Subnetz-Route erreichbar ist.
+
 ## 1.26.0
 
 - Einträge: Die Kategorien stehen nicht mehr einzeln in der Filterleiste, sondern hinter einem Knopf „Alle Kategorien“. Er öffnet wie beim Sortieren ein Auswahlfenster mit allen Kategorien, Anzahl der Einträge und Suche; die gewählte Kategorie steht danach im Knopf.
