@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.27.0
+
+- Einträge offline ansehen: Mit Verbindung speichert die App die neuesten 2.000 Einträge im Gerät (beim Start, nach Änderungen und beim Zurückkehren in die App, höchstens alle 10 Minuten). Ohne Netz zeigt „Einträge“ diese an, und Suche, Kategorie-, Konto-, Zeitraum-, Prüfen- und Offen-Filter sowie die Sortierung funktionieren weiter. Ein Hinweis unter der Summe zeigt, dass es der gespeicherte Stand ist.
+- Die Offline-Leiste sitzt jetzt unten über dem Plus. Oben unter der Statusleiste zeichnet iOS sie unscharf, auch im Seiteninhalt.
+
 ## 1.26.3
 
 - Fehler behoben: Fehlten offline die gespeicherten Grunddaten, zeigte jeder Tab „null is not an object (evaluating 'S.meta.konten')“. Jetzt erscheint der Hinweis, die App einmal mit Verbindung zu öffnen; „+“ meldet das ebenfalls, statt abzustürzen.
