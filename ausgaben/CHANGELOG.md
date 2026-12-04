@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.26.2
+
+- Fehler behoben: Wer offline (z. B. im Flugmodus) die Übersicht öffnet und gleich zu „Einträge“ wechselt, sah statt der Einträge eine Fehlermeldung („null is not an object … #inhalt“). Die Übersicht lud im Hintergrund weiter und schrieb in die schon geschlossene Ansicht. Fehler alter Ansichten werden jetzt verworfen.
+
 ## 1.26.1
 
 - Offline-Leiste steht jetzt oben im Seiteninhalt statt fest am Bildschirmrand. iOS hat sie unter der Statusleiste weichgezeichnet; jetzt ist sie scharf.
