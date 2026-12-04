@@ -242,8 +242,20 @@ window.addEventListener("unhandledrejection", (ev) => {
 });
 setInterval(() => { if (wsLesen().length && document.visibilityState === "visible") warteschlangeSenden(); }, 30000);
 
+// Grunddaten (Kategorien, Konten …) zusaetzlich im Geraet merken: falls der Offline-Speicher des
+// Service Workers sie nicht hat (z. B. von iOS geleert), startet die App trotzdem ohne Netz.
+const META_KEY = "ausgaben_meta";
 async function metaLaden() {
-  S.meta = await api("meta");
+  try {
+    S.meta = await api("meta");
+    try { localStorage.setItem(META_KEY, JSON.stringify(S.meta)); } catch (_) { /* Speicher voll: egal */ }
+  } catch (e) {
+    if (!e.offline || S.meta) throw e;
+    let alt = null;
+    try { alt = JSON.parse(localStorage.getItem(META_KEY) || "null"); } catch (_) { /* leer */ }
+    if (!alt) throw e;
+    S.meta = alt;
+  }
   $(".tabs [data-tab=mehr]")?.classList.toggle("punkt", !!S.meta.update?.verfuegbar);
   const d = S.meta.darstellung;
   if (d && (d.design !== S.design.id || d.modus !== S.design.modus)) designAnwenden(d.design, d.modus);
@@ -868,6 +880,7 @@ async function pruefenAnsicht() {
 
 // ---------------------------------------------------------------- Erfassen / Bearbeiten
 function erfassen(e = null) {
+  if (!S.meta) { toast("Zum Erfassen braucht die App einmal eine Verbindung (Kategorien und Konten fehlen noch)"); return; }
   const neu = !e;
   const jetzt = new Date();
   const d = e ? { ...e } : {
@@ -2762,15 +2775,16 @@ ziehenAktivieren();
 document.addEventListener("touchmove", (ev) => { if (ev.touches.length > 1) ev.preventDefault(); }, { passive: false });
 
 const ANSICHTEN = { uebersicht, eintraege: eintraegeAnsicht, verlauf: verlaufAnsicht, mehr: mehrAnsicht, pruefen: pruefenAnsicht };
+const OHNE_DATEN = "Offline und noch keine gespeicherten Daten auf diesem Gerät. Öffne die App einmal mit Verbindung.";
 let ansichtNr = 0; // jede neue Ansicht zaehlt hoch; Fehler veralteter Ansichten werden nicht mehr angezeigt
 function tabWechseln(tab) {
   S.tab = tab;
   const nr = ++ansichtNr;
   $$(".tabs [data-tab]").forEach((b) => b.classList.toggle("aktiv", b.dataset.tab === tab));
   window.scrollTo(0, 0);
-  ANSICHTEN[tab]().catch((e) => {
-    if (nr !== ansichtNr || S.tab !== tab) return;
-    ansicht.innerHTML = `<div class="leer">${esc(e.message)}</div>`;
+  (S.meta ? Promise.resolve() : metaLaden()).then(() => ANSICHTEN[tab]()).catch((e) => {
+    if (nr !== ansichtNr || S.tab !== tab || e.message === "Nicht angemeldet") return;
+    ansicht.innerHTML = `<div class="leer">${esc(!S.meta && e.offline ? OHNE_DATEN : e.message)}</div>`;
   });
 }
 function neuZeichnen() {
@@ -2807,7 +2821,7 @@ async function start() {
   }
   leisteZeigen();
   try { await metaLaden(); } catch (e) {
-    if (e.message !== "Nicht angemeldet") ansicht.innerHTML = `<div class="leer">${esc(e.offline ? "Offline und noch keine gespeicherten Daten auf diesem Gerät. Öffne die App einmal mit Verbindung." : e.message)}</div>`;
+    if (e.message !== "Nicht angemeldet") ansicht.innerHTML = `<div class="leer">${esc(e.offline ? OHNE_DATEN : e.message)}</div>`;
     if (e.offline) { S.startOffen = true; }
     return;
   }
