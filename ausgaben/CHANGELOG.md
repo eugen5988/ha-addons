@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.1
+
+- Herunterziehen zum Aktualisieren ohne Verbindung: Statt lange zu laden, prüft die App zuerst kurz (höchstens 4 Sekunden, im Flugmodus sofort), ob der Server erreichbar ist, und meldet sonst „Offline – Bankabruf geht nur mit Verbindung“.
+
 ## 1.27.0
 
 - Einträge offline ansehen: Mit Verbindung speichert die App die neuesten 2.000 Einträge im Gerät (beim Start, nach Änderungen und beim Zurückkehren in die App, höchstens alle 10 Minuten). Ohne Netz zeigt „Einträge“ diese an, und Suche, Kategorie-, Konto-, Zeitraum-, Prüfen- und Offen-Filter sowie die Sortierung funktionieren weiter. Ein Hinweis unter der Summe zeigt, dass es der gespeicherte Stand ist.
