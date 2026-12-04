@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.26.3
+
+- Fehler behoben: Fehlten offline die gespeicherten Grunddaten, zeigte jeder Tab „null is not an object (evaluating 'S.meta.konten')“. Jetzt erscheint der Hinweis, die App einmal mit Verbindung zu öffnen; „+“ meldet das ebenfalls, statt abzustürzen.
+- Kategorien, Konten und Einstellungen werden zusätzlich im Gerät gemerkt. Damit startet die App auch dann ohne Netz und kann Ausgaben erfassen, wenn iOS den Offline-Speicher der App geleert hat.
+
 ## 1.26.2
 
 - Fehler behoben: Wer offline (z. B. im Flugmodus) die Übersicht öffnet und gleich zu „Einträge“ wechselt, sah statt der Einträge eine Fehlermeldung („null is not an object … #inhalt“). Die Übersicht lud im Hintergrund weiter und schrieb in die schon geschlossene Ansicht. Fehler alter Ansichten werden jetzt verworfen.
