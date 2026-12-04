@@ -1836,6 +1836,8 @@ async function trAnsicht() {
       <div class="zeile">PIN<span class="rechts">${t.pin_gespeichert ? "gespeichert" : "wird bei der Anmeldung abgefragt"}</span></div>
       ${t.letzte_meldung && !problem ? `<div class="zeile" style="display:block"><small class="leise">${esc(t.letzte_meldung)}</small></div>` : ""}
     </div>
+    ${t.vor_stichtag ? `<div class="hinweis" style="display:block"><b>${t.vor_stichtag === 1 ? "1 Trade-Republic-Eintrag liegt" : `${t.vor_stichtag} Trade-Republic-Einträge liegen`} vor dem ${new Date(t.import_ab).toLocaleDateString("de-DE")}.</b> Diese Zeit ist schon über Next abgedeckt, ${t.vor_stichtag === 1 ? "er ist" : "sie sind"} also doppelt.
+      <div class="knopfreihe" style="margin:8px 0 0"><button class="knopf" id="tr-vorher" style="background:var(--pruefen)">${t.vor_stichtag === 1 ? "1 Eintrag" : `${t.vor_stichtag} Einträge`} entfernen</button></div></div>` : ""}
     <div class="abschnitt">Einstellungen</div>
     <div class="zwei"><label class="feld"><span>Laufend übernehmen ab</span><input type="date" id="tr-ab" value="${esc(ab)}"></label>
       <label class="feld"><span>Abrufen alle (Minuten)</span><input type="number" id="tr-int" min="5" max="1440" inputmode="numeric" value="${t.intervall}"></label></div>
@@ -1863,6 +1865,11 @@ async function trAnsicht() {
   $("#tr-abruf").onclick = () => abruf(false);
   $("#tr-voll").onclick = () => abruf(true);
   $("#tr-login").onclick = () => trAnmelden("", () => trAnsicht());
+  $("#tr-vorher")?.addEventListener("click", async () => {
+    if (!confirm(`${t.vor_stichtag} Trade-Republic-Einträge vor dem ${new Date(t.import_ab).toLocaleDateString("de-DE")} löschen?`)) return;
+    try { const r = await api("tr/vor_stichtag_entfernen", { method: "POST" }); toast(`${r.entfernt} Einträge entfernt`); await metaLaden(); trAnsicht(); }
+    catch (err) { toast(err.message); }
+  });
   $("#tr-sichern").onclick = async () => {
     const liste = (id) => $(id).value.split(",").map((x) => x.trim()).filter(Boolean);
     const body = { intervall: +$("#tr-int").value || 15, aktiv: $("#tr-aktiv").checked, typen: liste("#tr-typen"), ignorieren: liste("#tr-ign") };
@@ -2056,7 +2063,7 @@ function importSheet() {
     try {
       const r = await api("import/next", { method: "POST", body: fd });
       const ab = r.tr_import_ab ? new Date(r.tr_import_ab).toLocaleDateString("de-DE") : "–";
-      $("#iergebnis").innerHTML = `<div class="hinweis ok"><span>${r.neu.toLocaleString("de-DE")} neu, ${r.schon_vorhanden.toLocaleString("de-DE")} schon vorhanden${r.nach_stichtag ? `, ${r.nach_stichtag.toLocaleString("de-DE")} nach dem Stichtag ausgelassen` : ""}. Trade Republic wird ab ${esc(ab)} übernommen.</span></div>
+      $("#iergebnis").innerHTML = `<div class="hinweis ok"><span>${r.neu.toLocaleString("de-DE")} neu, ${r.schon_vorhanden.toLocaleString("de-DE")} schon vorhanden${r.nach_stichtag ? `, ${r.nach_stichtag.toLocaleString("de-DE")} nach dem Stichtag ausgelassen` : ""}${r.tr_entfernt ? `, ${r.tr_entfernt.toLocaleString("de-DE")} doppelte Trade-Republic-Einträge davor entfernt` : ""}. Trade Republic wird ab ${esc(ab)} übernommen.</span></div>
         <div class="knopfreihe"><button class="knopf zweit" id="itr-laden">Trade Republic jetzt ab ${esc(ab)} laden</button></div>`;
       $("#itr-laden").onclick = async () => {
         $("#itr-laden").disabled = true; $("#itr-laden").textContent = "Lade …";

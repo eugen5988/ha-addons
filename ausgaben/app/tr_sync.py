@@ -91,6 +91,27 @@ def _maskiert(tel):
     return tel[:6] + " … " + tel[-3:] if len(tel) > 9 else tel
 
 
+def _ab_iso():
+    ab = db.einstellung("tr_import_ab")
+    return ab[:19] if ab else None
+
+
+def vor_stichtag():
+    """Anzahl TR-Eintraege vor „Laufend übernehmen ab“ (z. B. nach einem Abruf vor dem Next-Import)."""
+    ab = _ab_iso()
+    if not ab:
+        return 0
+    return db.q1("SELECT COUNT(*) n FROM eintraege WHERE quelle='tr' AND datum < ?", (ab,))["n"]
+
+
+def vor_stichtag_entfernen():
+    """TR-Eintraege vor dem Stichtag loeschen (die Zeit davor kommt aus Next). Gibt die Anzahl zurueck."""
+    ab = _ab_iso()
+    if not ab:
+        return 0
+    return db.x("DELETE FROM eintraege WHERE quelle='tr' AND datum < ?", (ab,))[1]
+
+
 def konfig():
     """Fuer die Web-App, ohne PIN."""
     tel = db.einstellung("tr_telefon") or ""
@@ -98,7 +119,7 @@ def konfig():
     return {**status, "zustand": zustand, "eingerichtet": bool(tel),
             "letzter_abruf": status["letzter_abruf"] or db.einstellung("tr_letzter_abruf"), "telefon": tel, "telefon_anzeige": _maskiert(tel),
             "pin_gespeichert": bool(db.einstellung("tr_pin")), "aktiv": aktiv(), "intervall": intervall(),
-            "import_ab": db.einstellung("tr_import_ab"), "login": login_status,
+            "import_ab": db.einstellung("tr_import_ab"), "vor_stichtag": vor_stichtag(), "login": login_status,
             "typen": _typen()[0], "ignorieren": _typen()[1]}
 
 
