@@ -127,11 +127,13 @@ async function verbindungTesten(ms = 6000) {
     return { ok: false, zeitlimit: ab.signal.aborted, ms: Math.round(performance.now() - t0), fehler: String(e?.message || e) };
   } finally { clearTimeout(tm); }
 }
+const heimnetzAdresse = () => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
 function verbindungsText(t) {
   if (t.ok) return `Server erreichbar (${t.ms} ms)`;
   if (t.status === 401) return "Server erreichbar, aber nicht angemeldet (Token)";
   if (t.status) return t.fremd ? `Unter ${location.host} antwortet ein anderer Dienst (HTTP ${t.status}), nicht das Ausgaben-Add-on`
     : `Server antwortet mit Fehler ${t.status}`;
+  if (heimnetzAdresse() && !t.zeitlimit) return `${location.hostname} gibt es nur im Heimnetz. Unterwegs (Mobilfunk) braucht es Tailscale mit Subnetz-Route – sonst Port 8443 oder Zertifikat prüfen`;
   if (t.zeitlimit) return `Keine Antwort von ${location.host} – nicht im Heimnetz bzw. Tailscale aus, oder das Add-on läuft nicht`;
   return `Verbindung zu ${location.host} nach ${t.ms} ms abgelehnt` + (location.protocol === "https:" ? " – Port nicht freigegeben/belegt oder Zertifikat nicht vertraut" : "");
 }
@@ -169,7 +171,7 @@ async function leisteAntippen() {
 }
 function leisteZeigen() {
   let el = $("#offline-leiste");
-  if (!el) { el = document.createElement("button"); el.id = "offline-leiste"; document.body.appendChild(el); el.onclick = leisteAntippen; }
+  if (!el) { el = document.createElement("button"); el.id = "offline-leiste"; ansicht.before(el); el.onclick = leisteAntippen; }
   const n = wsLesen().length;
   const teile = [];
   if (S.offline) {
@@ -295,6 +297,7 @@ async function offlineAnsicht() {
   const n = wsLesen().length;
   const tipps = test.ok ? "" : `<ul class="anleitung leise" style="font-size:14px">
       <li>Im Heimnetz oder Tailscale eingeschaltet? Öffne zum Vergleich in Safari <span class="zahl">${esc(location.origin)}</span>.</li>
+      ${heimnetzAdresse() ? `<li><b>${esc(location.hostname)}</b> ist eine Heimnetz-Adresse. Unterwegs erreichst du sie nur, wenn Tailscale auf dem iPhone an ist und das Tailscale-Add-on das Heimnetz als Subnetz-Route freigibt (in der Tailscale-Verwaltung bestätigen).</li>` : ""}
       ${location.protocol === "https:" ? `<li>Home Assistant → Add-on Ausgaben → Netzwerk: Port <b>8443</b> muss eingetragen sein. Nutzt ein anderes Add-on (z. B. UniFi) denselben Port, bekommt es dort einen anderen.</li>
       <li>Hat der Home-Assistant-Server eine neue IP-Adresse? Dann die App unter der neuen Adresse neu ablegen (Adresse am besten im Router fest vergeben).</li>
       <li>Zertifikat noch vertraut? Einstellungen → Allgemein → Info → Zertifikatsvertrauenseinstellungen → „Ausgaben Add-on CA“.</li>` : ""}
