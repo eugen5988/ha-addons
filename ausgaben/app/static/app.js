@@ -64,6 +64,12 @@ function toast(text, aktion) {
   toast.timer = setTimeout(() => (t.hidden = true), aktion ? 5000 : 2600);
 }
 
+// iOS bricht haengende Anfragen (z. B. POST im Flugmodus) nicht immer per AbortController ab:
+// deshalb zusaetzlich selbst nach Ablauf der Frist aufgeben.
+function mitFrist(promise, ms) {
+  if (!ms) return promise;
+  return Promise.race([promise, new Promise((_, nein) => setTimeout(() => nein(new Error("Zeitlimit")), ms + 300))]);
+}
 class OfflineFehler extends Error {
   constructor() { super("Offline – das geht erst wieder mit Verbindung"); this.offline = true; }
 }
@@ -80,7 +86,7 @@ async function api(pfad, opt = {}) {
   const timer = grenze ? setTimeout(() => abbruch.abort(), grenze) : null;
   init.signal = abbruch.signal;
   let r;
-  try { r = await fetch("api/" + pfad, init); } catch (_) { offlineMelden(null); throw new OfflineFehler(); }
+  try { r = await mitFrist(fetch("api/" + pfad, init), grenze); } catch (_) { offlineMelden(null); throw new OfflineFehler(); }
   finally { clearTimeout(timer); }
   const offlineStand = r.headers.get("X-Ausgaben-Offline");
   if (offlineStand !== null) { offlineMelden(+offlineStand || null); if (r.status === 503) throw new OfflineFehler(); }
@@ -118,13 +124,13 @@ async function verbindungTesten(ms = 6000) {
   const ab = new AbortController();
   const tm = setTimeout(() => ab.abort(), ms);
   try {
-    const r = await fetch("api/ping?t=" + Date.now(), { cache: "no-store", credentials: "same-origin", signal: ab.signal,
-      headers: { "X-Ausgaben-Token": localStorage.getItem("ausgaben_token") || "" } });
+    const r = await mitFrist(fetch("api/ping?t=" + Date.now(), { cache: "no-store", credentials: "same-origin", signal: ab.signal,
+      headers: { "X-Ausgaben-Token": localStorage.getItem("ausgaben_token") || "" } }), ms);
     let d = {};
     try { d = await r.json(); } catch (_) { /* egal */ }
     return { ok: r.status === 200 && d.ok === true, status: r.status, ms: Math.round(performance.now() - t0), fremd: d.ok !== true && r.status !== 401 };
   } catch (e) {
-    return { ok: false, zeitlimit: ab.signal.aborted, ms: Math.round(performance.now() - t0), fehler: String(e?.message || e) };
+    return { ok: false, zeitlimit: ab.signal.aborted || e?.message === "Zeitlimit", ms: Math.round(performance.now() - t0), fehler: String(e?.message || e) };
   } finally { clearTimeout(tm); }
 }
 const heimnetzAdresse = () => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
@@ -1192,7 +1198,8 @@ function erfassen(e = null) {
       if (neu) {
         daten.client_ref = neueRef();
         try {
-          await api("eintraege", { method: "POST", body: daten, zeitlimit: 8000 });
+          if (navigator.onLine === false) throw new OfflineFehler(); // Flugmodus: gar nicht erst versuchen
+          await api("eintraege", { method: "POST", body: daten, zeitlimit: S.offline ? 4000 : 8000 });
         } catch (err) {
           if (!err.offline) throw err;
           inWarteschlange({ art: "eintrag", daten });

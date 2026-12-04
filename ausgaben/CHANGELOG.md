@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.27.2
+
+- Offline sichern: Im Flugmodus wird eine neue Ausgabe sofort in die Warteschlange gelegt und das Fenster schließt sich. Vorher konnte iOS die Anfrage hängen lassen, das Fenster blieb offen und statt „Sichern“ stand „…“.
+- Alle Anfragen geben nach ihrer Frist sicher auf, auch wenn iOS sie nicht abbricht (ohne Netz bleibt nichts mehr endlos laden).
+- Die Offline-Leiste liegt unter geöffneten Fenstern und verdeckt dort keine Kategorien mehr.
+
 ## 1.27.1
 
 - Herunterziehen zum Aktualisieren ohne Verbindung: Statt lange zu laden, prüft die App zuerst kurz (höchstens 4 Sekunden, im Flugmodus sofort), ob der Server erreichbar ist, und meldet sonst „Offline – Bankabruf geht nur mit Verbindung“.
