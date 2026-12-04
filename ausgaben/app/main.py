@@ -165,7 +165,7 @@ def meta():
                         "startseite": db.einstellung("startseite", "uebersicht")},
         "banken": {"anzahl": db.q1("SELECT COUNT(*) n FROM banken")["n"],
                    "offen_nachholen": db.q1("SELECT COUNT(*) n FROM bank_nachholen WHERE status='offen'")["n"],
-                   "fehler": [r["name"] for r in db.q("SELECT name FROM banken WHERE meldung<>''")]},
+                   "fehler": [r["name"] for r in db.q("SELECT name FROM banken WHERE meldung<>'' AND aktiv=1")]},
     }
 
 

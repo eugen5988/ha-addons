@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.28.0
+
+- Banken lassen sich deaktivieren (Mehr → Banken → Bank → „Bank aktiv“). Eine deaktivierte Bank wird weder täglich noch beim Herunterziehen abgerufen, und ihre Fehlermeldung erscheint nicht mehr als Hinweis. Zugang, PIN und Einstellungen bleiben gespeichert; „Jetzt abrufen“ geht weiterhin zum Testen. In der Bankliste steht sie abgeblendet als „deaktiviert“.
+
 ## 1.27.2
 
 - Offline sichern: Im Flugmodus wird eine neue Ausgabe sofort in die Warteschlange gelegt und das Fenster schließt sich. Vorher konnte iOS die Anfrage hängen lassen, das Fenster blieb offen und statt „Sichern“ stand „…“.

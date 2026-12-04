@@ -58,6 +58,7 @@ python tests/test_anteile.py
 python tests/test_offline.py
 python tests/test_update.py
 python tests/test_mehrdeutig.py
+python tests/test_banken.py
 python tests/test_whatsapp_archiv.py
 ```
 

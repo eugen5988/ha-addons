@@ -2375,7 +2375,7 @@ const BANK_LOGIN = { dkb: "Anmeldename", comdirect: "Zugangsnummer" };
 async function bankenAnsicht() {
   const [d, t] = await Promise.all([api("banken"), api("tr")]);
   S.banken = d; S.tr = t;
-  const zustand = (b) => b.job && ["laeuft", "tan_noetig"].includes(b.job.zustand) ? "läuft …"
+  const zustand = (b) => !b.aktiv ? "deaktiviert" : b.job && ["laeuft", "tan_noetig"].includes(b.job.zustand) ? "läuft …"
     : b.meldung ? "Fehler" : b.letzter_abruf ? "zuletzt " + kurzZeit(b.letzter_abruf)
     : b.konten.length ? "verbunden" : "noch nicht verbunden";
   const trProblem = ["login_noetig", "fehler"].includes(t.zustand);
@@ -2384,8 +2384,8 @@ async function bankenAnsicht() {
     ${fints.length && !d.produkt_id ? `<div class="hinweis" style="display:block"><b>Produkt-ID fehlt.</b> DKB, comdirect und andere Banken lassen den Abruf nur mit einer registrierten FinTS-Produkt-ID zu. Beantragen kannst du sie kostenlos auf fints.org unter Hersteller → Produktregistrierung. Trag sie unten ein, sobald die E-Mail da ist.</div>` : ""}
     <div class="mehr-liste">
       ${t.eingerichtet ? `<button id="b-tr"><span class="ic">🟦</span><span style="flex:1;min-width:0">Trade Republic<br><small class="leise">${esc(t.telefon_anzeige)} · ${esc(trStatusText(t))}</small></span>${trProblem ? '<span class="marke pruefen">!</span>' : ""}</button>` : ""}
-      ${fints.map((b) => `<button data-b="${b.id}"><span class="ic">🏦</span><span style="flex:1;min-width:0">${esc(b.name)}<br><small class="leise">${b.konten.filter((k) => k.aktiv).length} von ${b.konten.length} Konten · ${esc(zustand(b))}</small></span>
-        ${b.offen_nachholen ? `<span class="marke pruefen">${b.offen_nachholen} offen</span>` : ""}${b.meldung ? '<span class="marke pruefen">!</span>' : ""}</button>`).join("")}
+      ${fints.map((b) => `<button data-b="${b.id}" ${b.aktiv ? "" : 'style="opacity:.55"'}><span class="ic">🏦</span><span style="flex:1;min-width:0">${esc(b.name)}<br><small class="leise">${b.konten.filter((k) => k.aktiv).length} von ${b.konten.length} Konten · ${esc(zustand(b))}</small></span>
+        ${b.offen_nachholen ? `<span class="marke pruefen">${b.offen_nachholen} offen</span>` : ""}${b.meldung && b.aktiv ? '<span class="marke pruefen">!</span>' : ""}</button>`).join("")}
       ${!t.eingerichtet && !fints.length ? '<div class="leer">Noch keine Bank verbunden.</div>' : ""}
     </div>
     <div class="knopfreihe"><button class="knopf" id="b-neu">Bank hinzufügen</button></div>
@@ -2467,6 +2467,9 @@ async function bankDetail(id) {
   const b = d.banken.find((x) => x.id === id);
   if (!b) return bankenAnsicht();
   unterseite(b.name, `
+    ${checkZeile("bd-aktiv", !!b.aktiv, "<b>Bank aktiv</b>")}
+    <p class="leise" style="font-size:13px;margin:-4px 4px 12px">${b.aktiv ? "Wird täglich zur eingestellten Uhrzeit und beim Herunterziehen abgerufen."
+      : "Deaktiviert: kein täglicher Abruf und kein Abruf beim Herunterziehen. Zugang und Einstellungen bleiben gespeichert; „Jetzt abrufen“ geht weiterhin zum Testen."}</p>
     ${b.meldung ? `<div class="hinweis">${esc(b.meldung)}</div>` : ""}
     ${b.offen_nachholen ? `<button class="hinweis" id="bd-nach"><b>${b.offen_nachholen}</b><span>nachgeholte Umsätze warten auf Durchsicht</span><span style="margin-left:auto">›</span></button>` : ""}
     <div class="knopfreihe" style="margin-top:0"><button class="knopf" id="bd-abruf">Jetzt abrufen</button><button class="knopf zweit" id="bd-nachholen">Altbestand nachholen</button></div>
@@ -2490,6 +2493,12 @@ async function bankDetail(id) {
     <div class="knopfreihe"><button class="knopf gefahr" id="bd-weg">Bank entfernen</button></div>
     <p class="leise" style="font-size:13px;margin:12px 4px">Die DKB verlangt bei jedem Abruf eine Freigabe in der DKB-App. Beim täglichen Abruf kommt also zur eingestellten Uhrzeit eine Anfrage aufs Handy, die du innerhalb von 5 Minuten bestätigen musst.</p>`);
   $("#zurueck").onclick = bankenAnsicht;
+  $("#bd-aktiv").onchange = async (ev) => {
+    const an = ev.target.checked;
+    await api(`banken/${id}`, { method: "PUT", body: { aktiv: an ? 1 : 0 } });
+    toast(an ? `${b.name} ist wieder aktiv` : `${b.name} deaktiviert`);
+    await metaLaden(); bankDetail(id);
+  };
   $("#bd-nach")?.addEventListener("click", () => nachholenAnsicht(id));
   $("#bd-abruf").onclick = () => auftragStarten(id, { art: "abruf" }, () => bankDetail(id), b.pin_gespeichert);
   $("#bd-einrichten").onclick = () => auftragStarten(id, { art: "einrichten" }, () => bankDetail(id), b.pin_gespeichert);
