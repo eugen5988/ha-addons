@@ -362,8 +362,9 @@ details.erweitert[open] summary::before { transform: rotate(90deg); }
 .ki-kachel b { display: block; font-size: 19px; margin: 2px 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .anteil-info { font-size: 13px; color: var(--leise); margin: -4px 4px 8px; min-height: 0; }
 .anteil-info:empty { display: none; }
-/* Im Seitenfluss statt fixiert: iOS weichzeichnet fixierte Elemente am oberen Rand (Statusleiste) */
-#offline-leiste { position: relative; z-index: 6; display: block; margin: 8px auto 0; max-width: calc(100% - 24px);
+/* Unten ueber dem Plus statt oben: iOS zeichnet alles unter der Statusleiste weich */
+#offline-leiste { position: fixed; z-index: 45; left: 50%; transform: translateX(-50%);
+  bottom: calc(94px + var(--unten-leiste)); max-width: calc(100% - 24px);
   padding: 6px 14px; border: 0; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600;
   background: var(--pruefen-zart); color: var(--pruefen); box-shadow: 0 2px 10px rgba(0,0,0,.12);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
@@ -381,7 +382,6 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; te
 #ziehen.bereit circle { stroke: var(--akzent); }
 #ziehen.laedt svg { animation: drehen .8s linear infinite; }
 #ziehen.laedt circle { stroke: var(--akzent); stroke-dasharray: 60 100 !important; }
-html.mit-offline-leiste #ziehen { top: calc(env(safe-area-inset-top) + 44px); }
 
 /* Version & Änderungen */
 .version-kopf { background: var(--flaeche); border-radius: var(--radius); padding: 14px 16px; margin: 8px 0 4px; }
@@ -426,3 +426,6 @@ details.fv-gruppe summary.katzeile { border: 0; }
 .fv-punkt { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 4px 0 10px; vertical-align: 0; }
 .fv-punkt.fix { background: var(--akzent); }
 .fv-punkt.var { background: var(--akzent); opacity: .38; }
+html.mit-offline-leiste #toast { bottom: calc(134px + var(--unten-leiste)); }
+html.mit-offline-leiste #ansicht { padding-bottom: calc(130px + var(--unten-leiste)); }
+.offline-hinweis { font-size: 13px; color: var(--pruefen); margin: -2px 4px 8px; }

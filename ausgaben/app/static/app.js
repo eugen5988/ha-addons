@@ -171,7 +171,7 @@ async function leisteAntippen() {
 }
 function leisteZeigen() {
   let el = $("#offline-leiste");
-  if (!el) { el = document.createElement("button"); el.id = "offline-leiste"; ansicht.before(el); el.onclick = leisteAntippen; }
+  if (!el) { el = document.createElement("button"); el.id = "offline-leiste"; document.body.appendChild(el); el.onclick = leisteAntippen; }
   const n = wsLesen().length;
   const teile = [];
   if (S.offline) {
@@ -747,6 +747,7 @@ async function eintraegeAnsicht() {
         <select class="chip ${s.konto ? "aktiv" : ""}" id="f-konto"><option value="">Alle Konten</option>${S.meta.konten.map((k) => `<option value="${k.id}" ${String(k.id) === String(s.konto) ? "selected" : ""}>${esc(k.name)}</option>`).join("")}</select>
       </div>
       <div class="summenzeile"><span id="anzahl"></span><span id="summe" class="zahl"></span></div>
+      <div class="offline-hinweis" id="offline-hinweis" hidden></div>
     </div>
     <div id="liste"></div>
     <div style="text-align:center;margin:16px 0"><button class="knopf zweit" id="mehr-laden" hidden>Weitere laden</button></div>`;
@@ -796,9 +797,64 @@ function zeitText(von, bis) {
   return `${f(von)} – ${f(bis)}`;
 }
 async function listeNeu() { S.liste = { eintraege: [], offset: 0, fertig: false }; $("#liste").innerHTML = ""; await listeLaden(); }
+// Offline-Bestand: die neuesten Einträge werden mit Verbindung regelmäßig geladen (der Service Worker
+// speichert die Antwort). Ohne Netz werden Liste, Suche und Filter daraus im Gerät berechnet.
+const BESTAND_URL = "eintraege?limit=2000&offset=0&bestand=1";
+const BESTAND_MAX = 2000;
+let bestandZeit = 0;
+async function offlineBestandAuffrischen(erzwingen = false) {
+  if (S.offline || !navigator.serviceWorker?.controller) return;
+  if (!erzwingen && Date.now() - bestandZeit < 10 * 60 * 1000) return;
+  bestandZeit = Date.now();
+  try { await api(BESTAND_URL, { zeitlimit: 60000 }); } catch (_) { bestandZeit = 0; }
+}
+let bestandTimer = null;
+function bestandBald() { clearTimeout(bestandTimer); bestandTimer = setTimeout(() => offlineBestandAuffrischen(true), 5000); }
+function offlineFiltern(liste, s) {
+  const worte = (s.q || "").toLowerCase().split(/\s+/).filter(Boolean);
+  const kats = s.kategorie ? String(s.kategorie).split(",") : null;
+  const von = (s.von || "").slice(0, 10), bis = (s.bis || "").slice(0, 10);
+  const l = liste.filter((e) => {
+    if (kats && !kats.includes(String(e.kategorie_id))) return false;
+    if (s.konto && String(e.konto_id) !== String(s.konto)) return false;
+    if (s.pruefen && !e.pruefen) return false;
+    if (s.offen && !e.offen) return false;
+    const tag = (e.datum || "").slice(0, 10);
+    if (von && tag < von) return false;
+    if (bis && tag > bis) return false;
+    if (worte.length) {
+      const text = [e.bezeichnung, e.notiz, e.haendler_roh, e.kategorie].join(" ").toLowerCase();
+      for (const w of worte) {
+        const z = parseFloat(w.replace(",", "."));
+        if (!text.includes(w) && !(!isNaN(z) && Math.abs((e.betrag || 0) - z) < 0.005)) return false;
+      }
+    }
+    return true;
+  });
+  const wert = (e) => (e.betrag_eur || 0) * (e.anteil ?? 1);
+  if (s.sortierung === "alt") l.reverse();
+  else if (s.sortierung === "betrag") l.sort((a, b) => wert(b) - wert(a));
+  return { liste: l, summe: Math.round(l.reduce((x, e) => x + wert(e), 0) * 100) / 100 };
+}
+async function offlineListe(s, offset) {
+  const b = await api(BESTAND_URL); // kommt offline aus dem Speicher; fehlt er, bleibt es beim Offline-Fehler
+  const { liste, summe } = offlineFiltern(b.eintraege || [], s);
+  return { eintraege: liste.slice(offset, offset + 150), anzahl: liste.length, summe, offline: true, voll: b.anzahl <= BESTAND_MAX };
+}
 async function listeLaden() {
   const s = S.suche;
-  const r = await api("eintraege?" + qs({ q: s.q, kategorie: s.kategorie, konto: s.konto, pruefen: s.pruefen ? 1 : "", offen: s.offen ? 1 : "", von: s.von, bis: s.bis, sortierung: s.sortierung, limit: 150, offset: S.liste.offset }));
+  let r;
+  try {
+    r = await api("eintraege?" + qs({ q: s.q, kategorie: s.kategorie, konto: s.konto, pruefen: s.pruefen ? 1 : "", offen: s.offen ? 1 : "", von: s.von, bis: s.bis, sortierung: s.sortierung, limit: 150, offset: S.liste.offset }));
+  } catch (e) {
+    if (!e.offline) throw e;
+    r = await offlineListe(s, S.liste.offset);
+  }
+  const hinweis = $("#offline-hinweis");
+  if (hinweis) {
+    hinweis.hidden = !r.offline;
+    if (r.offline) hinweis.textContent = r.voll ? "Offline: Suche und Filter im gespeicherten Stand" : `Offline: Suche und Filter in den letzten ${BESTAND_MAX.toLocaleString("de-DE")} Einträgen`;
+  }
   S.liste.eintraege.push(...r.eintraege);
   S.liste.offset += r.eintraege.length;
   S.liste.fertig = S.liste.offset >= r.anzahl;
@@ -2789,6 +2845,7 @@ function tabWechseln(tab) {
 }
 function neuZeichnen() {
   const y = window.scrollY;
+  bestandBald();
   S._zweiJahre = S._zehnJahre = null; // Daten haben sich geändert
   const p = (S.tab === "mehr" && S.unterseiteAktiv ? S.unterseiteAktiv : ANSICHTEN[S.tab])();
   p.then(() => window.scrollTo(0, y)).catch(() => {});
@@ -2826,6 +2883,7 @@ async function start() {
     return;
   }
   warteschlangeSenden();
+  setTimeout(() => offlineBestandAuffrischen(), 3000);
   const hash = location.hash.replace("#", "");
   if (hash === "neu") { tabWechseln("uebersicht"); erfassen(); }
   else if (hash === "pruefen") pruefenAnsicht();
@@ -2842,5 +2900,6 @@ document.addEventListener("visibilitychange", async () => {
   if (document.visibilityState !== "visible") return;
   if (S.offline) { wiederverbinden(); return; }
   if ($("#sheet").hidden && S.meta) { await metaLaden(); neuZeichnen(); }
+  else offlineBestandAuffrischen();
 });
 start();
