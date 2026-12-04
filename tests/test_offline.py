@@ -51,6 +51,10 @@ with TestClient(app) as c:
     r = c.get("/sw.js")
     pruef("Service Worker mit Version", r.status_code == 200 and "__VERSION__" not in r.text)
     H = {"X-Ausgaben-Token": "test"}
+    r = c.get("/api/ping", headers=H)
+    pruef("Ping mit Token", r.status_code == 200 and r.json()["ok"] is True and r.headers.get("cache-control") == "no-store")
+    pruef("Ping ohne Token = 401", c.get("/api/ping").status_code == 401)
+    pruef("Service Worker laesst Ping durch", '"/api/ping"' in c.get("/sw.js").text)
     kid = db.q1("SELECT id FROM kategorien LIMIT 1")["id"]
     body = {"datum": "2026-11-24T09:00", "betrag": 4.5, "waehrung": "EUR", "kategorie_id": kid,
             "bezeichnung": "Bäcker", "konto_id": 1, "client_ref": "abc-123"}

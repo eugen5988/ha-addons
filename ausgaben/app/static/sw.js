@@ -58,7 +58,7 @@ self.addEventListener("fetch", (ev) => {
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
   const pfad = url.pathname;
   if (pfad.startsWith("/api/")) {
-    if (pfad === "/api/export" || pfad.startsWith("/api/tr/login") || pfad.includes("/auftrag")) return;
+    if (pfad === "/api/export" || pfad === "/api/ping" || pfad.startsWith("/api/tr/login") || pfad.includes("/auftrag")) return;
     ev.respondWith(netzZuerst(req, DATEN, 8000));
     return;
   }

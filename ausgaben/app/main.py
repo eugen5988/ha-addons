@@ -169,6 +169,12 @@ def meta():
     }
 
 
+@app.get("/api/ping")
+def ping():
+    """Verbindungstest der Web-App (am Service Worker vorbei, nie aus dem Cache)."""
+    return JSONResponse({"ok": True, "version": addon_version()}, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/kennzahlen")
 def kennzahlen():
     return auswertung.kennzahlen()

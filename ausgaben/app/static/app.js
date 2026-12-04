@@ -102,7 +102,7 @@ const wsSchreiben = (l) => localStorage.setItem(WS_KEY, JSON.stringify(l));
 const neueRef = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 
 function offlineMelden(stand) {
-  if (!S.offline) S.offline = { stand };
+  if (!S.offline) { S.offline = { stand }; wiederverbindenPlanen(); }
   else if (stand && (!S.offline.stand || stand < S.offline.stand)) S.offline.stand = stand;
   leisteZeigen();
 }
@@ -111,9 +111,65 @@ function onlineMelden() {
   S.offline = null; leisteZeigen();
   warteschlangeSenden();
 }
+// Verbindungstest direkt zum Server (am Service Worker vorbei). Unterscheidet „keine Antwort“
+// (nicht im Netz, VPN aus) von „sofort abgelehnt“ (Port belegt, Zertifikat abgelehnt, Adresse falsch).
+async function verbindungTesten(ms = 6000) {
+  const t0 = performance.now();
+  const ab = new AbortController();
+  const tm = setTimeout(() => ab.abort(), ms);
+  try {
+    const r = await fetch("api/ping?t=" + Date.now(), { cache: "no-store", credentials: "same-origin", signal: ab.signal,
+      headers: { "X-Ausgaben-Token": localStorage.getItem("ausgaben_token") || "" } });
+    let d = {};
+    try { d = await r.json(); } catch (_) { /* egal */ }
+    return { ok: r.status === 200 && d.ok === true, status: r.status, ms: Math.round(performance.now() - t0), fremd: d.ok !== true && r.status !== 401 };
+  } catch (e) {
+    return { ok: false, zeitlimit: ab.signal.aborted, ms: Math.round(performance.now() - t0), fehler: String(e?.message || e) };
+  } finally { clearTimeout(tm); }
+}
+function verbindungsText(t) {
+  if (t.ok) return `Server erreichbar (${t.ms} ms)`;
+  if (t.status === 401) return "Server erreichbar, aber nicht angemeldet (Token)";
+  if (t.status) return t.fremd ? `Unter ${location.host} antwortet ein anderer Dienst (HTTP ${t.status}), nicht das Ausgaben-Add-on`
+    : `Server antwortet mit Fehler ${t.status}`;
+  if (t.zeitlimit) return `Keine Antwort von ${location.host} – nicht im Heimnetz bzw. Tailscale aus, oder das Add-on läuft nicht`;
+  return `Verbindung zu ${location.host} nach ${t.ms} ms abgelehnt` + (location.protocol === "https:" ? " – Port nicht freigegeben/belegt oder Zertifikat nicht vertraut" : "");
+}
+let wvTimer = null;
+function wiederverbindenPlanen(ms = 8000) {
+  clearTimeout(wvTimer);
+  wvTimer = setTimeout(wiederverbinden, ms);
+}
+async function wiederverbinden() {
+  if (!S.offline || S.verbindetNeu) return;
+  if (document.visibilityState !== "visible") { wiederverbindenPlanen(); return; }
+  S.verbindetNeu = true;
+  try {
+    const t = await verbindungTesten();
+    S.offline && (S.offline.test = t);
+    if (t.ok) {
+      onlineMelden();
+      if (S.startOffen) { S.startOffen = false; start(); return; }
+      try { await metaLaden(); if ($("#sheet").hidden) neuZeichnen(); } catch (_) { /* naechster Versuch */ }
+    }
+  } finally {
+    S.verbindetNeu = false;
+    if (S.offline) wiederverbindenPlanen(15000);
+  }
+}
+async function leisteAntippen() {
+  if (!S.offline) { warteschlangeSenden(true); return; }
+  toast("Teste Verbindung …");
+  const t = await verbindungTesten();
+  if (S.offline) S.offline.test = t;
+  if (t.ok) {
+    onlineMelden(); toast("Wieder verbunden");
+    try { await metaLaden(); if ($("#sheet").hidden) neuZeichnen(); } catch (_) { /* egal */ }
+  } else toast(verbindungsText(t), { label: "Details", fn: () => { S.tab = "mehr"; $$(".tabs [data-tab]").forEach((x) => x.classList.toggle("aktiv", x.dataset.tab === "mehr")); offlineAnsicht(); } });
+}
 function leisteZeigen() {
   let el = $("#offline-leiste");
-  if (!el) { el = document.createElement("button"); el.id = "offline-leiste"; document.body.appendChild(el); el.onclick = () => warteschlangeSenden(true); }
+  if (!el) { el = document.createElement("button"); el.id = "offline-leiste"; document.body.appendChild(el); el.onclick = leisteAntippen; }
   const n = wsLesen().length;
   const teile = [];
   if (S.offline) {
@@ -178,7 +234,7 @@ async function warteschlangeSenden(vonHand = false) {
     }
   }
 }
-window.addEventListener("online", () => warteschlangeSenden());
+window.addEventListener("online", () => { if (S.offline) wiederverbinden(); else warteschlangeSenden(); });
 window.addEventListener("unhandledrejection", (ev) => {
   if (ev.reason && ev.reason.offline) { ev.preventDefault(); toast(ev.reason.message); }
 });
@@ -225,14 +281,31 @@ function farbpunkte(id) {
   return `<span class="farbpunkte"><i style="background:${d.hell.akzent}"></i><i style="background:${d.dunkel.akzent}"></i><i style="background:${d.hell.pruefen}"></i></span>`;
 }
 async function offlineAnsicht() {
-  const h = await api("https");
+  const test = await verbindungTesten();
+  if (test.ok && S.offline) onlineMelden();
+  let h;
+  try { h = await api("https"); } catch (_) {
+    h = { namen: [], eigene: [], port: 8443, gueltig_bis: null, fingerabdruck: "–" };
+  }
   const ip = (h.namen.find((n) => /^\d+\.\d+\.\d+\.\d+$/.test(n)) || location.hostname);
   const httpsAdresse = `https://${ip}:${h.port}`;
   const httpAdresse = `${location.protocol}//${location.host}`;
   const istHttps = location.protocol === "https:";
   const sw = !!navigator.serviceWorker?.controller;
   const n = wsLesen().length;
+  const tipps = test.ok ? "" : `<ul class="anleitung leise" style="font-size:14px">
+      <li>Im Heimnetz oder Tailscale eingeschaltet? Öffne zum Vergleich in Safari <span class="zahl">${esc(location.origin)}</span>.</li>
+      ${location.protocol === "https:" ? `<li>Home Assistant → Add-on Ausgaben → Netzwerk: Port <b>8443</b> muss eingetragen sein. Nutzt ein anderes Add-on (z. B. UniFi) denselben Port, bekommt es dort einen anderen.</li>
+      <li>Hat der Home-Assistant-Server eine neue IP-Adresse? Dann die App unter der neuen Adresse neu ablegen (Adresse am besten im Router fest vergeben).</li>
+      <li>Zertifikat noch vertraut? Einstellungen → Allgemein → Info → Zertifikatsvertrauenseinstellungen → „Ausgaben Add-on CA“.</li>` : ""}
+    </ul>`;
   unterseite("Offline & HTTPS", `
+    <div class="mehr-liste">
+      <div class="zeile">Adresse<span class="rechts zahl">${esc(location.host)}</span></div>
+      <div class="zeile" style="display:block">Verbindungstest<br><small class="${test.ok ? "leise" : ""}" style="${test.ok ? "" : "color:var(--pruefen)"}">${esc(verbindungsText(test))}</small></div>
+    </div>
+    <div class="knopfreihe"><button class="knopf zweit" id="o-test">Erneut testen</button></div>
+    ${tipps}
     <div class="mehr-liste">
       <div class="zeile">Diese Verbindung<span class="rechts">${istHttps ? "HTTPS ✓" : "HTTP (ohne Offline)"}</span></div>
       <div class="zeile">Offline-Speicher<span class="rechts">${sw ? "aktiv ✓" : istHttps ? "startet beim nächsten Öffnen" : "nicht möglich"}</span></div>
@@ -253,7 +326,7 @@ async function offlineAnsicht() {
     <div class="abschnitt">Zertifikat</div>
     <div class="mehr-liste">
       <div class="zeile">Gilt für<span class="rechts">${esc(h.namen.join(", ") || "–")}</span></div>
-      <div class="zeile">Erneuert sich automatisch, aktuell bis<span class="rechts">${new Date(h.gueltig_bis).toLocaleDateString("de-DE")}</span></div>
+      <div class="zeile">Erneuert sich automatisch, aktuell bis<span class="rechts">${h.gueltig_bis ? new Date(h.gueltig_bis).toLocaleDateString("de-DE") : "–"}</span></div>
       <div class="zeile" style="display:block">Fingerabdruck<br><small class="leise zahl" style="word-break:break-all">${esc(h.fingerabdruck)}</small></div>
     </div>
     <label class="feld" style="margin-top:12px"><span>Weitere Adressen (Komma-getrennt, z. B. Tailscale-Namen)</span><input id="o-namen" value="${esc(h.eigene.join(", "))}" autocomplete="off" autocapitalize="off"></label>
@@ -263,6 +336,10 @@ async function offlineAnsicht() {
   $("#o-kopie1")?.addEventListener("click", () => kopieren(`${httpAdresse}/zertifikat.crt`));
   $("#o-kopie2")?.addEventListener("click", () => kopieren(httpsAdresse));
   $("#o-senden")?.addEventListener("click", async () => { await warteschlangeSenden(true); offlineAnsicht(); });
+  $("#o-test").onclick = async () => {
+    await offlineAnsicht();
+    if (!S.offline && S.startOffen) { S.startOffen = false; start(); }
+  };
   $("#o-sichern").onclick = async () => {
     await api("https", { method: "PUT", body: { eigene: $("#o-namen").value.split(",").map((x) => x.trim()).filter(Boolean) } });
     toast("Gesichert, Zertifikat aktualisiert"); offlineAnsicht();
@@ -2705,6 +2782,7 @@ async function start() {
   leisteZeigen();
   try { await metaLaden(); } catch (e) {
     if (e.message !== "Nicht angemeldet") ansicht.innerHTML = `<div class="leer">${esc(e.offline ? "Offline und noch keine gespeicherten Daten auf diesem Gerät. Öffne die App einmal mit Verbindung." : e.message)}</div>`;
+    if (e.offline) { S.startOffen = true; }
     return;
   }
   warteschlangeSenden();
@@ -2721,6 +2799,8 @@ async function start() {
   else tabWechseln(ANSICHTEN[hash] ? hash : (S.meta.darstellung.startseite || "uebersicht"));
 }
 document.addEventListener("visibilitychange", async () => {
-  if (document.visibilityState === "visible" && $("#sheet").hidden && S.meta) { await metaLaden(); neuZeichnen(); }
+  if (document.visibilityState !== "visible") return;
+  if (S.offline) { wiederverbinden(); return; }
+  if ($("#sheet").hidden && S.meta) { await metaLaden(); neuZeichnen(); }
 });
 start();
