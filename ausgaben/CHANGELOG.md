@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.26.0
+
+- Einträge: Die Kategorien stehen nicht mehr einzeln in der Filterleiste, sondern hinter einem Knopf „Alle Kategorien“. Er öffnet wie beim Sortieren ein Auswahlfenster mit allen Kategorien, Anzahl der Einträge und Suche; die gewählte Kategorie steht danach im Knopf.
+
 ## 1.25.1
 
 - Offline-Anzeige: Die App prüft im Offline-Zustand alle 15 Sekunden und beim Zurückkehren in die App, ob der Server wieder erreichbar ist, und schaltet dann von selbst auf online. Vorher blieb sie nach einem kurzen Aussetzer (z. B. WLAN noch nicht verbunden beim Öffnen) im Offline-Zustand hängen.
