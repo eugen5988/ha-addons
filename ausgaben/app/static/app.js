@@ -981,6 +981,11 @@ function erfassen(e = null) {
     ${checkZeile("offen", !!(e && e.offen), "<b>Noch offen</b> – Betrag kann sich noch ändern oder der Eintrag entfällt evtl.")}
     <label class="feld"><span>Mein Anteil (leer = voller Betrag)</span><input id="anteil" autocomplete="off" value="${esc(e ? anteilText(e) : "")}" placeholder="z. B. 1/6, 50 % oder 2,67"></label>
     <div class="anteil-info" id="anteil-info"></div>
+    <div id="pp-block" hidden>
+      <div class="knopfreihe" style="margin-top:4px"><button class="knopf zweit" id="pp-anfordern" type="button"></button></div>
+      <label class="feld" id="pp-einrichten" hidden><span>Dein PayPal.me-Name (paypal.me/<b>NAME</b>)</span><input id="pp-name" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="z. B. MaxMuster" value="${esc(S.meta.einstellungen.paypal_me || "")}"></label>
+      <p class="leise" style="font-size:12.5px;margin:2px 4px 8px">Schickt einen PayPal.me-Link mit dem Betrag, z. B. per WhatsApp. ${S.meta.einstellungen.paypal_me ? `Name: ${esc(S.meta.einstellungen.paypal_me)} · <a href="#" id="pp-aendern">ändern</a>` : ""}</p>
+    </div>
     ${(e && (e.haendler_roh || e.bezeichnung)) || neu ? `<div id="anteil-optionen">${checkZeile("anteil-regel", true, `<span id="anteil-regel-text"></span>`)}
       <div style="margin-left:28px">${checkZeile("anteil-alle", false, "Auch alle bisherigen Einträge umstellen")}</div></div>` : ""}
     <label class="feld" id="kurs-feld" hidden><span>Kurs (EUR je 1 Einheit, leer = automatisch)</span><input id="kurs" inputmode="decimal" value="${e?.kurs && e.waehrung !== "EUR" ? String(e.kurs).replace(".", ",") : ""}"></label>
@@ -1155,7 +1160,7 @@ function erfassen(e = null) {
       $("#anteil-alle").closest(".check-zeile").style.display = $("#anteil-regel").checked ? "" : "none";
       $("#anteil-alle").nextElementSibling.textContent = t ? "Auch alle bisherigen Einträge umstellen" : "Auch bisherige Einträge wieder voll zählen";
     }
-    let info = "";
+    let info = "", pp = null;
     const m = t.replace(/\s|€/g, "").replace(",", ".");
     if (t && b) {
       let wert = null;
@@ -1164,10 +1169,23 @@ function erfassen(e = null) {
       else if (proz) wert = Math.abs(b) * Math.min(100, +proz[1]) / 100;
       else if (!isNaN(+m) && +m > 0) wert = Math.min(Math.abs(b), +m);
       info = wert == null ? "Als Bruch (1/6), Prozent (50 %) oder Betrag (2,67) angeben" : `Für dich zählen ${geld(wert, $("#waehrung").value)} von ${geld(Math.abs(b), $("#waehrung").value)}.`;
+      // PayPal-Anforderung: bei 1/n schuldet jede andere Person so viel wie dein Anteil, sonst der Rest
+      if (wert != null && wert < Math.abs(b) - 0.004) {
+        const eigen = Math.round(wert * 100) / 100;
+        const jePerson = bruch && +bruch[1] === 1 && +bruch[2] >= 2;
+        pp = { betrag: jePerson ? eigen : Math.round((Math.abs(b) - eigen) * 100) / 100, jePerson: jePerson && +bruch[2] > 2 };
+      }
     }
     $("#anteil-info").textContent = info;
+    $("#pp-block").hidden = !pp;
+    if (pp) {
+      S.ppAnforderung = pp;
+      $("#pp-anfordern").textContent = `${pp.jePerson ? "Je Person " : ""}${geld(pp.betrag, $("#waehrung").value)} per PayPal anfordern`;
+    }
   };
   $("#anteil").addEventListener("input", anteilZeigen);
+  $("#pp-aendern")?.addEventListener("click", (ev) => { ev.preventDefault(); $("#pp-einrichten").hidden = false; $("#pp-name").focus(); });
+  $("#pp-anfordern").onclick = () => paypalAnfordern(S.ppAnforderung, $("#bezeichnung").value.trim(), $("#waehrung").value);
   $("#anteil-regel")?.addEventListener("change", anteilZeigen);
   betragFeld.addEventListener("input", anteilZeigen);
   $("#bezeichnung").addEventListener("input", anteilZeigen);
@@ -2519,6 +2537,36 @@ async function bankDetail(id) {
     if (!confirm(`${b.name} entfernen? Bereits übernommene Einträge bleiben erhalten.`)) return;
     await api(`banken/${id}`, { method: "DELETE" }); toast("Bank entfernt"); bankenAnsicht();
   };
+}
+
+// PayPal.me-Link mit Betrag teilen (Teilen-Menü von iOS, sonst in die Zwischenablage).
+// Ohne PayPal-API: Geldanforderungen per API gibt PayPal nur freigegebenen Partnern.
+function paypalName(text) {
+  let t = String(text || "").trim().replace(/\/+$/, "");
+  t = t.replace(/^(https?:\/\/)?(www\.)?paypal\.(me|com\/paypalme)\//i, "").split("/")[0];
+  return t.replace(/[^A-Za-z0-9]/g, "").slice(0, 20);
+}
+async function paypalAnfordern(pp, bezeichnung, waehrung) {
+  if (!pp) return;
+  const feld = $("#pp-name");
+  const name = paypalName(feld.value || S.meta.einstellungen.paypal_me);
+  if (!name) {
+    $("#pp-einrichten").hidden = false; feld.focus();
+    toast("Einmal deinen PayPal.me-Namen eintragen, dann erneut tippen");
+    return;
+  }
+  if (name !== S.meta.einstellungen.paypal_me) {
+    S.meta.einstellungen.paypal_me = name; feld.value = name;
+    api("einstellungen", { method: "PUT", body: { paypal_me: name } }).catch(() => toast("PayPal.me-Name nicht gespeichert (offline)"));
+  }
+  const url = `https://paypal.me/${name}/${pp.betrag.toFixed(2)}${waehrung || "EUR"}`;
+  const text = `${bezeichnung ? bezeichnung + ": " : ""}dein Anteil ${geld(pp.betrag, waehrung)}`;
+  if (navigator.share) {
+    try { await navigator.share({ text, url }); return; }
+    catch (err) { if (err?.name === "AbortError") return; }
+  }
+  try { await navigator.clipboard.writeText(`${text}\n${url}`); toast("Link kopiert – z. B. in WhatsApp einfügen"); }
+  catch (_) { prompt("Link kopieren:", url); }
 }
 
 function nachholenStarten(b) {

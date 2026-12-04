@@ -53,4 +53,9 @@ with TestClient(app) as c:
     pruef("Wieder aktiv: täglicher Abruf fällig", fints_sync.faellige_abrufe() == [bid])
     c.post("/api/aktualisieren", headers=H)
     pruef("Wieder aktiv: Abruf beim Herunterziehen", gestartet == [bid])
+    # PayPal.me-Name: ganzer Link oder Name, nur Buchstaben und Ziffern
+    for eingabe, soll in [("https://www.paypal.me/MaxMuster/", "MaxMuster"), ("paypal.me/Max-Muster", "MaxMuster"),
+                          ("MaxMuster", "MaxMuster"), ("https://paypal.com/paypalme/Max12/5EUR", "Max12"), ("", "")]:
+        r = c.put("/api/einstellungen", headers=H, json={"paypal_me": eingabe})
+        pruef(f"PayPal.me-Name aus {eingabe!r}", r.json()["einstellungen"]["paypal_me"] == soll)
 print("Alle Bank-Tests bestanden", datetime.now().strftime("%H:%M"))
