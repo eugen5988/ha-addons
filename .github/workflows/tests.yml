@@ -17,3 +17,4 @@ jobs:
       - run: python tests/test_update.py
       - run: python tests/test_mehrdeutig.py
       - run: python tests/test_whatsapp_archiv.py
+      - run: python tests/test_banken.py
