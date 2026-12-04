@@ -505,6 +505,7 @@ async function uebersicht() {
       <span class="wert zahl">${geld(k.summe)}<small>${k.anteil.toLocaleString("de-DE")} %, ${k.anzahl}×</small></span>
     </button>`).join("");
 
+  if (!$("#inhalt")) return; // inzwischen andere Ansicht (z. B. Tab gewechselt, während offline geladen wurde)
   $("#inhalt").innerHTML = `
     ${S.meta.kennzahlen.offen ? `<button class="hinweis offen" id="zum-offen"><b>${S.meta.kennzahlen.offen}</b><span>${S.meta.kennzahlen.offen === 1 ? "Eintrag ist" : "Einträge sind"} noch offen</span><span style="margin-left:auto">›</span></button>` : ""}
     ${pruefen ? `<button class="hinweis" id="zum-pruefen"><b>${pruefen}</b><span>${pruefen === 1 ? "Eintrag wartet" : "Einträge warten"} auf deine Bestätigung</span><span style="margin-left:auto">›</span></button>` : ""}
@@ -1411,6 +1412,7 @@ function updateWarten(alt, neu) {
 }
 
 function unterseite(titel, html) {
+  ansichtNr++;
   S.unterseiteAktiv = null;
   ansicht.innerHTML = `<div class="kopf"><button class="rund" id="zurueck" aria-label="Zurück">‹</button><h1>${esc(titel)}</h1></div>${html}`;
   $("#zurueck").onclick = mehrAnsicht;
@@ -2760,11 +2762,16 @@ ziehenAktivieren();
 document.addEventListener("touchmove", (ev) => { if (ev.touches.length > 1) ev.preventDefault(); }, { passive: false });
 
 const ANSICHTEN = { uebersicht, eintraege: eintraegeAnsicht, verlauf: verlaufAnsicht, mehr: mehrAnsicht, pruefen: pruefenAnsicht };
+let ansichtNr = 0; // jede neue Ansicht zaehlt hoch; Fehler veralteter Ansichten werden nicht mehr angezeigt
 function tabWechseln(tab) {
   S.tab = tab;
+  const nr = ++ansichtNr;
   $$(".tabs [data-tab]").forEach((b) => b.classList.toggle("aktiv", b.dataset.tab === tab));
   window.scrollTo(0, 0);
-  ANSICHTEN[tab]().catch((e) => { ansicht.innerHTML = `<div class="leer">${esc(e.message)}</div>`; });
+  ANSICHTEN[tab]().catch((e) => {
+    if (nr !== ansichtNr || S.tab !== tab) return;
+    ansicht.innerHTML = `<div class="leer">${esc(e.message)}</div>`;
+  });
 }
 function neuZeichnen() {
   const y = window.scrollY;
