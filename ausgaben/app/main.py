@@ -579,6 +579,13 @@ def tr_entfernen():
     return {"ok": True}
 
 
+@app.post("/api/tr/vor_stichtag_entfernen")
+def tr_vor_stichtag_entfernen():
+    anzahl = tr_sync.vor_stichtag_entfernen()
+    sensoren_aktualisieren()
+    return {"entfernt": anzahl, "status": tr_sync.konfig()}
+
+
 @app.post("/api/tr/abrufen")
 async def tr_abrufen(voll: bool = False):
     if not tr_sync.eingerichtet():

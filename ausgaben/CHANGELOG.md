@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.25.0
+
+- Trade Republic: Einträge, die vor „Laufend übernehmen ab“ liegen (z. B. weil nach dem Löschen aller Einträge ein Abruf vor dem Next-Import lief), werden auf der Trade-Republic-Seite angezeigt und lassen sich mit einem Tipp entfernen.
+- Next-Import mit „Trade Republic ab dem Folgetag übernehmen“ entfernt solche doppelten Trade-Republic-Einträge bis zum Stichtag jetzt automatisch.
+
 ## 1.24.1
 
 - PayPal an Privatpersonen wird jetzt auch ohne Punkt im Namen erkannt (z. B. „PAYPAL *vornamenachname92“): PayPal-Namen in Kleinbuchstaben gelten als Person, Händler stehen in Großbuchstaben oder mit Domain.

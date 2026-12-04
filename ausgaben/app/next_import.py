@@ -145,15 +145,20 @@ def importiere(inhalt, bis=None, tr_folgetag=False):
         return neu, doppelt
 
     neu, doppelt = db.transaktion(ausfuehren)
+    tr_entfernt = 0
     letzter = max((z["datum"] for z in zeilen), default=None)
     if bis and tr_folgetag:
         from datetime import date, timedelta
         folgetag = date.fromisoformat(bis[:10]) + timedelta(days=1)
         db.setze_einstellung("tr_import_ab", folgetag.isoformat() + "T00:00:00")
+        # Schon abgerufene TR-Umsätze bis zum Stichtag stecken jetzt in den Next-Daten: entfernen, sonst doppelt
+        from . import tr_sync  # noqa: PLC0415
+        tr_entfernt = tr_sync.vor_stichtag_entfernen()
     elif letzter and not db.einstellung("tr_import_ab"):
         # TR erst ab dem Tag nach dem letzten Next-Eintrag importieren -> keine Doppelungen
         db.setze_einstellung("tr_import_ab", letzter[:10] + "T23:59:59")
     return {"gelesen": len(zeilen), "nach_stichtag": in_datei - len(zeilen), "neu": neu, "schon_vorhanden": doppelt, "letzter_eintrag": letzter,
+            "tr_entfernt": tr_entfernt,
             "tr_import_ab": db.einstellung("tr_import_ab")}
 
 
