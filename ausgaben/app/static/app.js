@@ -715,7 +715,7 @@ async function wischLoeschen(w) {
 // ---------------------------------------------------------------- Eintraege + Suche
 async function eintraegeAnsicht() {
   const s = S.suche;
-  const kategorieChips = S.meta.kategorien.filter((k) => !k.archiviert && k.anzahl > 0);
+  const aktKat = s.kategorie ? S.meta.kategorien.find((k) => String(k.id) === String(s.kategorie)) : null;
   ansicht.innerHTML = `
     <div class="kopf"><h1>Einträge</h1><button class="knopf zweit klein" id="export">Exportieren</button></div>
     <div class="suche">
@@ -723,12 +723,12 @@ async function eintraegeAnsicht() {
         <input id="q" type="search" placeholder="Suchen: Bezeichnung, Händler, Betrag" value="${esc(s.q)}" enterkeyhint="search"></div>
       <div class="chips">
         <button class="chip ${s.sortierung ? "aktiv" : ""}" id="f-sort">↕ ${esc(SORTIERUNGEN.find((x) => x[0] === s.sortierung)[1])}</button>
+        <button class="chip ${aktKat ? "aktiv" : ""}" id="f-kat">${aktKat ? `${esc(aktKat.icon)} ${esc(aktKat.name)}` : "Alle Kategorien"} ▾</button>
         ${filterAktiv() ? '<button class="chip" id="f-reset">✕ Filter zurücksetzen</button>' : ""}
         <button class="chip ${s.pruefen ? "aktiv" : ""}" id="f-pruefen">Zu prüfen</button>
         <button class="chip ${s.offen ? "aktiv" : ""}" id="f-offen">Noch offen</button>
         <button class="chip ${s.von || s.bis ? "aktiv" : ""}" id="f-zeit">${s.von || s.bis ? esc(zeitText(s.von, s.bis)) : "Zeitraum"}</button>
         <select class="chip ${s.konto ? "aktiv" : ""}" id="f-konto"><option value="">Alle Konten</option>${S.meta.konten.map((k) => `<option value="${k.id}" ${String(k.id) === String(s.konto) ? "selected" : ""}>${esc(k.name)}</option>`).join("")}</select>
-        ${kategorieChips.map((k) => `<button class="chip ${String(k.id) === String(s.kategorie) ? "aktiv" : ""}" data-k="${k.id}">${esc(k.icon)} ${esc(k.name)}</button>`).join("")}
       </div>
       <div class="summenzeile"><span id="anzahl"></span><span id="summe" class="zahl"></span></div>
     </div>
@@ -742,10 +742,10 @@ async function eintraegeAnsicht() {
   $("#f-zeit").onclick = () => zeitraumWaehlen();
   $("#f-sort").onclick = () => sortierungWaehlen();
   $("#f-reset")?.addEventListener("click", () => { Object.assign(s, { q: "", kategorie: "", konto: "", pruefen: false, offen: false, von: "", bis: "" }); eintraegeAnsicht(); });
-  $$(".chip[data-k]").forEach((b) => (b.onclick = () => { s.kategorie = String(s.kategorie) === b.dataset.k ? "" : b.dataset.k; eintraegeAnsicht(); }));
+  $("#f-kat").onclick = () => kategorieFilterWaehlen();
   $("#export").onclick = () => exportSheet({ ...s });
   $("#mehr-laden").onclick = () => listeLaden();
-  ($(".chip.aktiv[data-k]") || (s.offen ? $("#f-offen") : null))?.scrollIntoView({ inline: "center", block: "nearest" });
+  (s.offen ? $("#f-offen") : null)?.scrollIntoView({ inline: "center", block: "nearest" });
   await listeNeu();
 }
 const SORTIERUNGEN = [["", "Neueste zuerst"], ["alt", "Älteste zuerst"], ["betrag", "Höchster Betrag zuerst"]];
@@ -758,6 +758,22 @@ function sortierungWaehlen() {
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Sortieren</h3><span style="width:60px"></span></div>
     <div class="mehr-liste">${SORTIERUNGEN.map(([wert, text]) => `<button data-s="${wert}" class="${wert === s.sortierung ? "gewaehlt" : ""}">${text}<span class="rechts haken">${wert === s.sortierung ? "✓" : ""}</span></button>`).join("")}</div>`);
   $$("#sheet [data-s]").forEach((b) => (b.onclick = () => { s.sortierung = b.dataset.s; sheetSchliessen(); eintraegeAnsicht(); }));
+}
+function kategorieFilterWaehlen() {
+  const s = S.suche;
+  const liste = S.meta.kategorien.filter((k) => (!k.archiviert && k.anzahl > 0) || String(k.id) === String(s.kategorie));
+  const zeile = (wert, inhalt, n) => {
+    const an = String(wert) === String(s.kategorie || "");
+    return `<button data-kf="${wert}" data-name="${esc(String(inhalt).toLowerCase())}" class="${an ? "gewaehlt" : ""}">${inhalt}<span class="rechts">${n != null ? `<small class="leise zahl">${n.toLocaleString("de-DE")}</small> ` : ""}<span class="haken">${an ? "✓" : ""}</span></span></button>`;
+  };
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Kategorie</h3><span style="width:60px"></span></div>
+    ${liste.length > 10 ? '<div class="suchfeld" style="margin:0 0 10px"><input id="kf-q" type="search" placeholder="Kategorie suchen" autocomplete="off"></div>' : ""}
+    <div class="mehr-liste" id="kf-liste">${zeile("", "Alle Kategorien")}${liste.map((k) => zeile(k.id, `${esc(k.icon)} ${esc(k.name)}`, k.anzahl)).join("")}</div>`);
+  $$("#sheet [data-kf]").forEach((b) => (b.onclick = () => { s.kategorie = b.dataset.kf; sheetSchliessen(); eintraegeAnsicht(); }));
+  $("#kf-q")?.addEventListener("input", (ev) => {
+    const q = ev.target.value.trim().toLowerCase();
+    $$("#kf-liste [data-kf]").forEach((b) => { b.hidden = !!q && b.dataset.kf !== "" && !b.dataset.name.includes(q); });
+  });
 }
 function zeitText(von, bis) {
   const f = (x) => x ? ausIso(x).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "2-digit" }) : "…";
