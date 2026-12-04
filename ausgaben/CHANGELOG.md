@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.25.1
+
+- Offline-Anzeige: Die App prüft im Offline-Zustand alle 15 Sekunden und beim Zurückkehren in die App, ob der Server wieder erreichbar ist, und schaltet dann von selbst auf online. Vorher blieb sie nach einem kurzen Aussetzer (z. B. WLAN noch nicht verbunden beim Öffnen) im Offline-Zustand hängen.
+- Tippen auf die Offline-Leiste testet die Verbindung und nennt den Grund: keine Antwort (nicht im Heimnetz, Tailscale aus), Verbindung abgelehnt (Port 8443 nicht freigegeben oder von einem anderen Add-on belegt, Zertifikat nicht vertraut) oder ein anderer Dienst unter der Adresse.
+- Mehr → Offline & HTTPS zeigt oben Adresse und Ergebnis des Verbindungstests mit Hinweisen zur Behebung und funktioniert auch ohne Verbindung.
+
 ## 1.25.0
 
 - Trade Republic: Einträge, die vor „Laufend übernehmen ab“ liegen (z. B. weil nach dem Löschen aller Einträge ein Abruf vor dem Next-Import lief), werden auf der Trade-Republic-Seite angezeigt und lassen sich mit einem Tipp entfernen.
