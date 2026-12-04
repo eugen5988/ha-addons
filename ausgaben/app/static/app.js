@@ -2754,9 +2754,15 @@ function ziehenAktivieren() {
   document.addEventListener("touchend", ende);
   document.addEventListener("touchcancel", ende);
 }
+const OFFLINE_ABRUF = "Offline – Bankabruf geht nur mit Verbindung";
 async function allesAktualisieren() {
   aktualisiertGerade = true;
   try {
+    // Ohne Netz nicht minutenlang warten: erst kurz prüfen, ob der Server erreichbar ist
+    if (navigator.onLine === false) { offlineMelden(null); toast(OFFLINE_ABRUF); return; }
+    const t = await verbindungTesten(S.offline ? 2500 : 4000);
+    if (!t.ok && t.status !== 401) { offlineMelden(null); toast(OFFLINE_ABRUF); return; }
+    onlineMelden();
     const r = await api("aktualisieren", { method: "POST", zeitlimit: 60000 });
     const teile = [];
     if (r.tr) teile.push(["login_noetig", "fehler"].includes(r.tr.zustand) ? `Trade Republic: ${r.tr.meldung || "Anmeldung nötig"}`
@@ -2775,7 +2781,7 @@ async function allesAktualisieren() {
       trBeobachten(vorher);
     }
   } catch (err) {
-    toast(err.offline ? "Offline – Aktualisieren geht nur mit Verbindung" : err.message);
+    toast(err.offline ? OFFLINE_ABRUF : err.message);
   } finally {
     aktualisiertGerade = false;
   }
