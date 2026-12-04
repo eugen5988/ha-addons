@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.29.0
+
+- Anteil per PayPal anfordern: Ist bei einer Ausgabe „Mein Anteil“ eingetragen, erscheint ein Knopf, der einen PayPal.me-Link mit dem Betrag über das Teilen-Menü verschickt (z. B. WhatsApp oder Nachrichten); ohne Teilen-Menü wird er kopiert. Bei 1/n fordert er den Betrag je Person an, sonst den Rest. Der PayPal.me-Name wird beim ersten Mal abgefragt und gespeichert („ändern“ unter dem Knopf).
+
 ## 1.28.0
 
 - Banken lassen sich deaktivieren (Mehr → Banken → Bank → „Bank aktiv“). Eine deaktivierte Bank wird weder täglich noch beim Herunterziehen abgerufen, und ihre Fehlermeldung erscheint nicht mehr als Hinweis. Zugang, PIN und Einstellungen bleiben gespeichert; „Jetzt abrufen“ geht weiterhin zum Testen. In der Bankliste steht sie abgeblendet als „deaktiviert“.

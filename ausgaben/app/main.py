@@ -157,7 +157,8 @@ def meta():
                "modell": opt.get("claude_modell"), "letzter_fehler": db.einstellung("ki_letzter_fehler", ""),
                "kosten_monat_eur": ki_nutzung.monat_eur()},
         "tr": tr_sync.konfig(),
-        "einstellungen": {"mehrdeutig": kategorisierung.mehrdeutige_muster(), "wohnort": db.einstellung("ki_wohnort") or ""},
+        "einstellungen": {"mehrdeutig": kategorisierung.mehrdeutige_muster(), "wohnort": db.einstellung("ki_wohnort") or "",
+                          "paypal_me": db.einstellung("paypal_me") or ""},
         "anzahl_gesamt": db.q1("SELECT COUNT(*) n FROM eintraege")["n"],
         "version": addon_version(),
         "update": {"verfuegbar": aktualisierung.stand["verfuegbar"], "neueste": aktualisierung.stand["neueste"]},
@@ -561,7 +562,16 @@ def einstellungen_speichern(d: dict = Body(...)):
         db.setze_einstellung("startseite", d["startseite"])
     if "wohnort" in d:
         db.setze_einstellung("ki_wohnort", str(d["wohnort"] or "").strip()[:60])
+    if "paypal_me" in d:
+        db.setze_einstellung("paypal_me", paypal_me_name(d["paypal_me"]))
     return meta()
+
+
+def paypal_me_name(text):
+    """Nimmt „Name“, „paypal.me/Name“ oder einen ganzen Link; PayPal.me-Namen sind nur Buchstaben und Ziffern."""
+    t = str(text or "").strip().rstrip("/")
+    t = re.sub(r"^(https?://)?(www\.)?paypal\.(me|com/paypalme)/", "", t, flags=re.I).split("/")[0]
+    return re.sub(r"[^A-Za-z0-9]", "", t)[:20]
 
 
 # ---------------------------------------------------------------- Trade Republic
