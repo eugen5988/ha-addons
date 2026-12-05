@@ -784,15 +784,19 @@ function sortierungWaehlen() {
 }
 function kategorieFilterWaehlen() {
   const s = S.suche;
-  const liste = S.meta.kategorien.filter((k) => (!k.archiviert && k.anzahl > 0) || String(k.id) === String(s.kategorie));
+  kategorieAuswahl(s.kategorie, (k) => { s.kategorie = k; eintraegeAnsicht(); });
+}
+// Auswahlfenster für den Kategorie-Filter (Einträge, Verlauf): eine Zeile je Kategorie mit Anzahl, Suche ab 11
+function kategorieAuswahl(aktuell, beiWahl) {
+  const liste = S.meta.kategorien.filter((k) => (!k.archiviert && k.anzahl > 0) || String(k.id) === String(aktuell));
   const zeile = (wert, inhalt, n) => {
-    const an = String(wert) === String(s.kategorie || "");
+    const an = String(wert) === String(aktuell || "");
     return `<button data-kf="${wert}" data-name="${esc(String(inhalt).toLowerCase())}" class="${an ? "gewaehlt" : ""}">${inhalt}<span class="rechts">${n != null ? `<small class="leise zahl">${n.toLocaleString("de-DE")}</small> ` : ""}<span class="haken">${an ? "✓" : ""}</span></span></button>`;
   };
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Kategorie</h3><span style="width:60px"></span></div>
     ${liste.length > 10 ? '<div class="suchfeld" style="margin:0 0 10px"><input id="kf-q" type="search" placeholder="Kategorie suchen" autocomplete="off"></div>' : ""}
     <div class="mehr-liste" id="kf-liste">${zeile("", "Alle Kategorien")}${liste.map((k) => zeile(k.id, `${esc(k.icon)} ${esc(k.name)}`, k.anzahl)).join("")}</div>`);
-  $$("#sheet [data-kf]").forEach((b) => (b.onclick = () => { s.kategorie = b.dataset.kf; sheetSchliessen(); eintraegeAnsicht(); }));
+  $$("#sheet [data-kf]").forEach((b) => (b.onclick = () => { sheetSchliessen(); beiWahl(b.dataset.kf); }));
   $("#kf-q")?.addEventListener("input", (ev) => {
     const q = ev.target.value.trim().toLowerCase();
     $$("#kf-liste [data-kf]").forEach((b) => { b.hidden = !!q && b.dataset.kf !== "" && !b.dataset.name.includes(q); });
@@ -1326,14 +1330,14 @@ function aufteilen(e) {
 async function verlaufAnsicht() {
   const v = S.verlauf, heute = new Date();
   const von = { tag: isoTag(tagPlus(heute, -29)), woche: isoTag(tagPlus(heute, -7 * 15 - ((heute.getDay() + 6) % 7))), monat: isoTag(new Date(heute.getFullYear() - 1, heute.getMonth() - 11, 1)), jahr: "2000-01-01" }[v.einheit];
-  const kats = S.meta.kategorien.filter((k) => k.anzahl > 0);
+  const vKat = v.kategorie ? kat(+v.kategorie) : null;
   ansicht.innerHTML = `<div class="kopf"><h1>Verlauf</h1></div>
     <div class="segment">${["tag", "woche", "monat", "jahr"].map((e) => `<button data-e="${e}" class="${v.einheit === e ? "aktiv" : ""}">${{ tag: "Tage", woche: "Wochen", monat: "Monate", jahr: "Jahre" }[e]}</button>`).join("")}</div>
-    <div class="chips"><button class="chip ${v.kategorie ? "" : "aktiv"}" data-k="">Alle Kategorien</button>${kats.map((k) => `<button class="chip ${String(k.id) === String(v.kategorie) ? "aktiv" : ""}" data-k="${k.id}">${esc(k.icon)} ${esc(k.name)}</button>`).join("")}</div>
+    <div class="chips"><button class="chip ${vKat ? "aktiv" : ""}" id="v-kat">${vKat ? `${esc(vKat.icon)} ${esc(vKat.name)}` : "Alle Kategorien"} ▾</button>${vKat ? '<button class="chip" id="v-kat-weg">✕ Alle</button>' : ""}</div>
     <div id="vinhalt"><div class="leer">Lade …</div></div>`;
   $$(".segment button").forEach((b) => (b.onclick = () => { v.einheit = b.dataset.e; verlaufAnsicht(); }));
-  $$(".chips .chip").forEach((b) => (b.onclick = () => { v.kategorie = b.dataset.k; verlaufAnsicht(); }));
-  $(".chips .chip.aktiv")?.scrollIntoView({ inline: "center", block: "nearest" });
+  $("#v-kat").onclick = () => kategorieAuswahl(v.kategorie, (k) => { v.kategorie = k; verlaufAnsicht(); });
+  $("#v-kat-weg")?.addEventListener("click", () => { v.kategorie = ""; verlaufAnsicht(); });
 
   const reihe = await api("auswertung/zeitreihe?" + qs({ von, bis: isoTag(heute), einheit: v.einheit, kategorie: v.kategorie }));
   const map = Object.fromEntries(reihe.map((r) => [r.periode, r]));

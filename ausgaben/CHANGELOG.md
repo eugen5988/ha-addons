@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.29.1
+
+- Verlauf: Kategorien wie bei „Einträge“ hinter einem Knopf „Alle Kategorien ▾“ mit Auswahlfenster (Anzahl, Suche) statt einer langen Reihe zum Wischen; „✕ Alle“ hebt die Auswahl auf.
+
 ## 1.29.0
 
 - Anteil per PayPal anfordern: Ist bei einer Ausgabe „Mein Anteil“ eingetragen, erscheint ein Knopf, der einen PayPal.me-Link mit dem Betrag über das Teilen-Menü verschickt (z. B. WhatsApp oder Nachrichten); ohne Teilen-Menü wird er kopiert. Bei 1/n fordert er den Betrag je Person an, sonst den Rest. Der PayPal.me-Name wird beim ersten Mal abgefragt und gespeichert („ändern“ unter dem Knopf).
