@@ -742,7 +742,8 @@ async function eintraegeAnsicht() {
     <div class="kopf"><h1>Einträge</h1><button class="knopf zweit klein" id="export">Exportieren</button></div>
     <div class="suche">
       <div class="suchfeld"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--leise)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="q" type="search" placeholder="Suchen: Bezeichnung, Händler, Betrag" value="${esc(s.q)}" enterkeyhint="search"></div>
+        <input id="q" type="search" placeholder="Suchen: Bezeichnung, Händler, Betrag" value="${esc(s.q)}" enterkeyhint="search">
+        <button type="button" class="such-weg" id="q-weg" aria-label="Suche löschen" ${s.q ? "" : "hidden"}>✕</button></div>
       <div class="chips">
         <button class="chip ${s.sortierung ? "aktiv" : ""}" id="f-sort">↕ ${esc(SORTIERUNGEN.find((x) => x[0] === s.sortierung)[1])}</button>
         <button class="chip ${aktKat ? "aktiv" : ""}" id="f-kat">${aktKat ? `${esc(aktKat.icon)} ${esc(aktKat.name)}` : "Alle Kategorien"} ▾</button>
@@ -758,7 +759,15 @@ async function eintraegeAnsicht() {
     <div id="liste"></div>
     <div style="text-align:center;margin:16px 0"><button class="knopf zweit" id="mehr-laden" hidden>Weitere laden</button></div>`;
   let timer;
-  $("#q").oninput = (ev) => { clearTimeout(timer); timer = setTimeout(() => { s.q = ev.target.value; listeNeu(); }, 250); };
+  $("#q").oninput = (ev) => { $("#q-weg").hidden = !ev.target.value; clearTimeout(timer); timer = setTimeout(() => { s.q = ev.target.value; listeNeu(); }, 250); };
+  // ✕ löscht den Suchtext auf einmal; pointerdown statt click, damit die Tastatur offen bleibt
+  $("#q-weg").addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    clearTimeout(timer);
+    $("#q").value = ""; $("#q-weg").hidden = true;
+    const warAktiv = !!s.q; s.q = "";
+    if (warAktiv) eintraegeAnsicht().then(() => $("#q")?.focus()); else $("#q").focus();
+  });
   $("#f-pruefen").onclick = () => { s.pruefen = !s.pruefen; eintraegeAnsicht(); };
   $("#f-offen").onclick = () => { s.offen = !s.offen; eintraegeAnsicht(); };
   $("#f-konto").onchange = (ev) => { s.konto = ev.target.value; eintraegeAnsicht(); };

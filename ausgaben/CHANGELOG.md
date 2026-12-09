@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.29.2
+
+- Einträge: Im Suchfeld erscheint rechts ein ✕, sobald Text drinsteht. Ein Tipp löscht den Suchtext auf einmal und zeigt wieder alle Einträge; die Tastatur bleibt für eine neue Suche offen.
+
 ## 1.29.1
 
 - Verlauf: Kategorien wie bei „Einträge“ hinter einem Knopf „Alle Kategorien ▾“ mit Auswahlfenster (Anzahl, Suche) statt einer langen Reihe zum Wischen; „✕ Alle“ hebt die Auswahl auf.
