@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.30.0
+
+- Bargeldabhebungen werden ignoriert (Mehr → Banken → „Bargeldabhebungen ignorieren“, standardmäßig an): Bei Trade Republic gelten Automaten-Abhebungen nicht als Ausgabe, bei Banken Buchungen wie „Bargeldauszahlung“, „Auszahlung GAA“ oder „Geldautomat“ (beim Nachholen unter Umbuchungen). Das Bargeld erfasst du beim Ausgeben. Schon übernommene Abhebungen verschwinden beim nächsten Abruf.
+
 ## 1.29.2
 
 - Einträge: Im Suchfeld erscheint rechts ein ✕, sobald Text drinsteht. Ein Tipp löscht den Suchtext auf einmal und zeigt wieder alle Einträge; die Tastatur bleibt für eine neue Suche offen.

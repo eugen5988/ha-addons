@@ -279,6 +279,11 @@ def _verarbeiten(items, grenze):
         ref = f'tr:{it.get("id")}'
         st = (it.get("status") or "").upper()
         vorhanden = db.q1("SELECT id, kategorisiert_durch FROM eintraege WHERE quelle_ref=?", (ref,))
+        if kategorisierung.bargeld_ignorieren() and kategorisierung.ist_bargeldabhebung(typ, it.get("title"), it.get("subtitle")):
+            if vorhanden:  # schon importierte Abhebung entfernen und nicht wieder holen
+                db.x("DELETE FROM eintraege WHERE id=?", (vorhanden["id"],))
+                db.setze_einstellung(f"geloescht:{ref}", "bargeld")
+            continue
         if it.get("deleted") or it.get("hidden") or st in ABBRUCH_STATUS:
             if vorhanden:
                 db.x("DELETE FROM eintraege WHERE id=?", (vorhanden["id"],))

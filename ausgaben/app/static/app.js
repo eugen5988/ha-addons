@@ -2420,6 +2420,7 @@ async function bankenAnsicht() {
       ${!t.eingerichtet && !fints.length ? '<div class="leer">Noch keine Bank verbunden.</div>' : ""}
     </div>
     <div class="knopfreihe"><button class="knopf" id="b-neu">Bank hinzufügen</button></div>
+    ${checkZeile("b-bargeld", S.meta.einstellungen.bargeld_ignorieren !== false, "<b>Bargeldabhebungen ignorieren</b> – Abhebungen am Automaten werden nicht als Ausgabe übernommen (Trade Republic und Banken); das Bargeld erfasst du beim Ausgeben.")}
     <p class="leise" style="font-size:13px;margin:12px 4px">Zugangsdaten, Startdatum und Abrufzeiten stellst du je Bank ein. Gespeicherte PINs liegen unverschlüsselt in der Add-on-Datenbank und damit in deinen Home-Assistant-Backups.</p>
     ${fints.length || d.produkt_id ? `<div class="abschnitt">DKB, comdirect und andere (FinTS)</div>
     <label class="feld"><span>FinTS-Produkt-ID (aus der Registrierungs-E-Mail)</span><input id="b-pid" value="${esc(d.produkt_id)}" autocomplete="off" autocapitalize="characters"></label>
@@ -2428,6 +2429,11 @@ async function bankenAnsicht() {
     <div class="knopfreihe"><button class="knopf zweit" id="b-speichern">Einstellungen sichern</button></div>
     <p class="leise" style="font-size:13px;margin:12px 4px">Überweisungen an eigene Konten (gleiche IBAN wie ein verbundenes Konto) und Buchungen mit diesen Begriffen gelten als Umbuchung und zählen nicht als Ausgabe. Gutschriften wie Gehalt werden ebenfalls ausgelassen.</p>` : ""}`);
   $("#b-neu").onclick = () => bankHinzufuegen();
+  $("#b-bargeld").onchange = async (ev) => {
+    await api("einstellungen", { method: "PUT", body: { bargeld_ignorieren: ev.target.checked } });
+    await metaLaden();
+    toast(ev.target.checked ? "Abhebungen werden ab jetzt ignoriert; bereits übernommene verschwinden beim nächsten Abruf" : "Abhebungen werden wieder übernommen");
+  };
   $("#b-tr")?.addEventListener("click", trAnsicht);
   $("#b-speichern")?.addEventListener("click", async () => {
     await api("banken/einstellungen", { method: "PUT", body: { produkt_id: $("#b-pid").value, umbuchung_begriffe: $("#b-umb").value.split(","), protokoll: $("#b-protokoll").checked } });

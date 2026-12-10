@@ -345,3 +345,21 @@ def kategorisiere(neue):
         if e.get("kategorie_id") is None:
             e["pruefen"] = 1
     return neue
+
+
+# ---------------------------------------------------------------- Bargeldabhebungen
+# Abhebungen sind keine Ausgaben: das Bargeld wird beim Ausgeben erfasst (Konto „Bargeld“).
+BARGELD_MUSTER = re.compile(
+    r"geldautomat|bargeld\s*-?\s*(aus|ab|bezug)|abhebung|auszahlung\s+(gaa|ga|geldautomat)\b|\bgaa\b|"
+    r"\bga\s*-?\s*auszahlung|\batm\b|cash\s*withdrawal", re.I)
+
+
+def bargeld_ignorieren():
+    return db.einstellung("bargeld_ignorieren") != "0"
+
+
+def ist_bargeldabhebung(typ="", *texte):
+    """Trade Republic: eventType mit ATM (CARD_SUCCESSFUL_ATM_WITHDRAWAL); Banken: Buchungstext/Zweck."""
+    if "ATM" in (typ or "").upper():
+        return True
+    return any(BARGELD_MUSTER.search(t or "") for t in texte)
