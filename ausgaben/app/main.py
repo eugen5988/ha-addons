@@ -158,7 +158,8 @@ def meta():
                "kosten_monat_eur": ki_nutzung.monat_eur()},
         "tr": tr_sync.konfig(),
         "einstellungen": {"mehrdeutig": kategorisierung.mehrdeutige_muster(), "wohnort": db.einstellung("ki_wohnort") or "",
-                          "paypal_me": db.einstellung("paypal_me") or ""},
+                          "paypal_me": db.einstellung("paypal_me") or "",
+                          "bargeld_ignorieren": kategorisierung.bargeld_ignorieren()},
         "anzahl_gesamt": db.q1("SELECT COUNT(*) n FROM eintraege")["n"],
         "version": addon_version(),
         "update": {"verfuegbar": aktualisierung.stand["verfuegbar"], "neueste": aktualisierung.stand["neueste"]},
@@ -562,6 +563,8 @@ def einstellungen_speichern(d: dict = Body(...)):
         db.setze_einstellung("startseite", d["startseite"])
     if "wohnort" in d:
         db.setze_einstellung("ki_wohnort", str(d["wohnort"] or "").strip()[:60])
+    if "bargeld_ignorieren" in d:
+        db.setze_einstellung("bargeld_ignorieren", "1" if d["bargeld_ignorieren"] else "0")
     if "paypal_me" in d:
         db.setze_einstellung("paypal_me", paypal_me_name(d["paypal_me"]))
     return meta()

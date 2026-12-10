@@ -554,6 +554,9 @@ def _art(u, eigene, begriffe):
         return "umbuchung"
     if any(b and b in text for b in begriffe):
         return "umbuchung"
+    if u["betrag_konto"] < 0 and kategorisierung.bargeld_ignorieren() and \
+            kategorisierung.ist_bargeldabhebung("", u["buchungstext"], u["zweck"], u["gegenpartei"]):
+        return "umbuchung"  # Abhebung: Geld wandert nur ins Portemonnaie
     return "gutschrift" if u["betrag_konto"] > 0 else "ausgabe"
 
 
@@ -577,10 +580,17 @@ def _laufend_speichern(bank, roh, von):
     _referenzen(bank, roh)
     eigene, begriffe = _eigene_ibans(), umbuchung_begriffe()
     neue, uebersprungen = [], {"umbuchung": 0, "gutschrift": 0}
+    bargeld_weg = kategorisierung.bargeld_ignorieren()
     for u in roh:
         if u["datum"] < von.isoformat():
             continue
-        if db.q1("SELECT 1 FROM eintraege WHERE quelle_ref=?", (u["ref"],)) or db.einstellung(f"geloescht:{u['ref']}"):
+        vorhanden = db.q1("SELECT id FROM eintraege WHERE quelle_ref=?", (u["ref"],))
+        if vorhanden and bargeld_weg and u["betrag_konto"] < 0 and \
+                kategorisierung.ist_bargeldabhebung("", u["buchungstext"], u["zweck"], u["gegenpartei"]):
+            db.x("DELETE FROM eintraege WHERE id=?", (vorhanden["id"],))  # früher importierte Abhebung
+            db.setze_einstellung(f"geloescht:{u['ref']}", "bargeld")
+            continue
+        if vorhanden or db.einstellung(f"geloescht:{u['ref']}"):
             continue
         if db.q1("SELECT 1 FROM bank_nachholen WHERE ref=?", (u["ref"],)):
             continue
