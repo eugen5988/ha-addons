@@ -473,9 +473,9 @@ def kategorie_anlegen(d: dict = Body(...)):
         raise HTTPException(422, "Name fehlt")
     if db.q1("SELECT id FROM kategorien WHERE name=?", (name,)):
         raise HTTPException(409, "Kategorie gibt es schon")
-    kid, _ = db.x("INSERT INTO kategorien(name, icon, farbe, beschreibung, sortierung) VALUES (?,?,?,?,?)",
+    kid, _ = db.x("INSERT INTO kategorien(name, icon, farbe, beschreibung, sortierung, ausblenden) VALUES (?,?,?,?,?,?)",
                   (name, d.get("icon") or "🏷️", d.get("farbe") or "#6B7A8F", d.get("beschreibung") or "",
-                   int(d.get("sortierung") or 500)))
+                   int(d.get("sortierung") or 500), int(bool(d.get("ausblenden")))))
     return db.q1("SELECT * FROM kategorien WHERE id=?", (kid,))
 
 
@@ -484,10 +484,11 @@ def kategorie_aendern(kid: int, d: dict = Body(...)):
     alt = db.q1("SELECT * FROM kategorien WHERE id=?", (kid,))
     if not alt:
         raise HTTPException(404, "Kategorie nicht gefunden")
-    neu = {**alt, **{k: d[k] for k in ("name", "icon", "farbe", "beschreibung", "sortierung", "archiviert") if k in d}}
-    db.x("UPDATE kategorien SET name=?, icon=?, farbe=?, beschreibung=?, sortierung=?, archiviert=? WHERE id=?",
-         (neu["name"].strip(), neu["icon"], neu["farbe"], neu["beschreibung"], int(neu["sortierung"]),
-          int(bool(neu["archiviert"])), kid))
+    felder = ("name", "icon", "farbe", "beschreibung", "sortierung", "archiviert", "ausblenden")
+    neu = {**alt, **{k: d[k] for k in felder if k in d}}
+    db.x("UPDATE kategorien SET name=?, icon=?, farbe=?, beschreibung=?, sortierung=?, archiviert=?, ausblenden=? "
+         "WHERE id=?", (neu["name"].strip(), neu["icon"], neu["farbe"], neu["beschreibung"], int(neu["sortierung"]),
+                        int(bool(neu["archiviert"])), int(bool(neu["ausblenden"])), kid))
     sensoren_aktualisieren()
     return db.q1("SELECT * FROM kategorien WHERE id=?", (kid,))
 

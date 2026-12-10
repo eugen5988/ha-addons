@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.31.0
+
+- Kategorien in Auswertungen ausblenden (Mehr → Kategorien → Kategorie → „In Auswertungen ausblenden“), z. B. für „Privat“: Die Einträge zählen dann nicht in Übersicht, Verlauf, Fix & variabel und den Home-Assistant-Sensoren (auch nicht bei den letzten Einträgen für die Apple Watch). Unter „Einträge“ bleibt alles sichtbar; wählst du die Kategorie im Verlauf ausdrücklich aus, wird sie angezeigt.
+
 ## 1.30.0
 
 - Bargeldabhebungen werden ignoriert (Mehr → Banken → „Bargeldabhebungen ignorieren“, standardmäßig an): Bei Trade Republic gelten Automaten-Abhebungen nicht als Ausgabe, bei Banken Buchungen wie „Bargeldauszahlung“, „Auszahlung GAA“ oder „Geldautomat“ (beim Nachholen unter Umbuchungen). Das Bargeld erfasst du beim Ausgeben. Schon übernommene Abhebungen verschwinden beim nächsten Abruf.

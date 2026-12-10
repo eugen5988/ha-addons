@@ -482,9 +482,9 @@ async function uebersicht() {
 
   const [kats, vor, reihe, liste] = await Promise.all([
     api("auswertung/kategorien?" + qs({ von: z.von, bis: z.bis })),
-    api("eintraege?" + qs({ von: z.vorVon, bis: z.laufend ? isoTag(tagPlus(ausIso(z.vorVon), Math.floor((new Date() - z.vonD) / 86400000))) : z.vorBis, limit: 0, ...katFilter })),
+    api("eintraege?" + qs({ von: z.vorVon, bis: z.laufend ? isoTag(tagPlus(ausIso(z.vorVon), Math.floor((new Date() - z.vonD) / 86400000))) : z.vorBis, limit: 0, auswertung: 1, ...katFilter })),
     z.sub ? api("auswertung/zeitreihe?" + qs({ von: z.von, bis: z.bis, einheit: z.sub, ...katFilter })) : Promise.resolve([]),
-    api("eintraege?" + qs({ von: z.von, bis: z.bis, limit: z.einheit === "tag" ? 200 : 30, ...katFilter })),
+    api("eintraege?" + qs({ von: z.von, bis: z.bis, limit: z.einheit === "tag" ? 200 : 30, auswertung: 1, ...katFilter })),
   ]);
   const gesamt = S.bandAuswahl ? (kats.kategorien.find((k) => String(k.id) === String(S.bandAuswahl))?.summe || 0) : kats.gesamt;
   const diff = gesamt - vor.summe;
@@ -804,7 +804,7 @@ function kategorieAuswahl(aktuell, beiWahl) {
   };
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Kategorie</h3><span style="width:60px"></span></div>
     ${liste.length > 10 ? '<div class="suchfeld" style="margin:0 0 10px"><input id="kf-q" type="search" placeholder="Kategorie suchen" autocomplete="off"></div>' : ""}
-    <div class="mehr-liste" id="kf-liste">${zeile("", "Alle Kategorien")}${liste.map((k) => zeile(k.id, `${esc(k.icon)} ${esc(k.name)}`, k.anzahl)).join("")}</div>`);
+    <div class="mehr-liste" id="kf-liste">${zeile("", "Alle Kategorien")}${liste.map((k) => zeile(k.id, `${esc(k.icon)} ${esc(k.name)}${k.ausblenden ? ' <small class="leise">· ausgeblendet</small>' : ""}`, k.anzahl)).join("")}</div>`);
   $$("#sheet [data-kf]").forEach((b) => (b.onclick = () => { sheetSchliessen(); beiWahl(b.dataset.kf); }));
   $("#kf-q")?.addEventListener("input", (ev) => {
     const q = ev.target.value.trim().toLowerCase();
@@ -1599,7 +1599,7 @@ async function zweiJahreLaden(bisMonat = null) {
   if (c && c.von <= von && Date.now() - c.zeit < 120000) return c.daten.filter((e) => e.datum >= von);
   const alle = [];
   for (let offset = 0; offset < 30000;) {
-    const r = await api("eintraege?" + qs({ von, limit: 2000, offset, sortierung: "alt" }));
+    const r = await api("eintraege?" + qs({ von, limit: 2000, offset, sortierung: "alt", auswertung: 1 }));
     alle.push(...r.eintraege);
     offset += r.eintraege.length;
     if (!r.eintraege.length || offset >= r.anzahl) break;
@@ -1620,7 +1620,7 @@ async function zehnJahreLaden() {
   if (c && Date.now() - c.zeit < 300000) return c.daten;
   const alle = [];
   for (let offset = 0; offset < 100000;) {
-    const r = await api("eintraege?" + qs({ von, limit: 2000, offset, sortierung: "alt" }));
+    const r = await api("eintraege?" + qs({ von, limit: 2000, offset, sortierung: "alt", auswertung: 1 }));
     alle.push(...r.eintraege);
     offset += r.eintraege.length;
     if (!r.eintraege.length || offset >= r.anzahl) break;
@@ -1950,7 +1950,7 @@ const FARBEN = ["#3C8D5A", "#5E9E2F", "#2E9AA6", "#3E8FC2", "#4C6EAD", "#3B5998"
 function kategorienVerwalten() {
   const m = S.meta;
   unterseite("Kategorien", `<div class="knopfreihe" style="margin:0 0 6px"><button class="knopf" id="neu">Neue Kategorie</button></div>
-    <div class="mehr-liste">${m.kategorien.map((k) => `<button data-k="${k.id}" style="${k.archiviert ? "opacity:.5" : ""}"><span class="ic" style="${icFarbe(k.farbe)}">${esc(k.icon)}</span>${esc(k.name)}<span class="rechts">${k.anzahl.toLocaleString("de-DE")}${k.archiviert ? ", archiviert" : ""}</span></button>`).join("")}</div>
+    <div class="mehr-liste">${m.kategorien.map((k) => `<button data-k="${k.id}" style="${k.archiviert ? "opacity:.5" : ""}"><span class="ic" style="${icFarbe(k.farbe)}">${esc(k.icon)}</span>${esc(k.name)}<span class="rechts">${k.anzahl.toLocaleString("de-DE")}${k.ausblenden ? ", ausgeblendet" : ""}${k.archiviert ? ", archiviert" : ""}</span></button>`).join("")}</div>
     <p class="leise" style="font-size:13px;margin:10px 4px">Die Beschreibung hilft der KI beim Einordnen. Archivierte Kategorien bleiben in alten Einträgen erhalten, tauchen aber nicht mehr bei der Erfassung auf.</p>`);
   $("#neu").onclick = () => kategorieBearbeiten(null);
   $$("[data-k]").forEach((b) => (b.onclick = () => kategorieBearbeiten(kat(+b.dataset.k))));
@@ -1964,6 +1964,7 @@ function kategorieBearbeiten(k) {
     <div class="feld"><span>Farbe</span><div class="farbwahl">${FARBEN.map((f) => `<button data-f="${f}" class="${f === d.farbe ? "aktiv" : ""}" style="background:${f}" aria-label="Farbe ${f}"></button>`).join("")}</div></div>
     <label class="feld"><span>Beschreibung für die KI</span><input id="beschreibung" value="${esc(d.beschreibung || "")}" placeholder="z. B. Baumarkt, Möbel, Deko"></label>
     <label class="feld"><span>Reihenfolge (kleiner = weiter vorne)</span><input id="sortierung" inputmode="numeric" value="${d.sortierung}"></label>
+    ${checkZeile("ausblenden", !!d.ausblenden, "<b>In Auswertungen ausblenden</b> – zählt nicht in Übersicht, Verlauf, Fix &amp; variabel und den Home-Assistant-Sensoren. Unter „Einträge“ bleibt alles sichtbar.")}
     ${!neu ? `<label style="display:flex;gap:8px;align-items:center;margin:10px 2px"><input type="checkbox" id="archiviert" ${d.archiviert ? "checked" : ""}> Archiviert</label>
     <label class="feld"><span>Zusammenführen: alle ${k.anzahl} Einträge verschieben nach …</span><select id="ziel"><option value="">–</option>${S.meta.kategorien.filter((x) => x.id !== k.id).map((x) => `<option value="${x.id}">${esc(x.icon)} ${esc(x.name)}</option>`).join("")}</select></label>` : ""}`);
   let farbe = d.farbe;
@@ -1975,7 +1976,7 @@ function kategorieBearbeiten(k) {
         if (!confirm(`„${k.name}“ in „${kat(+ziel).name}“ aufgehen lassen? Die Kategorie wird danach gelöscht.`)) return;
         await api(`kategorien/${k.id}/zusammenfuehren`, { method: "POST", body: { ziel: +ziel } });
       } else {
-        const body = { name: $("#name").value, icon: $("#icon").value || "🏷️", farbe, beschreibung: $("#beschreibung").value, sortierung: +$("#sortierung").value || 500, archiviert: $("#archiviert")?.checked ? 1 : 0 };
+        const body = { name: $("#name").value, icon: $("#icon").value || "🏷️", farbe, beschreibung: $("#beschreibung").value, sortierung: +$("#sortierung").value || 500, archiviert: $("#archiviert")?.checked ? 1 : 0, ausblenden: $("#ausblenden").checked ? 1 : 0 };
         await api(neu ? "kategorien" : `kategorien/${k.id}`, { method: neu ? "POST" : "PUT", body });
       }
       sheetSchliessen(); await metaLaden(); kategorienVerwalten(); toast("Gesichert");

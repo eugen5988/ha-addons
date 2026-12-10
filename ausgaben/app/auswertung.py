@@ -12,9 +12,16 @@ log = logging.getLogger("ausgaben.ha")
 BETRAG = "COALESCE(e.betrag_eur, 0) * COALESCE(e.anteil, 1)"
 
 
+# Kategorien mit „In Auswertungen ausblenden“ zählen in Übersicht, Verlauf und Sensoren nicht mit
+OHNE_AUSGEBLENDETE = "(e.kategorie_id IS NULL OR e.kategorie_id NOT IN (SELECT id FROM kategorien WHERE ausblenden=1))"
+
+
 def filter_sql(p):
-    """Baut WHERE-Klausel aus Filterparametern (dict)."""
+    """Baut WHERE-Klausel aus Filterparametern (dict). auswertung=1: ausgeblendete Kategorien weglassen,
+    außer eine Kategorie ist ausdrücklich gewählt."""
     w, a = ["1=1"], []
+    if p.get("auswertung") in ("1", 1, True, "true") and not p.get("kategorie"):
+        w.append(OHNE_AUSGEBLENDETE)
     if p.get("von"):
         w.append("e.datum >= ?"); a.append(p["von"][:10])
     if p.get("bis"):
@@ -59,12 +66,12 @@ BASIS_SELECT = (
 
 def summe(von, bis, extra=""):
     r = db.q1(f"SELECT COALESCE(SUM({BETRAG}),0) s, COUNT(*) n FROM eintraege e WHERE e.datum >= ? "
-              f"AND e.datum < date(?, '+1 day') {extra}", (von, bis))
+              f"AND e.datum < date(?, '+1 day') AND {OHNE_AUSGEBLENDETE} {extra}", (von, bis))
     return round(r["s"], 2), r["n"]
 
 
 def zeitreihe(p, einheit):
-    where, args = filter_sql(p)
+    where, args = filter_sql({**p, "auswertung": 1})
     gruppe = {
         "tag": "date(e.datum)",
         "woche": "date(e.datum, 'weekday 0', '-6 days')",
@@ -78,7 +85,7 @@ def zeitreihe(p, einheit):
 
 
 def nach_kategorien(p):
-    where, args = filter_sql(p)
+    where, args = filter_sql({**p, "auswertung": 1})
     zeilen = db.q(
         f"SELECT e.kategorie_id id, COALESCE(k.name,'Ohne Kategorie') name, COALESCE(k.icon,'❔') icon, "
         f"COALESCE(k.farbe,'#9AA3AE') farbe, ROUND(SUM({BETRAG}),2) summe, COUNT(*) anzahl "
@@ -131,7 +138,7 @@ def sensoren_senden():
     k = kennzahlen()
     monat_summe, monat_anzahl = k["monat"]
     top = nach_kategorien({"von": k["monatsstart"], "bis": k["heute_datum"]})["kategorien"][:6]
-    letzte = db.q(BASIS_SELECT + "ORDER BY e.datum DESC, e.id DESC LIMIT 10")
+    letzte = db.q(BASIS_SELECT + f"WHERE {OHNE_AUSGEBLENDETE} ORDER BY e.datum DESC, e.id DESC LIMIT 10")
     basis = {"unit_of_measurement": "€", "device_class": "monetary", "icon": "mdi:cash-multiple"}
 
     def sende(suffix, wert, name, **attr):

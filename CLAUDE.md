@@ -60,6 +60,7 @@ python tests/test_update.py
 python tests/test_mehrdeutig.py
 python tests/test_banken.py
 python tests/test_bargeld.py
+python tests/test_ausblenden.py
 python tests/test_whatsapp_archiv.py
 ```
 
