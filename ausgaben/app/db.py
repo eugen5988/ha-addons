@@ -129,6 +129,9 @@ def _spalten_ergaenzen(c):
         c.execute("ALTER TABLE eintraege ADD COLUMN betrag_original REAL")
     if "offen" not in vorhanden:  # "Noch offen": Betrag kann sich noch ändern / Eintrag evtl. wieder weg
         c.execute("ALTER TABLE eintraege ADD COLUMN offen INTEGER DEFAULT 0")
+    if "ausblenden" not in {r[1] for r in c.execute("PRAGMA table_info(kategorien)")}:
+        # In Übersicht, Verlauf, Fix & variabel und HA-Sensoren nicht mitzählen (z. B. „Privat“)
+        c.execute("ALTER TABLE kategorien ADD COLUMN ausblenden INTEGER DEFAULT 0")
 
 
 def _initialbefuellung(c):

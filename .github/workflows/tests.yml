@@ -19,3 +19,4 @@ jobs:
       - run: python tests/test_whatsapp_archiv.py
       - run: python tests/test_banken.py
       - run: python tests/test_bargeld.py
+      - run: python tests/test_ausblenden.py
