@@ -63,6 +63,12 @@ button { cursor: pointer; }
 /* ---------- Kopf & Zeitraum ---------- */
 .kopf { display: flex; align-items: center; gap: 8px; margin: 6px 0 14px; }
 .kopf h1 { font-family: var(--anzeige); font-size: 28px; letter-spacing: -0.02em; margin: 0; flex: 1; }
+/* Unterseiten: Kopf mit Zurück bleibt beim Scrollen stehen (wie iOS). Er bleibt genau dort, wo er ohne Scrollen
+   steht – weiter oben würde iOS ihn unter der Statusleiste weichzeichnen. */
+.kopf:has(> #zurueck) { position: sticky; top: var(--oben); z-index: 20; background: var(--grund);
+  margin: -12px -16px 6px; padding: 18px 16px 8px; }
+.kopf:has(> #zurueck) h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:root.eingebettet .kopf:has(> #zurueck) { margin-top: -4px; padding-top: 6px; }
 .segment { display: flex; background: var(--flaeche-2); border-radius: 11px; padding: 3px; gap: 2px; }
 .segment button { flex: 1; border: 0; background: transparent; padding: 7px 10px; border-radius: 8px;
   font-size: 14px; color: var(--leise); }

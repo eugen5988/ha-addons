@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.31.1
+
+- Unterseiten (z. B. Version & Änderungen, Banken, Kategorien, Prüfen): Titel und Zurück-Knopf bleiben beim Scrollen oben stehen, wie in iOS. So kommst du von überall mit einem Tipp zurück; der Titel bleibt scharf.
+
 ## 1.31.0
 
 - Kategorien in Auswertungen ausblenden (Mehr → Kategorien → Kategorie → „In Auswertungen ausblenden“), z. B. für „Privat“: Die Einträge zählen dann nicht in Übersicht, Verlauf, Fix & variabel und den Home-Assistant-Sensoren (auch nicht bei den letzten Einträgen für die Apple Watch). Unter „Einträge“ bleibt alles sichtbar; wählst du die Kategorie im Verlauf ausdrücklich aus, wird sie angezeigt.
