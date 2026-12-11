@@ -2032,6 +2032,8 @@ async function einnahmenEinstellungen() {
   const jahr = new Date().getFullYear();
   let summe = null;
   try { summe = await api("einnahmen?" + qs({ von: `${jahr}-01-01`, bis: `${jahr}-12-31`, einheit: "jahr" })); } catch (_) { /* offline */ }
+  let banken = [];
+  try { banken = (await api("banken")).banken.filter((b) => b.konten?.length); } catch (_) { /* offline */ }
   unterseite("Einnahmen", `
     <p class="leise" style="font-size:14px;margin:0 4px 10px">Einnahmen zählen nie als Ausgabe. Sie stehen getrennt daneben, z. B. um zu sehen, was nach Fixkosten und variablen Ausgaben übrig bleibt.</p>
     ${checkZeile("ei-erfassen", e.einnahmen_erfassen, "<b>Einnahmen von Banken und Trade Republic übernehmen</b> – nur Gutschriften, die eine Einnahme-Kategorie an ihren Begriffen erkennt (z. B. „Familienkasse“ → Kindergeld). Rückzahlungen von Freunden u. Ä. werden nicht übernommen.")}
@@ -2043,6 +2045,8 @@ async function einnahmenEinstellungen() {
       return `<button data-k="${k.id}"><span class="ic" style="${icFarbe(k.farbe)}">${esc(k.icon)}</span><span style="min-width:0">${esc(k.name)}<br><small class="leise">${k.begriffe ? "erkennt: " + esc(k.begriffe) : "nur von Hand"}</small></span><span class="rechts zahl">${s ? geld(s.summe) : ""}</span></button>`;
     }).join("") || '<div class="leer">Noch keine Einnahme-Kategorie.</div>'}</div>
     <div class="knopfreihe"><button class="knopf zweit" id="ei-neu">Einnahme-Kategorie anlegen</button></div>
+    ${banken.length ? `<div class="abschnitt">Frühere Einnahmen von der Bank holen</div>
+    <div class="mehr-liste">${banken.map((b) => `<button data-nb="${b.id}"><span class="ic">🏦</span>${esc(b.name)}<span class="rechts">Einnahmen nachholen ›</span></button>`).join("")}</div>` : ""}
     <p class="leise" style="font-size:13px;margin:10px 4px">Von Hand erfassen: „+“ → oben „Einnahme“ wählen. Antippen einer Kategorie ändert Name und Begriffe – z. B. den Absender deines Gehalts ergänzen.</p>`);
   $("#zurueck").onclick = mehrAnsicht;
   for (const [id, schluessel] of [["ei-erfassen", "einnahmen_erfassen"], ["ei-uebersicht", "einnahmen_uebersicht"], ["ei-eintraege", "einnahmen_eintraege"]]) {
@@ -2053,6 +2057,7 @@ async function einnahmenEinstellungen() {
   }
   $$("[data-k]").forEach((b) => (b.onclick = () => kategorieBearbeiten(kat(+b.dataset.k), einnahmenEinstellungen)));
   $("#ei-neu").onclick = () => kategorieBearbeiten(null, einnahmenEinstellungen, { einnahme: 1, icon: "💶" });
+  $$("[data-nb]").forEach((x) => (x.onclick = () => nachholenStarten(banken.find((b) => b.id === +x.dataset.nb), true)));
 }
 
 function kategorienVerwalten() {
@@ -2711,16 +2716,27 @@ async function paypalAnfordern(pp, bezeichnung, waehrung) {
   catch (_) { prompt("Link kopieren:", url); }
 }
 
-function nachholenStarten(b) {
+function nachholenStarten(b, nurEinnahmen = false) {
   const bis = (b.import_ab || "").slice(0, 10) ? isoTag(tagPlus(ausIso(b.import_ab), -1)) : isoTag(new Date());
   const von = isoTag(new Date(new Date().getFullYear() - 1, 0, 1));
-  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Altbestand nachholen</h3><button class="fett" id="nh-ok">Abrufen</button></div>
-    <p style="font-size:14.5px">Holt alle Umsätze im Zeitraum. Nichts wird direkt übernommen: Du siehst sie danach durch, schon erfasste Ausgaben (z. B. aus Next) sind vorsortiert.</p>
+  const text = (nur) => nur
+    ? "Holt nur Gutschriften im Zeitraum: erkannte Einnahmen (Gehalt, Kindergeld …) sind vorgewählt, weitere Gutschriften kannst du einzeln dazunehmen. Ausgaben bleiben unberührt."
+    : "Holt alle Umsätze im Zeitraum. Nichts wird direkt übernommen: Du siehst sie danach durch, schon erfasste Ausgaben (z. B. aus Next) sind vorsortiert.";
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>${nurEinnahmen ? "Einnahmen nachholen" : "Altbestand nachholen"}</h3><button class="fett" id="nh-ok">Abrufen</button></div>
+    <div class="segment" id="nh-art" style="margin:0 0 10px"><button data-n="0" class="${nurEinnahmen ? "" : "aktiv"}">Alles</button><button data-n="1" class="${nurEinnahmen ? "aktiv" : ""}">Nur Einnahmen</button></div>
+    <p style="font-size:14.5px" id="nh-text">${text(nurEinnahmen)}</p>
     <div class="zwei"><label class="feld"><span>Von</span><input type="date" id="nh-von" value="${esc(von)}"></label><label class="feld"><span>Bis</span><input type="date" id="nh-bis" value="${esc(bis)}"></label></div>
     <p class="leise" style="font-size:13px">Wie weit die Bank zurückliefert, entscheidet sie selbst. Für Umsätze älter als 90 Tage ist meist eine zusätzliche Freigabe nötig.</p>`);
+  let nur = nurEinnahmen;
+  $$("#nh-art button").forEach((x) => (x.onclick = () => {
+    nur = x.dataset.n === "1";
+    $$("#nh-art button").forEach((y) => y.classList.toggle("aktiv", y === x));
+    $("#nh-text").textContent = text(nur);
+    $(".sheet-kopf h3").textContent = nur ? "Einnahmen nachholen" : "Altbestand nachholen";
+  }));
   $("#nh-ok").onclick = () => {
     if (!$("#nh-von").value) { toast("Startdatum fehlt"); return; }
-    auftragStarten(b.id, { art: "nachholen", von: $("#nh-von").value, bis: $("#nh-bis").value }, () => nachholenAnsicht(b.id), b.pin_gespeichert);
+    auftragStarten(b.id, { art: "nachholen", von: $("#nh-von").value, bis: $("#nh-bis").value, nur_einnahmen: nur }, () => nachholenAnsicht(b.id), b.pin_gespeichert);
   };
 }
 
@@ -2776,11 +2792,12 @@ function auftragStarten(id, body, danach, pinGespeichert = true) {
 async function nachholenAnsicht(bankId = 0) {
   const zeilen = await api("nachholen?" + qs({ bank_id: bankId || "" }));
   const N = (S.nach = { zeilen, auswahl: new Set(), aend: {}, bankId, offen: S.nach?.offen || {} });
-  for (const z of zeilen) if ((z.art === "ausgabe" && !z.duplikat_id) || z.art === "einnahme") N.auswahl.add(z.id);
+  for (const z of zeilen) if ((z.art === "ausgabe" || z.art === "einnahme") && !z.duplikat_id) N.auswahl.add(z.id);
   const gruppen = [
     ["neu", "Neue Ausgaben", zeilen.filter((z) => z.art === "ausgabe" && !z.duplikat_id), "Ausgewählt: werden übernommen."],
     ["dup", "Vermutlich schon erfasst", zeilen.filter((z) => z.art === "ausgabe" && z.duplikat_id), "Gleicher Betrag zu einem vorhandenen Eintrag in ±2 Tagen. Nicht ausgewählt."],
-    ["einnahmen", "Einnahmen", zeilen.filter((z) => z.art === "einnahme"), "Von einer Einnahme-Kategorie erkannt (z. B. Gehalt, Kindergeld). Ausgewählt: werden als Einnahme übernommen."],
+    ["einnahmen", "Einnahmen", zeilen.filter((z) => z.art === "einnahme"), "Von einer Einnahme-Kategorie erkannt (z. B. Gehalt, Kindergeld). Ausgewählt: werden als Einnahme übernommen; schon von Hand erfasste sind abgewählt."],
+    ["weitere", "Weitere Gutschriften", zeilen.filter((z) => z.art === "gutschrift"), "Nicht erkannt – z. B. Rückzahlungen von Freunden oder Erstattungen. Nur auswählen, was wirklich eine Einnahme ist (kommt als „Sonstige Einnahmen“; antippen zum Ändern). Tipp: den Absender als Begriff bei der Einnahme-Kategorie eintragen, dann klappt es künftig automatisch."],
     ["andere", "Umbuchungen", zeilen.filter((z) => z.art === "umbuchung"), "Überweisungen zwischen eigenen Konten – zählen normalerweise nicht als Ausgabe."],
   ];
   const zeile = (z) => {
