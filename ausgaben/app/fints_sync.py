@@ -215,6 +215,8 @@ def bank_aendern(bank_id, d):
         felder["pin"] = d["pin"] or ""
     if "tan_verfahren" in felder and felder["tan_verfahren"] != b["tan_verfahren"]:
         felder["tan_medium"] = None
+    if "blz" in felder and felder["blz"] != b["blz"]:
+        felder["zustand"] = None  # gespeicherte Bankparameter gehören zur alten BLZ
     if felder:
         db.x(f"UPDATE banken SET {', '.join(k + '=?' for k in felder)} WHERE id=?", (*felder.values(), bank_id))
     if "name" in felder and b["konto_id"]:
@@ -459,7 +461,8 @@ BANK_CODES = {
     "9930": "Anmeldename unbekannt",
     "3938": "Zugang gesperrt",
     "9800": "Die Bank hat den Dialog abgebrochen",
-    "9340": "PIN falsch",
+    "9340": "PIN falsch – oder Folge einer falschen Bankleitzahl, siehe 9210",
+    "9210": "Bankleitzahl passt nicht zu deinem Zugang – trage unter Einstellungen die BLZ aus deiner IBAN ein (Stellen 5–12)",
     "9050": "Die Nachricht enthält Fehler",
     "9075": "Starke Kundenauthentifizierung nötig – Freigabe in der Banking-App",
     "9120": "Die Bank lehnt die Nachricht ab",
