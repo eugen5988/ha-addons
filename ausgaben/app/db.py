@@ -87,6 +87,14 @@ STANDARD_KONTEN = [
 ]
 
 # Fallback, falls noch kein Next-Import gelaufen ist
+# Name, Symbol, Farbe, Sortierung, Erkennungsbegriffe für Gutschriften (Komma-getrennt, klein)
+STANDARD_EINNAHMEN = [
+    ("Gehalt", "💼", "#2E7D5B", 900, "gehalt, lohn, bezüge, bezuege, entgelt"),
+    ("Elterngeld", "👶", "#3C8D6E", 910, "elterngeld"),
+    ("Kindergeld", "🧒", "#4A9C80", 920, "kindergeld, familienkasse"),
+    ("Sonstige Einnahmen", "💶", "#5AA98F", 930, ""),
+]
+
 STANDARD_KATEGORIEN = [
     ("Lebensmittel & Drogerie", "🛒", "#3C8D5A"),
     ("Essen & Snacks", "🥨", "#D08A2E"),
@@ -132,6 +140,11 @@ def _spalten_ergaenzen(c):
     if "ausblenden" not in {r[1] for r in c.execute("PRAGMA table_info(kategorien)")}:
         # In Übersicht, Verlauf, Fix & variabel und HA-Sensoren nicht mitzählen (z. B. „Privat“)
         c.execute("ALTER TABLE kategorien ADD COLUMN ausblenden INTEGER DEFAULT 0")
+    kat_spalten = {r[1] for r in c.execute("PRAGMA table_info(kategorien)")}
+    if "einnahme" not in kat_spalten:
+        # Einnahme-Kategorien (Gehalt, Elterngeld …): zählen nie als Ausgabe; begriffe erkennen Bank-Gutschriften
+        c.execute("ALTER TABLE kategorien ADD COLUMN einnahme INTEGER DEFAULT 0")
+        c.execute("ALTER TABLE kategorien ADD COLUMN begriffe TEXT DEFAULT ''")
 
 
 def _initialbefuellung(c):
@@ -142,6 +155,11 @@ def _initialbefuellung(c):
             "INSERT INTO kategorien(name, icon, farbe, sortierung) VALUES (?,?,?,?)",
             [(n, i, f, k * 10) for k, (n, i, f) in enumerate(STANDARD_KATEGORIEN)],
         )
+    # Einnahme-Kategorien einmalig anlegen (auch bei bestehenden Datenbanken); gelöschte nicht wiederbeleben
+    if not c.execute("SELECT 1 FROM einstellungen WHERE schluessel='einnahmen_angelegt'").fetchone():
+        c.executemany("INSERT OR IGNORE INTO kategorien(name, icon, farbe, sortierung, einnahme, begriffe) "
+                      "VALUES (?,?,?,?,1,?)", STANDARD_EINNAHMEN)
+        c.execute("INSERT OR REPLACE INTO einstellungen(schluessel, wert) VALUES ('einnahmen_angelegt', '1')")
 
 
 def q(sql, params=()):

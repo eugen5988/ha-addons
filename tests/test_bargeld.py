@@ -62,8 +62,8 @@ pruef("Bank: Gutschrift am Automaten (Einzahlung) bleibt Gutschrift",
       fints_sync._art(umsatz("Einzahlung Geldautomat", 50.0), set(), []) == "gutschrift")
 
 # Einnahmen: weder laufend noch beim Nachholen
-r = fints_sync._laufend_speichern(bank, [umsatz("Gehalt Dezember", 2500.0)], date(2026, 12, 1))
-pruef("Laufend: Einnahme nicht übernommen", r["neu"] == 0 and r["gutschriften"] == 1)
+r = fints_sync._laufend_speichern(bank, [umsatz("Rückzahlung Kinokarten", 25.0)], date(2026, 12, 1))
+pruef("Laufend: unbekannte Gutschrift nicht übernommen", r["neu"] == 0 and r["gutschriften"] == 1)
 bank_n = {"id": 1, "konto_id": konto}
 erg = fints_sync._nachholen_speichern(bank_n, [{**umsatz("Erstattung Finanzamt", 1980.0), "ref": "n1"},
                                                {**umsatz("Mediamarkt", -99.0), "ref": "n2"}])

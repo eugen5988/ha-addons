@@ -159,7 +159,10 @@ def meta():
         "tr": tr_sync.konfig(),
         "einstellungen": {"mehrdeutig": kategorisierung.mehrdeutige_muster(), "wohnort": db.einstellung("ki_wohnort") or "",
                           "paypal_me": db.einstellung("paypal_me") or "",
-                          "bargeld_ignorieren": kategorisierung.bargeld_ignorieren()},
+                          "bargeld_ignorieren": kategorisierung.bargeld_ignorieren(),
+                          "einnahmen_erfassen": kategorisierung.einnahmen_erfassen(),
+                          "einnahmen_uebersicht": db.einstellung("einnahmen_uebersicht") != "0",
+                          "einnahmen_eintraege": db.einstellung("einnahmen_eintraege") != "0"},
         "anzahl_gesamt": db.q1("SELECT COUNT(*) n FROM eintraege")["n"],
         "version": addon_version(),
         "update": {"verfuegbar": aktualisierung.stand["verfuegbar"], "neueste": aktualisierung.stand["neueste"]},
@@ -222,12 +225,17 @@ def eintraege(request: Request):
         reihenfolge = f"{auswertung.BETRAG} DESC"
     zeilen = db.q(auswertung.BASIS_SELECT + f"WHERE {where} ORDER BY {reihenfolge} LIMIT ? OFFSET ?",
                   args + [limit, offset])
+    # Summe = Ausgaben; Einnahmen getrennt (außer es ist ausdrücklich eine Einnahme-Kategorie gefiltert)
+    nur_ausgaben = "" if p.get("kategorie") else f" AND {auswertung.OHNE_EINNAHMEN}"
     summe = db.q1(f"SELECT COALESCE(SUM({auswertung.BETRAG}),0) s, COUNT(*) n FROM eintraege e "
-                  f"LEFT JOIN kategorien k ON k.id=e.kategorie_id WHERE {where}", args)
+                  f"LEFT JOIN kategorien k ON k.id=e.kategorie_id WHERE {where}{nur_ausgaben}", args)
+    ein = db.q1(f"SELECT COALESCE(-SUM(COALESCE(e.betrag_eur,0)),0) s, COUNT(*) n FROM eintraege e "
+                f"LEFT JOIN kategorien k ON k.id=e.kategorie_id WHERE {where} AND {auswertung.NUR_EINNAHMEN}", args) if not p.get("kategorie") else {"s": 0, "n": 0}
     muster = kategorisierung.mehrdeutige_muster()
     for z in zeilen:  # mehrdeutige Händler (PayPal & Co.) werden nicht gelernt: Häkchen dann ausblenden
         z["mehrdeutig"] = bool(z.get("haendler_roh")) and kategorisierung.ist_mehrdeutig(z["haendler_roh"], muster)
-    return {"eintraege": zeilen, "summe": round(summe["s"], 2), "anzahl": summe["n"]}
+    return {"eintraege": zeilen, "summe": round(summe["s"], 2), "anzahl": summe["n"] + ein["n"],
+            "einnahmen": round(ein["s"], 2)}
 
 
 _KEIN_ANTEIL = object()
@@ -453,6 +461,17 @@ def zeitreihe(request: Request):
     return auswertung.zeitreihe(p, einheit)
 
 
+def _begriffe(text):
+    """Erkennungsbegriffe einer Einnahme-Kategorie: klein, Komma-getrennt, ohne Doppelte."""
+    teile = [t.strip().lower() for t in str(text or "").replace(";", ",").replace("\n", ",").split(",")]
+    return ", ".join(dict.fromkeys(t for t in teile if t))[:400]
+
+
+@app.get("/api/einnahmen")
+def einnahmen(von: str, bis: str, einheit: str = "monat"):
+    return auswertung.einnahmen(von, bis, "jahr" if einheit == "jahr" else "monat")
+
+
 @app.get("/api/auswertung/kategorien")
 def kategorien_auswertung(request: Request):
     return auswertung.nach_kategorien(dict(request.query_params))
@@ -473,9 +492,11 @@ def kategorie_anlegen(d: dict = Body(...)):
         raise HTTPException(422, "Name fehlt")
     if db.q1("SELECT id FROM kategorien WHERE name=?", (name,)):
         raise HTTPException(409, "Kategorie gibt es schon")
-    kid, _ = db.x("INSERT INTO kategorien(name, icon, farbe, beschreibung, sortierung, ausblenden) VALUES (?,?,?,?,?,?)",
+    kid, _ = db.x("INSERT INTO kategorien(name, icon, farbe, beschreibung, sortierung, ausblenden, einnahme, begriffe) "
+                  "VALUES (?,?,?,?,?,?,?,?)",
                   (name, d.get("icon") or "🏷️", d.get("farbe") or "#6B7A8F", d.get("beschreibung") or "",
-                   int(d.get("sortierung") or 500), int(bool(d.get("ausblenden")))))
+                   int(d.get("sortierung") or 500), int(bool(d.get("ausblenden"))), int(bool(d.get("einnahme"))),
+                   _begriffe(d.get("begriffe"))))
     return db.q1("SELECT * FROM kategorien WHERE id=?", (kid,))
 
 
@@ -484,11 +505,13 @@ def kategorie_aendern(kid: int, d: dict = Body(...)):
     alt = db.q1("SELECT * FROM kategorien WHERE id=?", (kid,))
     if not alt:
         raise HTTPException(404, "Kategorie nicht gefunden")
-    felder = ("name", "icon", "farbe", "beschreibung", "sortierung", "archiviert", "ausblenden")
+    felder = ("name", "icon", "farbe", "beschreibung", "sortierung", "archiviert", "ausblenden", "einnahme", "begriffe")
     neu = {**alt, **{k: d[k] for k in felder if k in d}}
-    db.x("UPDATE kategorien SET name=?, icon=?, farbe=?, beschreibung=?, sortierung=?, archiviert=?, ausblenden=? "
-         "WHERE id=?", (neu["name"].strip(), neu["icon"], neu["farbe"], neu["beschreibung"], int(neu["sortierung"]),
-                        int(bool(neu["archiviert"])), int(bool(neu["ausblenden"])), kid))
+    db.x("UPDATE kategorien SET name=?, icon=?, farbe=?, beschreibung=?, sortierung=?, archiviert=?, ausblenden=?, "
+         "einnahme=?, begriffe=? WHERE id=?",
+         (neu["name"].strip(), neu["icon"], neu["farbe"], neu["beschreibung"], int(neu["sortierung"]),
+          int(bool(neu["archiviert"])), int(bool(neu["ausblenden"])), int(bool(neu["einnahme"])),
+          _begriffe(neu.get("begriffe")), kid))
     sensoren_aktualisieren()
     return db.q1("SELECT * FROM kategorien WHERE id=?", (kid,))
 
@@ -564,6 +587,9 @@ def einstellungen_speichern(d: dict = Body(...)):
         db.setze_einstellung("startseite", d["startseite"])
     if "wohnort" in d:
         db.setze_einstellung("ki_wohnort", str(d["wohnort"] or "").strip()[:60])
+    for schalter in ("einnahmen_erfassen", "einnahmen_uebersicht", "einnahmen_eintraege"):
+        if schalter in d:
+            db.setze_einstellung(schalter, "1" if d[schalter] else "0")
     if "bargeld_ignorieren" in d:
         db.setze_einstellung("bargeld_ignorieren", "1" if d["bargeld_ignorieren"] else "0")
     if "paypal_me" in d:
