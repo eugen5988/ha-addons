@@ -580,8 +580,13 @@ def _eigene_ibans():
     return ibans
 
 
+# Allgemeine Buchungstexte, die nichts über eigene Konten aussagen (comdirect schreibt bei jeder
+# Überweisung „Übertrag / Überweisung“) – sonst trifft der Begriff „übertrag“ jede Überweisung.
+ALLGEMEINE_BUCHUNGSTEXTE = re.compile(r"(?:ue|ü)bertrag\s*/\s*(?:ue|ü)berweisung|(?:ue|ü)berweisung\s*/\s*(?:ue|ü)bertrag", re.I)
+
+
 def _art(u, eigene, begriffe):
-    text = f"{u['gegenpartei']} {u['zweck']} {u['buchungstext']}".lower()
+    text = ALLGEMEINE_BUCHUNGSTEXTE.sub(" ", f"{u['gegenpartei']} {u['zweck']} {u['buchungstext']}").lower()
     if u["iban_gegen"] and u["iban_gegen"] in eigene:
         return "umbuchung"
     if any(b and b in text for b in begriffe):

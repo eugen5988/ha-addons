@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.31.4
+
+- Banken: Überweisungen bei comdirect werden wieder als Ausgabe übernommen. comdirect schreibt zu jeder Überweisung „Übertrag / Überweisung“; das Wort „Übertrag“ hat sie fälschlich als Umbuchung zwischen eigenen Konten aussortiert. Die ausgelassenen Überweisungen kommen beim nächsten Abruf nach.
+
 ## 1.31.3
 
 - Banken: Die Bankleitzahl lässt sich auf der Bankseite unter Einstellungen ändern – direkt oder durch Einfügen der IBAN (die App nimmt die Stellen 5–12). Nötig z. B. bei comdirect, die mehrere Bankleitzahlen hat; meldet die Bank 9210 „Bankleitzahl passt nicht zum Benutzer“, steht jetzt dabei, was zu tun ist.
