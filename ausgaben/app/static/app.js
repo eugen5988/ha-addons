@@ -2669,7 +2669,7 @@ async function nachholenAnsicht(bankId = 0) {
   const gruppen = [
     ["neu", "Neue Ausgaben", zeilen.filter((z) => z.art === "ausgabe" && !z.duplikat_id), "Ausgewählt: werden übernommen."],
     ["dup", "Vermutlich schon erfasst", zeilen.filter((z) => z.art === "ausgabe" && z.duplikat_id), "Gleicher Betrag zu einem vorhandenen Eintrag in ±2 Tagen. Nicht ausgewählt."],
-    ["andere", "Umbuchungen und Gutschriften", zeilen.filter((z) => z.art !== "ausgabe"), "Zählen normalerweise nicht als Ausgabe. Gutschriften werden bei Auswahl als Erstattung übernommen."],
+    ["andere", "Umbuchungen", zeilen.filter((z) => z.art !== "ausgabe"), "Überweisungen zwischen eigenen Konten – zählen normalerweise nicht als Ausgabe. Einnahmen werden nicht erfasst."],
   ];
   const zeile = (z) => {
     const k = kat(N.aend[z.id]?.kategorie_id ?? z.kategorie_id);

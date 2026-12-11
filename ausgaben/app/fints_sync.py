@@ -91,6 +91,8 @@ nach_abruf = None     # Rueckruf aus main.py: nach_abruf(liste_neuer_eintrag_ids
 
 def schema_anlegen():
     db.verbindung().executescript(SCHEMA)
+    # Einnahmen werden nicht erfasst: offene Gutschriften aus früheren Nachhol-Läufen entfernen
+    db.x("DELETE FROM bank_nachholen WHERE art='gutschrift' AND status='offen'")
 
 
 def _client_klasse():
@@ -663,13 +665,16 @@ def _laufend_speichern(bank, roh, von):
 def _nachholen_speichern(bank, roh, job=None):
     _referenzen(bank, roh)
     eigene, begriffe = _eigene_ibans(), umbuchung_begriffe()
-    neu = []
+    neu, gutschriften = [], 0
     for u in roh:
         if db.q1("SELECT 1 FROM eintraege WHERE quelle_ref=?", (u["ref"],)):
             continue
         if db.q1("SELECT 1 FROM bank_nachholen WHERE ref=?", (u["ref"],)):
             continue
         u["art"] = _art(u, eigene, begriffe)
+        if u["art"] == "gutschrift":  # Einnahmen werden nie erfasst – gar nicht erst zur Durchsicht anbieten
+            gutschriften += 1
+            continue
         u["betrag"] = round(-u["betrag_konto"], 2)
         u["duplikat_id"] = _duplikat(u["betrag"], u["datum"]) if u["art"] == "ausgabe" else None
         u["haendler_roh"] = _haendler(u)
@@ -687,16 +692,17 @@ def _nachholen_speichern(bank, roh, job=None):
              (bank["id"], u["ref"], u["konto"], u["datum"], u["betrag"], u["waehrung"], u["gegenpartei"], u["zweck"],
               u["buchungstext"], u["iban_gegen"], u["art"], u["duplikat_id"], u.get("kategorie_id"),
               u.get("bezeichnung") or u["haendler_roh"], u.get("ki_sicherheit"), u.get("kategorisiert_durch"), jetzt))
-    zaehl = {a: sum(1 for u in neu if u["art"] == a) for a in ("ausgabe", "gutschrift", "umbuchung")}
+    zaehl = {a: sum(1 for u in neu if u["art"] == a) for a in ("ausgabe", "umbuchung")}
+    zaehl["gutschrift"] = gutschriften
     return {"gelesen": len(roh), "neu": len(neu), "duplikate": sum(1 for u in neu if u["duplikat_id"]), **zaehl}
 
 
 def _ergebnis_text(art, e):
     if art == "nachholen":
         return (f"{e['neu']} Umsätze zur Durchsicht bereit ({e['ausgabe']} Ausgaben, davon {e['duplikate']} "
-                f"vermutlich schon erfasst; {e['umbuchung']} Umbuchungen, {e['gutschrift']} Gutschriften)")
+                f"vermutlich schon erfasst; {e['umbuchung']} Umbuchungen; {e['gutschrift']} Einnahmen ausgelassen)")
     return (f"{e['neu']} neue Ausgaben übernommen ({e['umbuchungen']} Umbuchungen und "
-            f"{e['gutschriften']} Gutschriften ausgelassen)")
+            f"{e['gutschriften']} Einnahmen ausgelassen)")
 
 
 # ---------------------------------------------------------------- Nachholen: Durchsicht

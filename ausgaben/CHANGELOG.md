@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.31.6
+
+- Einnahmen werden nie erfasst: Beim „Altbestand nachholen“ erscheinen Gutschriften (Gehalt, Erstattungen vom Amt, eingehende Überweisungen) nicht mehr in der Durchsicht; bereits offene werden entfernt. Der laufende Abruf ließ sie schon bisher aus. Rückerstattungen auf Kartenzahlungen bei Trade Republic bleiben als Erstattung erhalten.
+
 ## 1.31.5
 
 - Bezeichnung: Gibt es zum Getippten noch keinen früheren Eintrag, steht jetzt „Noch kein früherer Eintrag mit …“ unter dem Feld (vorher blieb es einfach leer); ohne Verbindung steht dort, dass Vorschläge nur online gehen. Veraltete Vorschläge nach schnellem Weitertippen werden verworfen.

@@ -61,6 +61,15 @@ pruef("Bank: Abhebung als Umbuchung ausgelassen", r["neu"] == 1 and r["umbuchung
 pruef("Bank: Gutschrift am Automaten (Einzahlung) bleibt Gutschrift",
       fints_sync._art(umsatz("Einzahlung Geldautomat", 50.0), set(), []) == "gutschrift")
 
+# Einnahmen: weder laufend noch beim Nachholen
+r = fints_sync._laufend_speichern(bank, [umsatz("Gehalt Dezember", 2500.0)], date(2026, 12, 1))
+pruef("Laufend: Einnahme nicht übernommen", r["neu"] == 0 and r["gutschriften"] == 1)
+bank_n = {"id": 1, "konto_id": konto}
+erg = fints_sync._nachholen_speichern(bank_n, [{**umsatz("Erstattung Finanzamt", 1980.0), "ref": "n1"},
+                                               {**umsatz("Mediamarkt", -99.0), "ref": "n2"}])
+pruef("Nachholen: Einnahme nicht in der Durchsicht", erg["gutschrift"] == 1 and erg["neu"] == 1
+      and not db.q1("SELECT 1 FROM bank_nachholen WHERE ref='n1'"))
+
 # comdirect: „Übertrag / Überweisung“ ist der Buchungstext jeder Überweisung, keine Umbuchung
 b = fints_sync.umbuchung_begriffe()
 ueberweisung = {**umsatz("Miete Dezember", -1290.0), "gegenpartei": "Max Vermieter", "buchungstext": "Übertrag / Überweisung"}
