@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.32.0
+
+- Einnahmen: neue Einnahme-Kategorien Gehalt, Elterngeld, Kindergeld und Sonstige Einnahmen. Sie zählen nie als Ausgabe, sondern getrennt.
+- Banken und Trade Republic übernehmen Gutschriften als Einnahme, wenn eine Einnahme-Kategorie sie an ihren Begriffen erkennt (z. B. „Familienkasse“ → Kindergeld, „Gehalt“/„Lohn“ → Gehalt). Andere Gutschriften wie Rückzahlungen von Freunden bleiben außen vor. Beim Altbestand-Nachholen stehen erkannte Einnahmen in einem eigenen Abschnitt.
+- Von Hand erfassen: im Erfassen-Fenster oben „Einnahme“ wählen.
+- Übersicht: Abschnitt „Einnahmen“ mit Einnahmen, Ausgaben und was übrig bleibt. Fix & variabel: Vergleich, welcher Anteil der Einnahmen für Fixkosten und variable Ausgaben draufgeht; im Diagramm je Monat die Einnahmen.
+- Einträge: Einnahmen grün mit „+“, Summen getrennt.
+- Mehr → Einnahmen: Erfassen sowie Anzeige in Übersicht und Einträgen einzeln abschaltbar; Erkennungsbegriffe je Kategorie anpassbar.
+- Fehler behoben: Wer sehr schnell sichert, bevor die Vorschläge zur Bezeichnung da sind, bekam im Hintergrund einen Fehler.
+
 ## 1.31.6
 
 - Einnahmen werden nie erfasst: Beim „Altbestand nachholen“ erscheinen Gutschriften (Gehalt, Erstattungen vom Amt, eingehende Überweisungen) nicht mehr in der Durchsicht; bereits offene werden entfernt. Der laufende Abruf ließ sie schon bisher aus. Rückerstattungen auf Kartenzahlungen bei Trade Republic bleiben als Erstattung erhalten.

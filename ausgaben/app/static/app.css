@@ -440,3 +440,15 @@ details.fv-gruppe summary.katzeile { border: 0; }
 html.mit-offline-leiste #toast { bottom: calc(134px + var(--unten-leiste)); }
 html.mit-offline-leiste #ansicht { padding-bottom: calc(130px + var(--unten-leiste)); }
 .offline-hinweis { font-size: 13px; color: var(--pruefen); margin: -2px 4px 8px; }
+.tag-kopf .gut, #summe .gut, .gut-text { color: var(--gutschrift); }
+.ein-vergleich { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 10px; }
+.ein-vergleich > div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.ein-vergleich b { font-size: 17px; }
+.ein-balken { height: 8px; border-radius: 4px; background: var(--gutschrift); opacity: .9; overflow: hidden; margin-bottom: 8px; }
+.ein-balken span { display: block; height: 100%; background: var(--tinte); opacity: .55; }
+.ein-kats { display: flex; flex-direction: column; }
+.katzeile-ein { display: flex; justify-content: space-between; border: 0; background: none; color: inherit; font: inherit;
+  padding: 8px 2px; border-top: 1px solid var(--linie); cursor: pointer; text-align: left; }
+.fv-ein-balken { display: flex; background: var(--flaeche-2); opacity: 1; }
+.fv-ein-balken .fx { background: var(--akzent); opacity: 1; }
+.fv-ein-balken .va { background: var(--akzent); opacity: .38; }

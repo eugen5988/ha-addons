@@ -465,6 +465,28 @@ function balkenKlicks(container, daten, info, oeffnen, format = geld) {
 }
 
 // ---------------------------------------------------------------- Uebersicht
+// Übersicht: Einnahmen im Zeitraum gegen die Ausgaben – was bleibt übrig?
+async function einnahmenBlock(z, ausgaben) {
+  let r;
+  try { r = await api("einnahmen?" + qs({ von: z.von, bis: z.bis })); } catch (_) { return; }
+  const el = $("#einnahmen-block");
+  if (!el || !r.gesamt) return;
+  const rest = r.gesamt - ausgaben;
+  el.innerHTML = `<div class="block"><h2>Einnahmen<span class="leise">${z.laufend ? "bisher" : ""}</span></h2>
+    <div class="ein-vergleich">
+      <div><span class="leise">Einnahmen</span><b class="zahl gut-text">+${geld(r.gesamt)}</b></div>
+      <div><span class="leise">Ausgaben</span><b class="zahl">−${geld(ausgaben)}</b></div>
+      <div><span class="leise">${rest >= 0 ? "Bleibt übrig" : "Mehr ausgegeben"}</span><b class="zahl ${rest >= 0 ? "gut-text" : ""}" style="${rest < 0 ? "color:var(--pruefen)" : ""}">${rest >= 0 ? "" : "−"}${geld(Math.abs(rest))}</b></div>
+    </div>
+    <div class="ein-balken fv-ein-balken" aria-hidden="true"><span class="fx" style="width:${Math.min(100, ausgaben / r.gesamt * 100).toFixed(1)}%"></span></div>
+    <div class="leise" style="font-size:12.5px;margin:-2px 0 4px">${Math.round(ausgaben / r.gesamt * 100)} % der Einnahmen ausgegeben</div>
+    <div class="ein-kats">${r.kategorien.map((k) => `<button class="katzeile-ein" data-k="${k.id}"><span>${esc(k.icon)} ${esc(k.name)}</span><span class="zahl">${geld(k.summe)}</span></button>`).join("")}</div>
+  </div>`;
+  $$(".katzeile-ein", el).forEach((b) => (b.onclick = () => {
+    Object.assign(S.suche, { q: "", kategorie: b.dataset.k, konto: "", pruefen: false, offen: false, von: z.von, bis: z.bis });
+    tabWechseln("eintraege");
+  }));
+}
 async function uebersicht() {
   const z = zeitraum();
   const katFilter = S.bandAuswahl ? { kategorie: S.bandAuswahl } : {};
@@ -537,7 +559,9 @@ async function uebersicht() {
       ${diagramm || ""}
       <div class="block"><h2>Nach Kategorie<span class="leise">${kats.kategorien.length} Kategorien</span></h2>${katListe || '<div class="leer">Keine Ausgaben in diesem Zeitraum.</div>'}</div>
     </div>
+    <div id="einnahmen-block"></div>
     <div id="letzte"></div>`;
+  if (S.meta.einstellungen.einnahmen_uebersicht !== false && !S.bandAuswahl && z.einheit !== "tag") einnahmenBlock(z, kats.gesamt);
 
   $("#zum-pruefen")?.addEventListener("click", () => pruefenAnsicht());
   $("#zum-offen")?.addEventListener("click", offeneAnzeigen);
@@ -591,7 +615,10 @@ function eintragsListe(eintraege, nachTag = true) {
     if (!gruppen.length || gruppen.at(-1).tag !== t) gruppen.push({ tag: t, liste: [] });
     gruppen.at(-1).liste.push(e);
   }
-  return gruppen.map((g) => `<div class="tag-kopf"><span>${tagLabel(g.tag)}</span><span class="zahl">${geld(g.liste.reduce((s, e) => s + (eigen(e) || 0), 0))}</span></div>
+  // Tagessumme = Ausgaben; Einnahmen stehen grün daneben
+  const tagSumme = (l) => l.filter((e) => !kat(e.kategorie_id)?.einnahme).reduce((s, e) => s + (eigen(e) || 0), 0);
+  const tagEin = (l) => l.filter((e) => kat(e.kategorie_id)?.einnahme).reduce((s, e) => s - (e.betrag_eur || 0), 0);
+  return gruppen.map((g) => `<div class="tag-kopf"><span>${tagLabel(g.tag)}</span><span class="zahl">${[tagEin(g.liste) ? `<span class="gut">+${geld(tagEin(g.liste))}</span>` : "", tagSumme(g.liste) || !tagEin(g.liste) ? geld(tagSumme(g.liste)) : ""].filter(Boolean).join(" · ")}</span></div>
     <div class="liste">${g.liste.map(eintragZeile).join("")}</div>`).join("");
 }
 // Offline erfasste Einträge, die noch auf Übertragung warten (oben in den Listen)
@@ -793,11 +820,11 @@ function sortierungWaehlen() {
 }
 function kategorieFilterWaehlen() {
   const s = S.suche;
-  kategorieAuswahl(s.kategorie, (k) => { s.kategorie = k; eintraegeAnsicht(); });
+  kategorieAuswahl(s.kategorie, (k) => { s.kategorie = k; eintraegeAnsicht(); }, S.meta.einstellungen.einnahmen_eintraege === false);
 }
 // Auswahlfenster für den Kategorie-Filter (Einträge, Verlauf): eine Zeile je Kategorie mit Anzahl, Suche ab 11
-function kategorieAuswahl(aktuell, beiWahl) {
-  const liste = S.meta.kategorien.filter((k) => (!k.archiviert && k.anzahl > 0) || String(k.id) === String(aktuell));
+function kategorieAuswahl(aktuell, beiWahl, nurAusgaben = false) {
+  const liste = S.meta.kategorien.filter((k) => ((!k.archiviert && k.anzahl > 0) || String(k.id) === String(aktuell)) && !(nurAusgaben && k.einnahme));
   const zeile = (wert, inhalt, n) => {
     const an = String(wert) === String(aktuell || "");
     return `<button data-kf="${wert}" data-name="${esc(String(inhalt).toLowerCase())}" class="${an ? "gewaehlt" : ""}">${inhalt}<span class="rechts">${n != null ? `<small class="leise zahl">${n.toLocaleString("de-DE")}</small> ` : ""}<span class="haken">${an ? "✓" : ""}</span></span></button>`;
@@ -851,20 +878,23 @@ function offlineFiltern(liste, s) {
     return true;
   });
   const wert = (e) => (e.betrag_eur || 0) * (e.anteil ?? 1);
+  const ein = (e) => !!kat(e.kategorie_id)?.einnahme;
+  if (S.meta.einstellungen.einnahmen_eintraege === false && !kats) for (let i = l.length - 1; i >= 0; i--) if (ein(l[i])) l.splice(i, 1);
   if (s.sortierung === "alt") l.reverse();
   else if (s.sortierung === "betrag") l.sort((a, b) => wert(b) - wert(a));
-  return { liste: l, summe: Math.round(l.reduce((x, e) => x + wert(e), 0) * 100) / 100 };
+  return { liste: l, summe: Math.round(l.filter((e) => !ein(e)).reduce((x, e) => x + wert(e), 0) * 100) / 100,
+    einnahmen: Math.round(l.filter(ein).reduce((x, e) => x - (e.betrag_eur || 0), 0) * 100) / 100 };
 }
 async function offlineListe(s, offset) {
   const b = await api(BESTAND_URL); // kommt offline aus dem Speicher; fehlt er, bleibt es beim Offline-Fehler
-  const { liste, summe } = offlineFiltern(b.eintraege || [], s);
-  return { eintraege: liste.slice(offset, offset + 150), anzahl: liste.length, summe, offline: true, voll: b.anzahl <= BESTAND_MAX };
+  const { liste, summe, einnahmen } = offlineFiltern(b.eintraege || [], s);
+  return { eintraege: liste.slice(offset, offset + 150), anzahl: liste.length, summe, einnahmen, offline: true, voll: b.anzahl <= BESTAND_MAX };
 }
 async function listeLaden() {
   const s = S.suche;
   let r;
   try {
-    r = await api("eintraege?" + qs({ q: s.q, kategorie: s.kategorie, konto: s.konto, pruefen: s.pruefen ? 1 : "", offen: s.offen ? 1 : "", von: s.von, bis: s.bis, sortierung: s.sortierung, limit: 150, offset: S.liste.offset }));
+    r = await api("eintraege?" + qs({ q: s.q, kategorie: s.kategorie, konto: s.konto, pruefen: s.pruefen ? 1 : "", offen: s.offen ? 1 : "", von: s.von, bis: s.bis, sortierung: s.sortierung, limit: 150, offset: S.liste.offset, einnahmen: S.meta.einstellungen.einnahmen_eintraege === false ? 0 : "" }));
   } catch (e) {
     if (!e.offline) throw e;
     r = await offlineListe(s, S.liste.offset);
@@ -878,7 +908,7 @@ async function listeLaden() {
   S.liste.offset += r.eintraege.length;
   S.liste.fertig = S.liste.offset >= r.anzahl;
   $("#anzahl").textContent = `${r.anzahl.toLocaleString("de-DE")} ${r.anzahl === 1 ? "Eintrag" : "Einträge"}`;
-  $("#summe").textContent = geld(r.summe);
+  $("#summe").innerHTML = (r.einnahmen ? `<span class="gut">+${geld(r.einnahmen)}</span> · ` : "") + geld(r.summe);
   $("#liste").innerHTML = eintragsListe(S.liste.eintraege, s.sortierung !== "betrag");
   listeKlicks($("#liste"), S.liste.eintraege);
   if (!s.q && !s.kategorie && !s.konto && !s.pruefen && !s.offen && !s.von && !s.bis) wartendeEinbauen($("#liste"));
@@ -924,7 +954,7 @@ async function pruefenAnsicht() {
   S.tab = "pruefen";
   $$(".tabs [data-tab]").forEach((b) => b.classList.toggle("aktiv", b.dataset.tab === "uebersicht"));
   const r = await api("eintraege?pruefen=1&limit=300");
-  const kats = S.meta.kategorien.filter((k) => !k.archiviert);
+  const kats = S.meta.kategorien.filter((k) => !k.archiviert && !k.einnahme);
   ansicht.innerHTML = `<div class="kopf"><button class="rund" id="zurueck" aria-label="Zurück">‹</button><h1>Prüfen</h1>
       ${r.anzahl ? '<button class="knopf zweit klein" id="alle-ok">Alle bestätigen</button>' : ""}</div>
     <p class="leise" style="margin:0 4px 8px;font-size:14px">Automatisch erkannte Ausgaben, bei denen Kategorie oder Bezeichnung unsicher ist. Tippe auf eine Kategorie zum Bestätigen oder auf den Eintrag für Details.</p>
@@ -963,6 +993,8 @@ function erfassen(e = null) {
     kategorie_id: null, bezeichnung: "", notiz: "", konto_id: +S.letztesKonto || S.meta.konten.find((k) => k.name === "Bargeld")?.id,
   };
   const erstattung = d.betrag !== "" && d.betrag < 0;
+  const istEinnahmeKat = (id) => !!kat(id)?.einnahme;
+  const modusStart = istEinnahmeKat(d.kategorie_id) ? "einnahme" : erstattung ? "ein" : "aus";
   const kats = S.meta.kategorien.filter((k) => !k.archiviert || k.id === d.kategorie_id);
   const aufgeteilt = e && e.betrag_original != null && Math.abs(e.betrag_original - e.betrag) > 0.004
     ? `Aufgeteilt aus <b>${geld(e.betrag_original, e.waehrung)}</b> (ursprünglicher Betrag)` : "";
@@ -974,15 +1006,15 @@ function erfassen(e = null) {
       ${e.kategorisiert_durch ? `<br>Kategorie per ${{ ki: "KI", regel: "gelernter Regel", verlauf: "Verlauf", nutzer: "Hand", next: "Next" }[e.kategorisiert_durch] || e.kategorisiert_durch}${e.ki_sicherheit != null && e.kategorisiert_durch !== "nutzer" ? ` (${Math.round(e.ki_sicherheit * 100)} % sicher)` : ""}` : ""}
     </div>` : "";
   sheetOeffnen(`<div class="griff"></div>
-    <div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>${neu ? "Neue Ausgabe" : "Eintrag"}</h3><button class="fett" id="speichern">Sichern</button></div>
+    <div class="sheet-kopf"><button data-zu>Abbrechen</button><h3 id="erf-titel">${neu ? (modusStart === "einnahme" ? "Neue Einnahme" : "Neue Ausgabe") : "Eintrag"}</h3><button class="fett" id="speichern">Sichern</button></div>
     ${neu ? `<button class="beleg-knopf" id="beleg"><span aria-hidden="true">📷</span>Kassenbon scannen</button><input type="file" id="beleg-datei" accept="image/*" hidden><div id="beleg-info"></div>` : ""}
     <div class="betragseingabe"><input id="betrag" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${d.betrag === "" ? "" : esc(Math.abs(d.betrag).toFixed(2).replace(".", ","))}" aria-label="Betrag">
       <select id="waehrung" aria-label="Währung">${S.meta.waehrungen.map((w) => `<option ${w === d.waehrung ? "selected" : ""}>${w}</option>`).join("")}</select></div>
     <div class="umrechnung" id="umrechnung"></div>
-    <div class="vorzeichen"><div class="segment" style="width:240px"><button data-v="aus" class="${erstattung ? "" : "aktiv"}">Ausgabe</button><button data-v="ein" class="${erstattung ? "aktiv" : ""}">Erstattung</button></div></div>
+    <div class="vorzeichen"><div class="segment" style="width:330px;max-width:100%"><button data-v="aus" class="${modusStart === "aus" ? "aktiv" : ""}">Ausgabe</button><button data-v="ein" class="${modusStart === "ein" ? "aktiv" : ""}">Erstattung</button><button data-v="einnahme" class="${modusStart === "einnahme" ? "aktiv" : ""}">Einnahme</button></div></div>
     <label class="feld"><span>Bezeichnung</span><input id="bezeichnung" autocomplete="off" value="${esc(d.bezeichnung)}" placeholder="z. B. Bäcker, Tanken, Geschenk"></label>
     <div id="vorschlaege"></div>
-    <div class="katgitter" id="katgitter">${kats.map((k) => `<button data-k="${k.id}" class="${k.id === d.kategorie_id ? "aktiv" : ""}" style="${k.id === d.kategorie_id ? "" : ""}"><span>${esc(k.icon)}</span>${esc(k.name)}</button>`).join("")}<button class="kat-neu" id="kat-neu" type="button"><span>＋</span>Neue Kategorie</button></div>
+    <div class="katgitter" id="katgitter">${kats.map((k) => `<button data-k="${k.id}" ${k.einnahme ? 'data-einnahme="1"' : ""} class="${k.id === d.kategorie_id ? "aktiv" : ""}" ${!!k.einnahme !== (modusStart === "einnahme") ? "hidden" : ""}><span>${esc(k.icon)}</span>${esc(k.name)}</button>`).join("")}<button class="kat-neu" id="kat-neu" type="button"><span>＋</span>Neue Kategorie</button></div>
     <div class="kat-neu-form" id="kat-neu-form" hidden>
       <div class="zwei" style="grid-template-columns:64px 1fr"><label class="feld"><span>Symbol</span><input id="kn-icon" value="🏷️" style="text-align:center;font-size:21px" autocomplete="off"></label>
         <label class="feld"><span>Name</span><input id="kn-name" autocomplete="off" placeholder="z. B. Baumarkt"></label></div>
@@ -1030,10 +1062,11 @@ function erfassen(e = null) {
     const farbe = FARBEN.find((f) => !belegt.has(f)) || FARBEN[S.meta.kategorien.length % FARBEN.length];
     $("#kn-ok").disabled = true;
     try {
-      const k = await api("kategorien", { method: "POST", body: { name, icon: $("#kn-icon").value.trim() || "🏷️", farbe } });
+      const k = await api("kategorien", { method: "POST", body: { name, icon: $("#kn-icon").value.trim() || "🏷️", farbe, einnahme: modus === "einnahme" ? 1 : 0 } });
       try { await metaLaden(); } catch (_) { S.meta.kategorien.push({ ...k, anzahl: 0 }); }
       const b = document.createElement("button");
       b.dataset.k = k.id; b.innerHTML = `<span>${esc(k.icon)}</span>${esc(k.name)}`;
+      if (k.einnahme) b.dataset.einnahme = "1";
       b.onclick = () => katWaehlen(b);
       $("#kat-neu").before(b); katWaehlen(b);
       knForm.hidden = true; $("#kn-icon").value = "🏷️";
@@ -1042,9 +1075,23 @@ function erfassen(e = null) {
       toast(err.offline ? "Neue Kategorien gehen nur mit Verbindung" : err.message);
     } finally { $("#kn-ok").disabled = false; }
   };
+  // Ausgabe / Erstattung / Einnahme: Einnahmen haben eigene Kategorien (Gehalt, Kindergeld …)
+  let modus = modusStart;
   $$(".vorzeichen button").forEach((b) => (b.onclick = () => {
-    vorzeichen = b.dataset.v === "ein" ? -1 : 1;
+    modus = b.dataset.v;
+    vorzeichen = modus === "aus" ? 1 : -1;
     $$(".vorzeichen button").forEach((x) => x.classList.toggle("aktiv", x === b));
+    const einnahme = modus === "einnahme";
+    $$("#katgitter button[data-k]").forEach((x) => (x.hidden = !!x.dataset.einnahme !== einnahme));
+    if (neu) $("#erf-titel").textContent = einnahme ? "Neue Einnahme" : modus === "ein" ? "Neue Erstattung" : "Neue Ausgabe";
+    if (katId && istEinnahmeKat(katId) !== einnahme) {
+      katId = null;
+      $$("#katgitter button").forEach((x) => x.classList.remove("aktiv"));
+    }
+    if (einnahme) {
+      const sichtbar = $$("#katgitter button[data-einnahme]");
+      if (!katId && sichtbar.length === 1) katWaehlen(sichtbar[0]);
+    }
   }));
   const umrechnungZeigen = async () => {
     const w = $("#waehrung").value, b = zahlLesen(betragFeld.value);
@@ -1144,9 +1191,10 @@ function erfassen(e = null) {
     vTimer = setTimeout(async () => {
       let v;
       try { v = await api("vorschlaege?" + qs({ q })); } catch (_) {
-        $("#vorschlaege").innerHTML = '<div class="vorschlag-leer">Vorschläge gibt es nur mit Verbindung</div>'; return;
+        if ($("#vorschlaege")) $("#vorschlaege").innerHTML = '<div class="vorschlag-leer">Vorschläge gibt es nur mit Verbindung</div>';
+        return;
       }
-      if ($("#bezeichnung").value.trim() !== q) return; // inzwischen weitergetippt
+      if (!$("#vorschlaege") || $("#bezeichnung")?.value.trim() !== q) return; // Fenster zu oder weitergetippt
       $("#vorschlaege").innerHTML = v.length ? `<div class="vorschlagsliste">${v.slice(0, 5).map((x, i) => {
         const k = kat(x.kategorie_id);
         return `<button data-i="${i}"><span>${esc(k?.icon || "")}</span><span>${esc(x.bezeichnung)}</span><span class="rechts">${esc(k?.name || "")}, ${x.n}×</span></button>`;
@@ -1348,7 +1396,7 @@ async function verlaufAnsicht() {
     <div class="chips"><button class="chip ${vKat ? "aktiv" : ""}" id="v-kat">${vKat ? `${esc(vKat.icon)} ${esc(vKat.name)}` : "Alle Kategorien"} ▾</button>${vKat ? '<button class="chip" id="v-kat-weg">✕ Alle</button>' : ""}</div>
     <div id="vinhalt"><div class="leer">Lade …</div></div>`;
   $$(".segment button").forEach((b) => (b.onclick = () => { v.einheit = b.dataset.e; verlaufAnsicht(); }));
-  $("#v-kat").onclick = () => kategorieAuswahl(v.kategorie, (k) => { v.kategorie = k; verlaufAnsicht(); });
+  $("#v-kat").onclick = () => kategorieAuswahl(v.kategorie, (k) => { v.kategorie = k; verlaufAnsicht(); }, true);
   $("#v-kat-weg")?.addEventListener("click", () => { v.kategorie = ""; verlaufAnsicht(); });
 
   const reihe = await api("auswertung/zeitreihe?" + qs({ von, bis: isoTag(heute), einheit: v.einheit, kategorie: v.kategorie }));
@@ -1395,6 +1443,7 @@ async function mehrAnsicht() {
       <button id="m-konten"><span class="ic">💳</span>Konten<span class="rechts">${m.konten.filter((k) => !k.archiviert).length}</span></button>
       ${m.banken.offen_nachholen ? `<button id="m-nach"><span class="ic">📋</span>Bankumsätze durchsehen<span class="rechts"><span class="marke pruefen">${m.banken.offen_nachholen}</span></span></button>` : ""}
       <button id="m-dup"><span class="ic">👯</span>Doppelte Einträge finden</button>
+      <button id="m-einnahmen"><span class="ic">💶</span>Einnahmen<span class="rechts">${m.einstellungen.einnahmen_erfassen ? "werden erfasst" : "aus"}</span></button>
       <button id="m-fv"><span class="ic">⚖️</span>Fix &amp; variabel<span class="rechts">pro Monat</span></button>
       <button id="m-wk"><span class="ic">🔁</span>Wiederkehrende Ausgaben<span class="rechts">Abos, Lastschriften</span></button>
       <button id="m-regeln"><span class="ic">🧠</span>Gelernte Zuordnungen</button>
@@ -1435,6 +1484,7 @@ async function mehrAnsicht() {
   $("#m-anteile").onclick = anteileAnsicht;
   $("#m-wk").onclick = wiederkehrendAnsicht;
   $("#m-fv").onclick = fixVariabelAnsicht;
+  $("#m-einnahmen").onclick = einnahmenEinstellungen;
   $("#m-dup").onclick = doppelteAnsicht;
   $("#m-reset").onclick = zuruecksetzenSheet;
   $("#m-design").onclick = designAnsicht;
@@ -1829,6 +1879,7 @@ async function fixVariabelAnsicht() {
       <div class="fv-kachel"><div class="leise">Fix</div><div class="fv-wert zahl">${geld(fixSumme)}</div><div class="leise">${teil(fixSumme)} %${jahr ? ` · Ø ${geld(fixSumme / monateImZeitraum)}/Monat` : ""}</div></div>
       <div class="fv-kachel"><div class="leise">Variabel</div><div class="fv-wert zahl">${geld(varSumme)}</div><div class="leise">${teil(varSumme)} %${jahr ? ` · Ø ${geld(varSumme / monateImZeitraum)}/Monat` : ""}</div></div>
     </div>
+    <div id="fv-ein"></div>
     <div class="block"><h2>${jahr ? "Pro Monat" : "Letzte 12 Monate"}<span class="leise"><i class="fv-punkt fix"></i>Fix <i class="fv-punkt var"></i>Variabel</span></h2>
       ${fvDiagramm(diagrammMonate)}<div class="diagramm-info" id="fv-info">Tippe auf einen Monat für Details</div></div>
     ${jahr ? `<div class="block" id="fv-jahre"><h2>Jahresvergleich<span class="leise"><i class="fv-punkt fix"></i>Fix <i class="fv-punkt var"></i>Variabel</span></h2><div class="leer">Lade die letzten Jahre …</div></div>` : ""}
@@ -1840,10 +1891,33 @@ async function fixVariabelAnsicht() {
     <div class="block fv-block">${varHtml || `<div class="leer">Keine variablen Ausgaben in diesem ${jahr ? "Jahr" : "Monat"}.</div>`}</div>
     <p class="leise" style="font-size:13px;margin:16px 4px">Fixkosten sind Ausgaben, die regelmäßig mit gleicher Bezeichnung und weitgehend gleichem Betrag kommen (wie unter „Wiederkehrende Ausgaben“). Tippe auf eine Ausgabe, um sie zu öffnen oder anders zuzuordnen.</p>`;
   if (jahr) fvJahresvergleich(f);
-  $$("#fv-inhalt > .block:first-of-type .fvbar").forEach((r) => (r.onclick = () => {
+  // Einnahmen im Vergleich: was bleibt nach Fixkosten und variablen Ausgaben?
+  const einJeMonat = new Map();
+  (async () => {
+    let ein;
+    const dVon = isoTag(diagrammMonate[0].m), dBis = isoTag(new Date(diagrammMonate[11].m.getFullYear(), diagrammMonate[11].m.getMonth() + 1, 0));
+    try { [ein] = await Promise.all([api("einnahmen?" + qs({ von: dVon < von ? dVon : von, bis: dBis > bis ? dBis : bis }))]); } catch (_) { return; }
+    for (const r of ein.reihe) einJeMonat.set(r.periode, r.summe);
+    const imZeitraum = ein.reihe.filter((r) => r.periode >= von.slice(0, 7) && r.periode <= bis.slice(0, 7)).reduce((x, r) => x + r.summe, 0);
+    const el = $("#fv-ein");
+    if (!el || !imZeitraum) return;
+    const anteil = (n) => Math.round(n / imZeitraum * 100);
+    const rest = imZeitraum - fixSumme - varSumme;
+    el.innerHTML = `<div class="block"><h2>Im Vergleich zu den Einnahmen<span class="leise">${jahr ? `Ø ${geld(imZeitraum / monateImZeitraum)}/Monat` : ""}</span></h2>
+      <div class="ein-vergleich">
+        <div><span class="leise">Einnahmen</span><b class="zahl gut-text">+${geld(imZeitraum)}</b></div>
+        <div><span class="leise">Fix</span><b class="zahl">${anteil(fixSumme)} %</b></div>
+        <div><span class="leise">Variabel</span><b class="zahl">${anteil(varSumme)} %</b></div>
+      </div>
+      <div class="ein-balken fv-ein-balken" aria-hidden="true"><span class="fx" style="width:${Math.min(100, anteil(fixSumme))}%"></span><span class="va" style="width:${Math.max(0, Math.min(100 - anteil(fixSumme), anteil(varSumme)))}%"></span></div>
+      <p style="margin:6px 2px 0;font-size:14px">${rest >= 0 ? `Bleibt übrig: <b class="zahl gut-text">${geld(rest)}</b> (${anteil(rest)} %)` : `Mehr ausgegeben als eingenommen: <b class="zahl" style="color:var(--pruefen)">${geld(-rest)}</b>`}${laufend ? " – bis heute" : ""}</p>
+    </div>`;
+  })();
+  $$("#fv-inhalt .fv-diagramm .fvbar").forEach((r) => (r.onclick = () => {
     const d = diagrammMonate[+r.dataset.i];
-    $$("#fv-inhalt > .block:first-of-type .fvbar").forEach((x) => x.classList.toggle("gewaehlt", x === r));
-    $("#fv-info").innerHTML = `${esc(d.label)}: Fix <b class="zahl">${geld(d.fx)}</b> · Variabel <b class="zahl">${geld(d.va)}</b>${!d.zukunft && (jahr || !d.aktiv) ? ' <button class="knopf zweit klein" style="margin-left:6px">Öffnen</button>' : ""}`;
+    $$("#fv-inhalt .fv-diagramm .fvbar").forEach((x) => x.classList.toggle("gewaehlt", x === r));
+    const einM = einJeMonat.get(isoTag(d.m).slice(0, 7));
+    $("#fv-info").innerHTML = `${esc(d.label)}: Fix <b class="zahl">${geld(d.fx)}</b> · Variabel <b class="zahl">${geld(d.va)}</b>${einM ? ` · Einnahmen <b class="zahl gut-text">${geld(einM)}</b>` : ""}${!d.zukunft && (jahr || !d.aktiv) ? ' <button class="knopf zweit klein" style="margin-left:6px">Öffnen</button>' : ""}`;
     $("#fv-info button")?.addEventListener("click", () => { f.einheit = "monat"; f.monat = d.m; fixVariabelAnsicht(); });
   }));
   $("#fv-umlegen")?.addEventListener("change", (ev) => { f.umlegen = ev.target.checked; fixVariabelAnsicht(); });
@@ -1950,28 +2024,65 @@ async function wiederkehrendAnsicht() {
 }
 
 const FARBEN = ["#3C8D5A", "#5E9E2F", "#2E9AA6", "#3E8FC2", "#4C6EAD", "#3B5998", "#7A5BC4", "#8E44AD", "#B5527D", "#E07A9B", "#C8463D", "#D9534F", "#D08A2E", "#E0A21B", "#9C6B3E", "#5B6770", "#8A8F98", "#2C7873"];
+// Einnahmen: was erfasst und wo angezeigt wird, Einnahme-Kategorien mit ihren Erkennungsbegriffen
+async function einnahmenEinstellungen() {
+  await metaLaden();
+  const e = S.meta.einstellungen;
+  const kats = S.meta.kategorien.filter((k) => k.einnahme);
+  const jahr = new Date().getFullYear();
+  let summe = null;
+  try { summe = await api("einnahmen?" + qs({ von: `${jahr}-01-01`, bis: `${jahr}-12-31`, einheit: "jahr" })); } catch (_) { /* offline */ }
+  unterseite("Einnahmen", `
+    <p class="leise" style="font-size:14px;margin:0 4px 10px">Einnahmen zählen nie als Ausgabe. Sie stehen getrennt daneben, z. B. um zu sehen, was nach Fixkosten und variablen Ausgaben übrig bleibt.</p>
+    ${checkZeile("ei-erfassen", e.einnahmen_erfassen, "<b>Einnahmen von Banken und Trade Republic übernehmen</b> – nur Gutschriften, die eine Einnahme-Kategorie an ihren Begriffen erkennt (z. B. „Familienkasse“ → Kindergeld). Rückzahlungen von Freunden u. Ä. werden nicht übernommen.")}
+    ${checkZeile("ei-uebersicht", e.einnahmen_uebersicht, "<b>In der Übersicht zeigen</b> – Einnahmen und was übrig bleibt")}
+    ${checkZeile("ei-eintraege", e.einnahmen_eintraege, "<b>Unter „Einträge“ zeigen</b>")}
+    <div class="abschnitt">Einnahme-Kategorien${summe ? ` · ${jahr}: ${geld(summe.gesamt)}` : ""}</div>
+    <div class="mehr-liste">${kats.map((k) => {
+      const s = summe?.kategorien.find((x) => x.id === k.id);
+      return `<button data-k="${k.id}"><span class="ic" style="${icFarbe(k.farbe)}">${esc(k.icon)}</span><span style="min-width:0">${esc(k.name)}<br><small class="leise">${k.begriffe ? "erkennt: " + esc(k.begriffe) : "nur von Hand"}</small></span><span class="rechts zahl">${s ? geld(s.summe) : ""}</span></button>`;
+    }).join("") || '<div class="leer">Noch keine Einnahme-Kategorie.</div>'}</div>
+    <div class="knopfreihe"><button class="knopf zweit" id="ei-neu">Einnahme-Kategorie anlegen</button></div>
+    <p class="leise" style="font-size:13px;margin:10px 4px">Von Hand erfassen: „+“ → oben „Einnahme“ wählen. Antippen einer Kategorie ändert Name und Begriffe – z. B. den Absender deines Gehalts ergänzen.</p>`);
+  $("#zurueck").onclick = mehrAnsicht;
+  for (const [id, schluessel] of [["ei-erfassen", "einnahmen_erfassen"], ["ei-uebersicht", "einnahmen_uebersicht"], ["ei-eintraege", "einnahmen_eintraege"]]) {
+    $("#" + id).onchange = async (ev) => {
+      await api("einstellungen", { method: "PUT", body: { [schluessel]: ev.target.checked } });
+      await metaLaden(); toast("Gesichert");
+    };
+  }
+  $$("[data-k]").forEach((b) => (b.onclick = () => kategorieBearbeiten(kat(+b.dataset.k), einnahmenEinstellungen)));
+  $("#ei-neu").onclick = () => kategorieBearbeiten(null, einnahmenEinstellungen, { einnahme: 1, icon: "💶" });
+}
+
 function kategorienVerwalten() {
   const m = S.meta;
   unterseite("Kategorien", `<div class="knopfreihe" style="margin:0 0 6px"><button class="knopf" id="neu">Neue Kategorie</button></div>
-    <div class="mehr-liste">${m.kategorien.map((k) => `<button data-k="${k.id}" style="${k.archiviert ? "opacity:.5" : ""}"><span class="ic" style="${icFarbe(k.farbe)}">${esc(k.icon)}</span>${esc(k.name)}<span class="rechts">${k.anzahl.toLocaleString("de-DE")}${k.ausblenden ? ", ausgeblendet" : ""}${k.archiviert ? ", archiviert" : ""}</span></button>`).join("")}</div>
+    ${[["Ausgaben", m.kategorien.filter((k) => !k.einnahme)], ["Einnahmen", m.kategorien.filter((k) => k.einnahme)]].map(([titel, liste]) => liste.length ? `
+    <div class="abschnitt">${titel}</div>
+    <div class="mehr-liste">${liste.map((k) => `<button data-k="${k.id}" style="${k.archiviert ? "opacity:.5" : ""}"><span class="ic" style="${icFarbe(k.farbe)}">${esc(k.icon)}</span>${esc(k.name)}<span class="rechts">${k.anzahl.toLocaleString("de-DE")}${k.ausblenden ? ", ausgeblendet" : ""}${k.archiviert ? ", archiviert" : ""}</span></button>`).join("")}</div>` : "").join("")}
     <p class="leise" style="font-size:13px;margin:10px 4px">Die Beschreibung hilft der KI beim Einordnen. Archivierte Kategorien bleiben in alten Einträgen erhalten, tauchen aber nicht mehr bei der Erfassung auf.</p>`);
   $("#neu").onclick = () => kategorieBearbeiten(null);
   $$("[data-k]").forEach((b) => (b.onclick = () => kategorieBearbeiten(kat(+b.dataset.k))));
 }
-function kategorieBearbeiten(k) {
+function kategorieBearbeiten(k, zurueck = kategorienVerwalten, vorgabe = {}) {
   const neu = !k;
-  const d = k ? { ...k } : { name: "", icon: "🏷️", farbe: FARBEN[0], beschreibung: "", sortierung: 500, archiviert: 0 };
+  const d = k ? { ...k } : { name: "", icon: "🏷️", farbe: FARBEN[0], beschreibung: "", sortierung: 500, archiviert: 0, ...vorgabe };
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>${neu ? "Neue Kategorie" : "Kategorie"}</h3><button class="fett" id="ok">Sichern</button></div>
     <div class="zwei" style="grid-template-columns:80px 1fr"><label class="feld"><span>Symbol</span><input id="icon" value="${esc(d.icon)}" style="text-align:center;font-size:22px"></label>
       <label class="feld"><span>Name</span><input id="name" value="${esc(d.name)}"></label></div>
     <div class="feld"><span>Farbe</span><div class="farbwahl">${FARBEN.map((f) => `<button data-f="${f}" class="${f === d.farbe ? "aktiv" : ""}" style="background:${f}" aria-label="Farbe ${f}"></button>`).join("")}</div></div>
     <label class="feld"><span>Beschreibung für die KI</span><input id="beschreibung" value="${esc(d.beschreibung || "")}" placeholder="z. B. Baumarkt, Möbel, Deko"></label>
     <label class="feld"><span>Reihenfolge (kleiner = weiter vorne)</span><input id="sortierung" inputmode="numeric" value="${d.sortierung}"></label>
+    ${checkZeile("einnahme", !!d.einnahme, "<b>Einnahme-Kategorie</b> – z. B. Gehalt, Elterngeld, Kindergeld. Zählt nie als Ausgabe, sondern getrennt als Einnahme.")}
+    <label class="feld" id="begriffe-feld" ${d.einnahme ? "" : "hidden"}><span>Bank-Gutschriften erkennen an (Komma-getrennt, z. B. Absender oder Verwendungszweck)</span><input id="begriffe" value="${esc(d.begriffe || "")}" placeholder="z. B. gehalt, lohn, familienkasse" autocapitalize="off"></label>
+    <p class="leise" id="begriffe-info" style="font-size:12.5px;margin:-4px 4px 10px" ${d.einnahme ? "" : "hidden"}>Gutschriften ohne passenden Begriff (z. B. Rückzahlungen von Freunden) werden nicht übernommen.</p>
     ${checkZeile("ausblenden", !!d.ausblenden, "<b>In Auswertungen ausblenden</b> – zählt nicht in Übersicht, Verlauf, Fix &amp; variabel und den Home-Assistant-Sensoren. Unter „Einträge“ bleibt alles sichtbar.")}
     ${!neu ? `<label style="display:flex;gap:8px;align-items:center;margin:10px 2px"><input type="checkbox" id="archiviert" ${d.archiviert ? "checked" : ""}> Archiviert</label>
     <label class="feld"><span>Zusammenführen: alle ${k.anzahl} Einträge verschieben nach …</span><select id="ziel"><option value="">–</option>${S.meta.kategorien.filter((x) => x.id !== k.id).map((x) => `<option value="${x.id}">${esc(x.icon)} ${esc(x.name)}</option>`).join("")}</select></label>` : ""}`);
   let farbe = d.farbe;
   $$(".farbwahl button").forEach((b) => (b.onclick = () => { farbe = b.dataset.f; $$(".farbwahl button").forEach((x) => x.classList.toggle("aktiv", x === b)); }));
+  $("#einnahme").onchange = (ev) => { $("#begriffe-feld").hidden = $("#begriffe-info").hidden = !ev.target.checked; };
   $("#ok").onclick = async () => {
     try {
       const ziel = $("#ziel")?.value;
@@ -1979,10 +2090,10 @@ function kategorieBearbeiten(k) {
         if (!confirm(`„${k.name}“ in „${kat(+ziel).name}“ aufgehen lassen? Die Kategorie wird danach gelöscht.`)) return;
         await api(`kategorien/${k.id}/zusammenfuehren`, { method: "POST", body: { ziel: +ziel } });
       } else {
-        const body = { name: $("#name").value, icon: $("#icon").value || "🏷️", farbe, beschreibung: $("#beschreibung").value, sortierung: +$("#sortierung").value || 500, archiviert: $("#archiviert")?.checked ? 1 : 0, ausblenden: $("#ausblenden").checked ? 1 : 0 };
+        const body = { name: $("#name").value, icon: $("#icon").value || "🏷️", farbe, beschreibung: $("#beschreibung").value, sortierung: +$("#sortierung").value || 500, archiviert: $("#archiviert")?.checked ? 1 : 0, ausblenden: $("#ausblenden").checked ? 1 : 0, einnahme: $("#einnahme").checked ? 1 : 0, begriffe: $("#begriffe").value };
         await api(neu ? "kategorien" : `kategorien/${k.id}`, { method: neu ? "POST" : "PUT", body });
       }
-      sheetSchliessen(); await metaLaden(); kategorienVerwalten(); toast("Gesichert");
+      sheetSchliessen(); await metaLaden(); zurueck(); toast("Gesichert");
     } catch (err) { toast(err.message); }
   };
 }
@@ -2665,11 +2776,12 @@ function auftragStarten(id, body, danach, pinGespeichert = true) {
 async function nachholenAnsicht(bankId = 0) {
   const zeilen = await api("nachholen?" + qs({ bank_id: bankId || "" }));
   const N = (S.nach = { zeilen, auswahl: new Set(), aend: {}, bankId, offen: S.nach?.offen || {} });
-  for (const z of zeilen) if (z.art === "ausgabe" && !z.duplikat_id) N.auswahl.add(z.id);
+  for (const z of zeilen) if ((z.art === "ausgabe" && !z.duplikat_id) || z.art === "einnahme") N.auswahl.add(z.id);
   const gruppen = [
     ["neu", "Neue Ausgaben", zeilen.filter((z) => z.art === "ausgabe" && !z.duplikat_id), "Ausgewählt: werden übernommen."],
     ["dup", "Vermutlich schon erfasst", zeilen.filter((z) => z.art === "ausgabe" && z.duplikat_id), "Gleicher Betrag zu einem vorhandenen Eintrag in ±2 Tagen. Nicht ausgewählt."],
-    ["andere", "Umbuchungen", zeilen.filter((z) => z.art !== "ausgabe"), "Überweisungen zwischen eigenen Konten – zählen normalerweise nicht als Ausgabe. Einnahmen werden nicht erfasst."],
+    ["einnahmen", "Einnahmen", zeilen.filter((z) => z.art === "einnahme"), "Von einer Einnahme-Kategorie erkannt (z. B. Gehalt, Kindergeld). Ausgewählt: werden als Einnahme übernommen."],
+    ["andere", "Umbuchungen", zeilen.filter((z) => z.art === "umbuchung"), "Überweisungen zwischen eigenen Konten – zählen normalerweise nicht als Ausgabe."],
   ];
   const zeile = (z) => {
     const k = kat(N.aend[z.id]?.kategorie_id ?? z.kategorie_id);

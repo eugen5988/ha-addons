@@ -24,6 +24,9 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - `beleg.py` – Kassenbon-Scan (Claude Vision)
 - `tls.py` – eigene CA und Serverzertifikat (Port 8443), lernt aufgerufene Adressen
 - `static/sw.js` – Service Worker (Offline-Start, letzte API-Antworten); Warteschlange für Offline-Einträge in `app.js`
+- Einnahmen: Kategorien mit `kategorien.einnahme=1` (Betrag negativ gespeichert), Erkennung von Gutschriften über
+  `kategorien.begriffe` (`kategorisierung.einnahme_kategorie`); alle Ausgaben-Summen schließen sie über
+  `auswertung.OHNE_AUSGEBLENDETE` aus, `/api/einnahmen` liefert sie getrennt
 - `anteile.py` – Eigenanteil je Eintrag (`eintraege.anteil`) und Regeln je Händler; Summen über `auswertung.BETRAG`
 - `ki_nutzung.py` – Tokenzählung und Kostenrechnung (Listenpreise in `STANDARD_PREISE`)
 - `tr_sync.py` – Trade Republic über pytr; Zugangsdaten in der DB, Sitzung im pytr-Verzeichnis
@@ -61,6 +64,7 @@ python tests/test_mehrdeutig.py
 python tests/test_banken.py
 python tests/test_bargeld.py
 python tests/test_ausblenden.py
+python tests/test_einnahmen.py
 python tests/test_whatsapp_archiv.py
 ```
 

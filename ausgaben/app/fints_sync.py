@@ -596,7 +596,13 @@ def _art(u, eigene, begriffe):
     if u["betrag_konto"] < 0 and kategorisierung.bargeld_ignorieren() and \
             kategorisierung.ist_bargeldabhebung("", u["buchungstext"], u["zweck"], u["gegenpartei"]):
         return "umbuchung"  # Abhebung: Geld wandert nur ins Portemonnaie
-    return "gutschrift" if u["betrag_konto"] > 0 else "ausgabe"
+    if u["betrag_konto"] > 0:
+        # Einnahmen (Gehalt, Kindergeld …) nur, wenn eine Einnahme-Kategorie sie erkennt; sonst Gutschrift = auslassen
+        if kategorisierung.einnahmen_erfassen() and \
+                kategorisierung.einnahme_kategorie(u["gegenpartei"], u["zweck"], u["buchungstext"]):
+            return "einnahme"
+        return "gutschrift"
+    return "ausgabe"
 
 
 def _duplikat(betrag, datum, ausschliessen_ref=None):
@@ -618,7 +624,7 @@ def _haendler(u):
 def _laufend_speichern(bank, roh, von):
     _referenzen(bank, roh)
     eigene, begriffe = _eigene_ibans(), umbuchung_begriffe()
-    neue, uebersprungen = [], {"umbuchung": 0, "gutschrift": 0}
+    neue, einnahmen, uebersprungen = [], [], {"umbuchung": 0, "gutschrift": 0}
     bargeld_weg = kategorisierung.bargeld_ignorieren()
     for u in roh:
         if u["datum"] < von.isoformat():
@@ -634,6 +640,13 @@ def _laufend_speichern(bank, roh, von):
         if db.q1("SELECT 1 FROM bank_nachholen WHERE ref=?", (u["ref"],)):
             continue
         art = _art(u, eigene, begriffe)
+        if art == "einnahme":
+            k = kategorisierung.einnahme_kategorie(u["gegenpartei"], u["zweck"], u["buchungstext"])
+            einnahmen.append({"datum": u["datum"] + "T00:00:00", "betrag": round(-u["betrag_konto"], 2),
+                              "waehrung": u["waehrung"], "haendler_roh": _haendler(u), "notiz": u["zweck"][:160],
+                              "quelle_ref": u["ref"], "kategorie_id": k["id"], "bezeichnung": k["name"],
+                              "kategorisiert_durch": "regel", "ki_sicherheit": 1.0, "pruefen": 0, "dup": None})
+            continue
         if art != "ausgabe":
             uebersprungen[art] += 1
             continue
@@ -645,7 +658,7 @@ def _laufend_speichern(bank, roh, von):
         kategorisierung.kategorisiere(neue)
     jetzt = db.jetzt_iso()
     ids = []
-    for e in neue:
+    for e in neue + einnahmen:
         waehrung.umrechnen(e)
         pruefen = 1 if e["dup"] else e.get("pruefen", 1)
         notiz = (f"Mögliches Duplikat von Eintrag {e['dup']}. " if e["dup"] else "") + e["notiz"]
@@ -659,7 +672,7 @@ def _laufend_speichern(bank, roh, von):
         if anz:
             ids.append(eid)
     return {"neu": len(ids), "ids": ids, "umbuchungen": uebersprungen["umbuchung"],
-            "gutschriften": uebersprungen["gutschrift"], "gelesen": len(roh)}
+            "gutschriften": uebersprungen["gutschrift"], "einnahmen": len(einnahmen), "gelesen": len(roh)}
 
 
 def _nachholen_speichern(bank, roh, job=None):
@@ -672,10 +685,13 @@ def _nachholen_speichern(bank, roh, job=None):
         if db.q1("SELECT 1 FROM bank_nachholen WHERE ref=?", (u["ref"],)):
             continue
         u["art"] = _art(u, eigene, begriffe)
-        if u["art"] == "gutschrift":  # Einnahmen werden nie erfasst – gar nicht erst zur Durchsicht anbieten
+        if u["art"] == "gutschrift":  # Gutschriften ohne erkannte Einnahme-Kategorie gar nicht erst anbieten
             gutschriften += 1
             continue
         u["betrag"] = round(-u["betrag_konto"], 2)
+        if u["art"] == "einnahme":
+            k = kategorisierung.einnahme_kategorie(u["gegenpartei"], u["zweck"], u["buchungstext"])
+            u.update(kategorie_id=k["id"], bezeichnung=k["name"], kategorisiert_durch="regel", ki_sicherheit=1.0)
         u["duplikat_id"] = _duplikat(u["betrag"], u["datum"]) if u["art"] == "ausgabe" else None
         u["haendler_roh"] = _haendler(u)
         neu.append(u)
@@ -692,7 +708,7 @@ def _nachholen_speichern(bank, roh, job=None):
              (bank["id"], u["ref"], u["konto"], u["datum"], u["betrag"], u["waehrung"], u["gegenpartei"], u["zweck"],
               u["buchungstext"], u["iban_gegen"], u["art"], u["duplikat_id"], u.get("kategorie_id"),
               u.get("bezeichnung") or u["haendler_roh"], u.get("ki_sicherheit"), u.get("kategorisiert_durch"), jetzt))
-    zaehl = {a: sum(1 for u in neu if u["art"] == a) for a in ("ausgabe", "umbuchung")}
+    zaehl = {a: sum(1 for u in neu if u["art"] == a) for a in ("ausgabe", "umbuchung", "einnahme")}
     zaehl["gutschrift"] = gutschriften
     return {"gelesen": len(roh), "neu": len(neu), "duplikate": sum(1 for u in neu if u["duplikat_id"]), **zaehl}
 
@@ -700,9 +716,10 @@ def _nachholen_speichern(bank, roh, job=None):
 def _ergebnis_text(art, e):
     if art == "nachholen":
         return (f"{e['neu']} Umsätze zur Durchsicht bereit ({e['ausgabe']} Ausgaben, davon {e['duplikate']} "
-                f"vermutlich schon erfasst; {e['umbuchung']} Umbuchungen; {e['gutschrift']} Einnahmen ausgelassen)")
-    return (f"{e['neu']} neue Ausgaben übernommen ({e['umbuchungen']} Umbuchungen und "
-            f"{e['gutschriften']} Einnahmen ausgelassen)")
+                f"vermutlich schon erfasst; {e.get('einnahme', 0)} Einnahmen; {e['umbuchung']} Umbuchungen; "
+                f"{e['gutschrift']} sonstige Gutschriften ausgelassen)")
+    return (f"{e['neu']} neue Einträge übernommen, davon {e.get('einnahmen', 0)} Einnahmen "
+            f"({e['umbuchungen']} Umbuchungen und {e['gutschriften']} sonstige Gutschriften ausgelassen)")
 
 
 # ---------------------------------------------------------------- Nachholen: Durchsicht

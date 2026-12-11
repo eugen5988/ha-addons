@@ -179,7 +179,8 @@ def lerne_aus_korrektur(eintrag):
 # ---------------------------------------------------------------- Claude
 
 def _kategorien_kontext():
-    kats = db.q("SELECT id, name, beschreibung FROM kategorien WHERE archiviert=0 ORDER BY sortierung, name")
+    kats = db.q("SELECT id, name, beschreibung FROM kategorien WHERE archiviert=0 AND COALESCE(einnahme,0)=0 "
+                "ORDER BY sortierung, name")  # Ausgaben nie in Einnahme-Kategorien
     vertraulich = {k["id"] for k in kats if ist_vertraulich(k)}
     beispiele = db.q(
         "SELECT kategorie_id, bezeichnung, COUNT(*) n FROM eintraege "
@@ -363,3 +364,18 @@ def ist_bargeldabhebung(typ="", *texte):
     if "ATM" in (typ or "").upper():
         return True
     return any(BARGELD_MUSTER.search(t or "") for t in texte)
+
+
+# ---------------------------------------------------------------- Einnahmen
+def einnahmen_erfassen():
+    return db.einstellung("einnahmen_erfassen") != "0"
+
+
+def einnahme_kategorie(*texte):
+    """Einnahme-Kategorie, deren Begriffe in Absender/Verwendungszweck vorkommen (z. B. Familienkasse → Kindergeld)."""
+    text = " ".join(t or "" for t in texte).lower()
+    for k in db.q("SELECT id, name, begriffe FROM kategorien WHERE einnahme=1 AND archiviert=0 "
+                  "AND COALESCE(begriffe,'')<>'' ORDER BY sortierung, id"):
+        if any(b and b in text for b in (x.strip().lower() for x in k["begriffe"].split(","))):
+            return k
+    return None

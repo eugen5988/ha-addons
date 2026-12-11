@@ -268,13 +268,24 @@ def _handeintrag_gleich(betrag, datum):
     return r["id"] if r else None
 
 
+def _einnahme(it, typ):
+    """Eingehende Überweisung, die eine Einnahme-Kategorie erkennt (z. B. Gehalt) – sonst None."""
+    wert = (it.get("amount") or {}).get("value")
+    if not (isinstance(wert, (int, float)) and wert > 0):
+        return None
+    if not any(w in typ.upper() for w in ("INCOMING", "INBOUND")) or not kategorisierung.einnahmen_erfassen():
+        return None
+    return kategorisierung.einnahme_kategorie(it.get("title"), it.get("subtitle"))
+
+
 def _verarbeiten(items, grenze):
     typen, ignorieren = _typen()
     konto = db.konto_id("auto_tr")
-    neue = []
+    neue, einnahmen = [], []
     for it in items:
         typ = it.get("eventType") or ""
-        if not _passt(typ, typen) or _passt(typ, ignorieren):
+        einnahme = _einnahme(it, typ)
+        if einnahme is None and (not _passt(typ, typen) or _passt(typ, ignorieren)):
             continue
         ref = f'tr:{it.get("id")}'
         st = (it.get("status") or "").upper()
@@ -300,7 +311,9 @@ def _verarbeiten(items, grenze):
         wert = menge.get("value")
         if not isinstance(wert, (int, float)) or wert == 0:
             continue
-        neue.append({
+        (einnahmen if einnahme else neue).append({
+            **({"kategorie_id": einnahme["id"], "bezeichnung": einnahme["name"], "kategorisiert_durch": "regel",
+                "ki_sicherheit": 1.0, "pruefen": 0} if einnahme else {}),
             "datum": zeit.astimezone().replace(tzinfo=None, microsecond=0).isoformat(),
             "betrag": round(-float(wert), 2),  # Ausgaben positiv, Erstattungen negativ
             "waehrung": menge.get("currency") or "EUR",
@@ -310,13 +323,14 @@ def _verarbeiten(items, grenze):
             "quelle_ref": ref,
             "quelle_status": st,
         })
-    if not neue:
+    if not neue and not einnahmen:
         return []
-    kategorisierung.kategorisiere(neue)
+    if neue:
+        kategorisierung.kategorisiere(neue)
     ids = []
     jetzt = db.jetzt_iso()
-    for e in neue:
-        dup = _handeintrag_gleich(e["betrag"], e["datum"])
+    for e in neue + einnahmen:
+        dup = _handeintrag_gleich(e["betrag"], e["datum"]) if e["betrag"] > 0 else None
         if dup:
             # z. B. Kassenbon schon von Hand erfasst: nicht doppelt zaehlen lassen, sondern zur Pruefung vorlegen
             e["pruefen"] = 1

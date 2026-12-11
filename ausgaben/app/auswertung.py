@@ -13,7 +13,11 @@ BETRAG = "COALESCE(e.betrag_eur, 0) * COALESCE(e.anteil, 1)"
 
 
 # Kategorien mit „In Auswertungen ausblenden“ zählen in Übersicht, Verlauf und Sensoren nicht mit
-OHNE_AUSGEBLENDETE = "(e.kategorie_id IS NULL OR e.kategorie_id NOT IN (SELECT id FROM kategorien WHERE ausblenden=1))"
+# und Einnahme-Kategorien (Gehalt …) sind nie Ausgaben
+OHNE_AUSGEBLENDETE = ("(e.kategorie_id IS NULL OR e.kategorie_id NOT IN "
+                      "(SELECT id FROM kategorien WHERE ausblenden=1 OR einnahme=1))")
+OHNE_EINNAHMEN = "(e.kategorie_id IS NULL OR e.kategorie_id NOT IN (SELECT id FROM kategorien WHERE einnahme=1))"
+NUR_EINNAHMEN = "e.kategorie_id IN (SELECT id FROM kategorien WHERE einnahme=1)"
 
 
 def filter_sql(p):
@@ -22,6 +26,8 @@ def filter_sql(p):
     w, a = ["1=1"], []
     if p.get("auswertung") in ("1", 1, True, "true") and not p.get("kategorie"):
         w.append(OHNE_AUSGEBLENDETE)
+    if p.get("einnahmen") in ("0", 0, False, "false") and not p.get("kategorie"):
+        w.append(OHNE_EINNAHMEN)  # Einträge-Liste ohne Einnahmen (Einstellung)
     if p.get("von"):
         w.append("e.datum >= ?"); a.append(p["von"][:10])
     if p.get("bis"):
@@ -82,6 +88,18 @@ def zeitreihe(p, einheit):
         f"SELECT {gruppe} periode, ROUND(SUM({BETRAG}),2) summe, COUNT(*) anzahl "
         f"FROM eintraege e LEFT JOIN kategorien k ON k.id=e.kategorie_id WHERE {where} "
         f"GROUP BY periode ORDER BY periode", args)
+
+
+def einnahmen(von, bis, einheit="monat"):
+    """Einnahmen im Zeitraum: Summe, je Kategorie und je Monat/Jahr (positiv gerechnet)."""
+    gruppe = {"monat": "strftime('%Y-%m', e.datum)", "jahr": "strftime('%Y', e.datum)"}[einheit]
+    basis = (f"FROM eintraege e JOIN kategorien k ON k.id=e.kategorie_id WHERE {NUR_EINNAHMEN} "
+             "AND e.datum >= ? AND e.datum < date(?, '+1 day')")
+    kats = db.q(f"SELECT k.id, k.name, k.icon, k.farbe, ROUND(-SUM(COALESCE(e.betrag_eur,0)),2) summe, COUNT(*) anzahl "
+                f"{basis} GROUP BY k.id ORDER BY summe DESC", (von, bis))
+    reihe = db.q(f"SELECT {gruppe} periode, ROUND(-SUM(COALESCE(e.betrag_eur,0)),2) summe {basis} "
+                 "GROUP BY periode ORDER BY periode", (von, bis))
+    return {"gesamt": round(sum(k["summe"] or 0 for k in kats), 2), "kategorien": kats, "reihe": reihe}
 
 
 def nach_kategorien(p):
