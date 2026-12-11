@@ -60,4 +60,12 @@ r = fints_sync._laufend_speichern(bank, [umsatz("BARGELDAUSZAHLUNG GA 1234", -20
 pruef("Bank: Abhebung als Umbuchung ausgelassen", r["neu"] == 1 and r["umbuchungen"] == 1)
 pruef("Bank: Gutschrift am Automaten (Einzahlung) bleibt Gutschrift",
       fints_sync._art(umsatz("Einzahlung Geldautomat", 50.0), set(), []) == "gutschrift")
+
+# comdirect: „Übertrag / Überweisung“ ist der Buchungstext jeder Überweisung, keine Umbuchung
+b = fints_sync.umbuchung_begriffe()
+ueberweisung = {**umsatz("Miete Dezember", -1290.0), "gegenpartei": "Max Vermieter", "buchungstext": "Übertrag / Überweisung"}
+pruef("comdirect-Überweisung ist Ausgabe", fints_sync._art(ueberweisung, set(), b) == "ausgabe")
+pruef("…auch in Großschrift ohne Umlaut", fints_sync._art({**ueberweisung, "buchungstext": "UEBERTRAG / UEBERWEISUNG"}, set(), b) == "ausgabe")
+pruef("Echte Umbuchung bleibt Umbuchung", fints_sync._art({**ueberweisung, "zweck": "Übertrag auf eigenes Konto"}, set(), b) == "umbuchung")
+pruef("Eigene IBAN bleibt Umbuchung", fints_sync._art({**ueberweisung, "iban_gegen": "DE001"}, {"DE001"}, b) == "umbuchung")
 print("Alle Bargeld-Tests bestanden")
