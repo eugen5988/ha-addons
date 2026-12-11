@@ -315,6 +315,7 @@ class Job(threading.Thread):
             Klasse = _client_klasse()
             f = Klasse(bank["blz"], bank["login"], pin, bank["url"], customer_id=bank["kunden_id"] or None,
                        product_id=produkt_id(), from_data=bank["zustand"])
+            _antworten_mitschreiben(f, sammler)
             self._verfahren_waehlen(f, bank)
             with f:
                 if getattr(f, "init_tan_response", None):
@@ -458,15 +459,21 @@ BANK_CODES = {
     "9930": "Anmeldename unbekannt",
     "3938": "Zugang gesperrt",
     "9800": "Die Bank hat den Dialog abgebrochen",
+    "9340": "PIN falsch",
+    "9050": "Die Nachricht enthält Fehler",
+    "9075": "Starke Kundenauthentifizierung nötig – Freigabe in der Banking-App",
+    "9120": "Die Bank lehnt die Nachricht ab",
 }
 
 
 class _Bankmeldungen(logging.Handler):
-    """Sammelt die Antwortcodes der Bank (python-fints loggt sie als 'Dialog response: ...')."""
+    """Sammelt die Antwortcodes der Bank (python-fints loggt sie als 'Dialog response: ...').
+    Beim Dialogaufbau loggt python-fints sie nicht; dafür schreibt _antworten_mitschreiben mit."""
 
     def __init__(self):
         super().__init__(level=logging.INFO)
         self.codes = []
+        self.http = ""  # Text einer HTTP-Fehlerantwort (z. B. 400), den python-fints verwirft
 
     def emit(self, record):
         code = getattr(record, "fints_response_code", None)
@@ -476,12 +483,34 @@ class _Bankmeldungen(logging.Handler):
     def erklaerung(self):
         fehler = [(c, t) for c, t in self.codes if c.startswith("9")] or self.codes
         if not fehler:
-            return ""
+            return f"Bank lehnt die Anfrage ab: {self.http}" if self.http else ""
         teile = []
         for c, t in fehler[:4]:
             hinweis = BANK_CODES.get(c)
             teile.append(f"{c} {t}".strip() + (f" ({hinweis})" if hinweis else ""))
         return "Bank meldet: " + "; ".join(dict.fromkeys(teile))
+
+
+def _antworten_mitschreiben(f, sammler):
+    """Jede Antwort der Bank festhalten – auch beim Dialogaufbau, wo python-fints jeden 9xxx-Code als
+    „PIN falsch?“ meldet (auch z. B. 9078 Produkt-ID unbekannt) – und den Text von HTTP-Fehlerantworten."""
+    alt = getattr(f, "_process_response", None)
+    if alt is not None:
+        def mitschreiben(dialog, segment, response, _alt=alt):
+            code = str(getattr(response, "code", "") or "")
+            if code[:1] in "39" and code:
+                eintrag = (code, str(getattr(response, "text", "") or ""))
+                if eintrag not in sammler.codes:
+                    sammler.codes.append(eintrag)
+            return _alt(dialog, segment, response)
+        f._process_response = mitschreiben
+    sitzung = getattr(getattr(f, "connection", None), "session", None)
+    if sitzung is not None and hasattr(sitzung, "hooks"):
+        def http_fehler(r, *a, **kw):
+            if not 200 <= r.status_code < 300:
+                text = " ".join((r.text or "").split())[:300]
+                sammler.http = f"HTTP {r.status_code}" + (f" – {text}" if text else " ohne Begründung")
+        sitzung.hooks.setdefault("response", []).append(http_fehler)
 
 
 def _fehlertext(e):

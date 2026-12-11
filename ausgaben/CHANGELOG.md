@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.31.2
+
+- Banken: Die App zeigt jetzt die echte Antwort der Bank. Bisher kam beim Anmelden jede Ablehnung als „Anmeldename oder PIN prüfen“ an (auch wenn die Bank z. B. die Produkt-ID noch nicht kennt, Code 9078), und bei HTTP-Fehlern nur „Bad status code 400“ ohne die Begründung der Bank.
+
 ## 1.31.1
 
 - Unterseiten (z. B. Version & Änderungen, Banken, Kategorien, Prüfen): Titel und Zurück-Knopf bleiben beim Scrollen oben stehen, wie in iOS. So kommst du von überall mit einem Tipp zurück; der Titel bleibt scharf.
