@@ -58,4 +58,51 @@ with TestClient(app) as c:
                           ("MaxMuster", "MaxMuster"), ("https://paypal.com/paypalme/Max12/5EUR", "Max12"), ("", "")]:
         r = c.put("/api/einstellungen", headers=H, json={"paypal_me": eingabe})
         pruef(f"PayPal.me-Name aus {eingabe!r}", r.json()["einstellungen"]["paypal_me"] == soll)
+
+# Echte Bankantwort sichtbar machen statt python-fints' „PIN falsch?“ bzw. nacktem „Bad status code 400“
+import threading  # noqa: E402
+from http.server import BaseHTTPRequestHandler, HTTPServer  # noqa: E402
+from fints.client import FinTS3PinTanClient  # noqa: E402
+
+
+class Bank400(BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.send_response(400); self.end_headers(); self.wfile.write(b"Produkt-ID unbekannt")
+
+    def log_message(self, *a):
+        pass
+
+
+srv = HTTPServer(("127.0.0.1", 0), Bank400)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+sammler = fints_sync._Bankmeldungen()
+f = FinTS3PinTanClient("12030000", "nutzer", "1234", f"http://127.0.0.1:{srv.server_port}/fints", product_id="TEST")
+fints_sync._antworten_mitschreiben(f, sammler)
+try:
+    f.fetch_tan_mechanisms()
+except Exception:  # noqa: BLE001
+    pass
+srv.shutdown()
+pruef("HTTP 400 mit Begründung der Bank", sammler.erklaerung() == "Bank lehnt die Anfrage ab: HTTP 400 – Produkt-ID unbekannt")
+
+
+class Antwort:
+    def __init__(self, code, text):
+        self.code, self.text = code, text
+
+
+class FakeClient:
+    def _process_response(self, dialog, segment, response):
+        if response.code.startswith("9"):
+            raise RuntimeError("Error during dialog initialization, PIN wrong?")
+
+
+fc, sammler = FakeClient(), fints_sync._Bankmeldungen()
+fints_sync._antworten_mitschreiben(fc, sammler)
+try:
+    fc._process_response(None, None, Antwort("9078", "Produkt nicht zugelassen"))
+except RuntimeError:
+    pass
+pruef("9078 statt „PIN falsch“", sammler.erklaerung().startswith("Bank meldet: 9078 Produkt nicht zugelassen (Die Bank kennt die Produkt-ID nicht"))
 print("Alle Bank-Tests bestanden", datetime.now().strftime("%H:%M"))
