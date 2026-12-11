@@ -787,7 +787,8 @@ def bank_auftrag(bank_id: int, d: dict = Body(...)):
         raise HTTPException(422, "PIN fehlt")
     if not fints_sync.produkt_id():
         raise HTTPException(422, "Zuerst die FinTS-Produkt-ID eintragen")
-    return fints_sync.job_starten(bank_id, art, d.get("pin"), d.get("von"), d.get("bis")).status()
+    return fints_sync.job_starten(bank_id, art, d.get("pin"), d.get("von"), d.get("bis"),
+                                  nur_einnahmen=bool(d.get("nur_einnahmen"))).status()
 
 
 @app.get("/api/banken/{bank_id}/auftrag")

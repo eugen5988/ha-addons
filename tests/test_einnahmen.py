@@ -85,6 +85,20 @@ with TestClient(app) as c:
                                            umsatz("Max", "Rückzahlung", 30.0, "n2")])
     pruef("Nachholen: Elterngeld angeboten, Rückzahlung nicht", erg["einnahme"] == 1 and erg["gutschrift"] == 1)
 
+    # Nachholen nur Einnahmen: erkannte vorgewählt, weitere Gutschriften angeboten, Ausgaben ausgelassen
+    erg = fints_sync._nachholen_speichern({"id": 1, "konto_id": konto},
+                                          [umsatz("Familienkasse", "Kindergeld 03/2026", 250.0, "m1"),
+                                           umsatz("Bundeskasse", "Zahlung", 1980.0, "m2"),
+                                           umsatz("REWE", "Einkauf", -30.0, "m3"),
+                                           umsatz("Max", "Übertrag auf eigenes Konto", -100.0, "m4")], nur_einnahmen=True)
+    pruef("Nur Einnahmen: 1 erkannt, 1 weitere, 2 ausgelassen",
+          erg["einnahme"] == 1 and erg["weitere_gutschriften"] == 1 and erg["ausgelassen"] == 2 and erg["ausgabe"] == 0)
+    w = db.q1("SELECT n.*, k.name kn FROM bank_nachholen n JOIN kategorien k ON k.id=n.kategorie_id WHERE n.art='gutschrift'")
+    pruef("Weitere Gutschrift als Sonstige Einnahmen vorbelegt", w["kn"] == "Sonstige Einnahmen" and w["betrag"] == -1980.0)
+    pruef("Ergebnistext", fints_sync._ergebnis_text("nachholen", erg).startswith("2 Gutschriften zur Durchsicht bereit"))
+    fints_sync.nachholen_uebernehmen([{"id": w["id"]}])
+    pruef("Übernommen als Einnahme", c.get("/api/einnahmen", headers=H, params={"von": w["datum"], "bis": w["datum"]}).json()["gesamt"] >= 1980.0)
+
     # Kategorie-Begriffe pflegen
     r = c.put(f"/api/kategorien/{kats['Sonstige Einnahmen']['id']}", headers=H, json={"begriffe": "Bundeskasse; Rente\nBUNDESKASSE"})
     pruef("Begriffe bereinigt", r.json()["begriffe"] == "bundeskasse, rente")

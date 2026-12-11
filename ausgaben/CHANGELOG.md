@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.32.1
+
+- Einnahmen nachholen: Beim „Altbestand nachholen“ gibt es die Wahl „Alles“ oder „Nur Einnahmen“; außerdem unter Mehr → Einnahmen je Bank „Einnahmen nachholen“. Bei „Nur Einnahmen“ bleiben Ausgaben unberührt. Erkannte Einnahmen (Gehalt, Kindergeld …) sind vorgewählt, schon von Hand erfasste abgewählt. Weitere Gutschriften (z. B. Bundeskasse, Rückzahlungen) stehen in einem eigenen Abschnitt zum gezielten Dazunehmen als „Sonstige Einnahmen“.
+
 ## 1.32.0
 
 - Einnahmen: neue Einnahme-Kategorien Gehalt, Elterngeld, Kindergeld und Sonstige Einnahmen. Sie zählen nie als Ausgabe, sondern getrennt.

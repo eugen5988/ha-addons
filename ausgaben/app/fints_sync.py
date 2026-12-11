@@ -91,8 +91,6 @@ nach_abruf = None     # Rueckruf aus main.py: nach_abruf(liste_neuer_eintrag_ids
 
 def schema_anlegen():
     db.verbindung().executescript(SCHEMA)
-    # Einnahmen werden nicht erfasst: offene Gutschriften aus früheren Nachhol-Läufen entfernen
-    db.x("DELETE FROM bank_nachholen WHERE art='gutschrift' AND status='offen'")
 
 
 def _client_klasse():
@@ -238,9 +236,10 @@ class Abbruch(Exception):
 
 
 class Job(threading.Thread):
-    def __init__(self, bank_id, art, pin=None, von=None, bis=None):
+    def __init__(self, bank_id, art, pin=None, von=None, bis=None, nur_einnahmen=False):
         super().__init__(daemon=True)
         self.bank_id, self.art, self.pin_einmal, self.von, self.bis = bank_id, art, pin, von, bis
+        self.nur_einnahmen = bool(nur_einnahmen)
         self.zustand = "laeuft"
         self.meldung = "Verbinde mit der Bank …"
         self.tan_art = None
@@ -415,7 +414,7 @@ class Job(threading.Thread):
                     roh.append(u)
         self.meldung = f"Verarbeite {len(roh)} Umsätze …"
         if self.art == "nachholen":
-            self.ergebnis = _nachholen_speichern(bank, roh, self)
+            self.ergebnis = _nachholen_speichern(bank, roh, self, self.nur_einnahmen)
         else:
             self.ergebnis = _laufend_speichern(bank, roh, von)
             db.x("UPDATE banken SET letzter_abruf=? WHERE id=?", (db.jetzt_iso(), self.bank_id))
@@ -427,12 +426,12 @@ class Job(threading.Thread):
         self.meldung = _ergebnis_text(self.art, self.ergebnis)
 
 
-def job_starten(bank_id, art, pin=None, von=None, bis=None):
+def job_starten(bank_id, art, pin=None, von=None, bis=None, nur_einnahmen=False):
     with _jobs_lock:
         alt = _jobs.get(bank_id)
         if alt and alt.is_alive():
             return alt
-        job = Job(bank_id, art, pin, von, bis)
+        job = Job(bank_id, art, pin, von, bis, nur_einnahmen)
         _jobs[bank_id] = job
         job.start()
         return job
@@ -675,24 +674,40 @@ def _laufend_speichern(bank, roh, von):
             "gutschriften": uebersprungen["gutschrift"], "einnahmen": len(einnahmen), "gelesen": len(roh)}
 
 
-def _nachholen_speichern(bank, roh, job=None):
+def _sonstige_einnahmen():
+    """Kategorie für nicht erkannte Gutschriften beim Einnahmen-Nachholen."""
+    return (db.q1("SELECT id, name FROM kategorien WHERE einnahme=1 AND archiviert=0 AND name='Sonstige Einnahmen'")
+            or db.q1("SELECT id, name FROM kategorien WHERE einnahme=1 AND archiviert=0 ORDER BY sortierung DESC, id DESC"))
+
+
+def _nachholen_speichern(bank, roh, job=None, nur_einnahmen=False):
+    """nur_einnahmen: nur Gutschriften zur Durchsicht – erkannte als Einnahme (vorgewählt), übrige als
+    „weitere Gutschrift“ (nicht vorgewählt, Kategorie Sonstige Einnahmen); Ausgaben und Umbuchungen auslassen."""
     _referenzen(bank, roh)
     eigene, begriffe = _eigene_ibans(), umbuchung_begriffe()
-    neu, gutschriften = [], 0
+    neu, gutschriften, ausgelassen = [], 0, 0
+    sonstige = _sonstige_einnahmen() if nur_einnahmen else None
     for u in roh:
         if db.q1("SELECT 1 FROM eintraege WHERE quelle_ref=?", (u["ref"],)):
             continue
         if db.q1("SELECT 1 FROM bank_nachholen WHERE ref=?", (u["ref"],)):
             continue
         u["art"] = _art(u, eigene, begriffe)
-        if u["art"] == "gutschrift":  # Gutschriften ohne erkannte Einnahme-Kategorie gar nicht erst anbieten
-            gutschriften += 1
+        if nur_einnahmen and u["art"] in ("ausgabe", "umbuchung"):
+            ausgelassen += 1
+            continue
+        if u["art"] == "gutschrift" and not (nur_einnahmen and sonstige):
+            gutschriften += 1  # Gutschriften ohne erkannte Einnahme-Kategorie sonst gar nicht erst anbieten
             continue
         u["betrag"] = round(-u["betrag_konto"], 2)
         if u["art"] == "einnahme":
             k = kategorisierung.einnahme_kategorie(u["gegenpartei"], u["zweck"], u["buchungstext"])
             u.update(kategorie_id=k["id"], bezeichnung=k["name"], kategorisiert_durch="regel", ki_sicherheit=1.0)
-        u["duplikat_id"] = _duplikat(u["betrag"], u["datum"]) if u["art"] == "ausgabe" else None
+        elif u["art"] == "gutschrift":
+            u.update(kategorie_id=sonstige["id"], bezeichnung=(u["gegenpartei"] or sonstige["name"])[:120],
+                     kategorisiert_durch="regel", ki_sicherheit=0.3)
+        # schon erfasst? (gleicher Betrag ±2 Tage) – bei Einnahmen z. B. von Hand eingetragen
+        u["duplikat_id"] = _duplikat(u["betrag"], u["datum"]) if u["art"] in ("ausgabe", "einnahme", "gutschrift") else None
         u["haendler_roh"] = _haendler(u)
         neu.append(u)
     einordnen = [u for u in neu if u["art"] == "ausgabe" and not u["duplikat_id"]]
@@ -710,10 +725,16 @@ def _nachholen_speichern(bank, roh, job=None):
               u.get("bezeichnung") or u["haendler_roh"], u.get("ki_sicherheit"), u.get("kategorisiert_durch"), jetzt))
     zaehl = {a: sum(1 for u in neu if u["art"] == a) for a in ("ausgabe", "umbuchung", "einnahme")}
     zaehl["gutschrift"] = gutschriften
+    zaehl["weitere_gutschriften"] = sum(1 for u in neu if u["art"] == "gutschrift")
+    zaehl["ausgelassen"] = ausgelassen
+    zaehl["nur_einnahmen"] = nur_einnahmen
     return {"gelesen": len(roh), "neu": len(neu), "duplikate": sum(1 for u in neu if u["duplikat_id"]), **zaehl}
 
 
 def _ergebnis_text(art, e):
+    if art == "nachholen" and e.get("nur_einnahmen"):
+        return (f"{e['neu']} Gutschriften zur Durchsicht bereit: {e['einnahme']} erkannte Einnahmen, "
+                f"{e['weitere_gutschriften']} weitere ({e['ausgelassen']} Ausgaben und Umbuchungen ausgelassen)")
     if art == "nachholen":
         return (f"{e['neu']} Umsätze zur Durchsicht bereit ({e['ausgabe']} Ausgaben, davon {e['duplikate']} "
                 f"vermutlich schon erfasst; {e.get('einnahme', 0)} Einnahmen; {e['umbuchung']} Umbuchungen; "
