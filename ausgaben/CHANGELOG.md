@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.31.5
+
+- Bezeichnung: Gibt es zum Getippten noch keinen früheren Eintrag, steht jetzt „Noch kein früherer Eintrag mit …“ unter dem Feld (vorher blieb es einfach leer); ohne Verbindung steht dort, dass Vorschläge nur online gehen. Veraltete Vorschläge nach schnellem Weitertippen werden verworfen.
+
 ## 1.31.4
 
 - Banken: Überweisungen bei comdirect werden wieder als Ausgabe übernommen. comdirect schreibt zu jeder Überweisung „Übertrag / Überweisung“; das Wort „Übertrag“ hat sie fälschlich als Umbuchung zwischen eigenen Konten aussortiert. Die ausgelassenen Überweisungen kommen beim nächsten Abruf nach.
