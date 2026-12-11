@@ -1143,11 +1143,14 @@ function erfassen(e = null) {
     if (!q) { $("#vorschlaege").innerHTML = ""; return; }
     vTimer = setTimeout(async () => {
       let v;
-      try { v = await api("vorschlaege?" + qs({ q })); } catch (_) { return; } // offline: keine Vorschläge
+      try { v = await api("vorschlaege?" + qs({ q })); } catch (_) {
+        $("#vorschlaege").innerHTML = '<div class="vorschlag-leer">Vorschläge gibt es nur mit Verbindung</div>'; return;
+      }
+      if ($("#bezeichnung").value.trim() !== q) return; // inzwischen weitergetippt
       $("#vorschlaege").innerHTML = v.length ? `<div class="vorschlagsliste">${v.slice(0, 5).map((x, i) => {
         const k = kat(x.kategorie_id);
         return `<button data-i="${i}"><span>${esc(k?.icon || "")}</span><span>${esc(x.bezeichnung)}</span><span class="rechts">${esc(k?.name || "")}, ${x.n}×</span></button>`;
-      }).join("")}</div>` : "";
+      }).join("")}</div>` : `<div class="vorschlag-leer">Noch kein früherer Eintrag mit „${esc(q)}“</div>`;
       $$("#vorschlaege button").forEach((b) => (b.onclick = () => {
         const x = v[+b.dataset.i];
         $("#bezeichnung").value = x.bezeichnung;
