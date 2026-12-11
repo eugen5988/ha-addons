@@ -53,6 +53,10 @@ with TestClient(app) as c:
     pruef("Wieder aktiv: täglicher Abruf fällig", fints_sync.faellige_abrufe() == [bid])
     c.post("/api/aktualisieren", headers=H)
     pruef("Wieder aktiv: Abruf beim Herunterziehen", gestartet == [bid])
+    db.x("UPDATE banken SET zustand=? WHERE id=?", (b"alt", bid))
+    r = c.put(f"/api/banken/{bid}", headers=H, json={"blz": "20041155"})
+    pruef("BLZ änderbar, alte Bankparameter verworfen",
+          r.json()["blz"] == "20041155" and db.q1("SELECT zustand FROM banken WHERE id=?", (bid,))["zustand"] is None)
     # PayPal.me-Name: ganzer Link oder Name, nur Buchstaben und Ziffern
     for eingabe, soll in [("https://www.paypal.me/MaxMuster/", "MaxMuster"), ("paypal.me/Max-Muster", "MaxMuster"),
                           ("MaxMuster", "MaxMuster"), ("https://paypal.com/paypalme/Max12/5EUR", "Max12"), ("", "")]:

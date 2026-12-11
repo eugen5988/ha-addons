@@ -2524,12 +2524,13 @@ async function bankDetail(id) {
       <label class="feld"><span>Täglich abrufen um</span><input type="time" id="bd-uhr" value="${esc(b.abruf_uhrzeit || "")}"></label></div>
     ${b.tan_verfahren_liste.length ? `<label class="feld"><span>TAN-Verfahren</span><select id="bd-tan">${b.tan_verfahren_liste.map((v) => `<option value="${esc(v.code)}" ${v.code === b.tan_verfahren ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select></label>` : ""}
     <label class="feld"><span>${esc(BANK_LOGIN[b.vorlage] || "Anmeldename")}</span><input id="bd-login" value="${esc(b.login)}" autocomplete="username" autocapitalize="off"></label>
+    <label class="feld"><span>Bankleitzahl (Stellen 5–12 deiner IBAN – oder IBAN einfügen)</span><input id="bd-blz" value="${esc(b.blz)}" autocomplete="off" autocapitalize="characters"></label>
     <label class="feld"><span>PIN ändern bzw. speichern (leer lassen = unverändert)</span><input type="password" id="bd-pin" autocomplete="new-password"></label>
     <div class="knopfreihe"><button class="knopf zweit" id="bd-sichern">Einstellungen sichern</button></div>
     <div class="knopfreihe"><button class="knopf zweit" id="bd-einrichten">Konten neu laden</button>
       ${b.pin_gespeichert ? '<button class="knopf zweit" id="bd-pinweg">Gespeicherte PIN löschen</button>' : ""}</div>
     <div class="knopfreihe"><button class="knopf gefahr" id="bd-weg">Bank entfernen</button></div>
-    <p class="leise" style="font-size:13px;margin:12px 4px">Die DKB verlangt bei jedem Abruf eine Freigabe in der DKB-App. Beim täglichen Abruf kommt also zur eingestellten Uhrzeit eine Anfrage aufs Handy, die du innerhalb von 5 Minuten bestätigen musst.</p>`);
+    <p class="leise" style="font-size:13px;margin:12px 4px">Die Bank verlangt bei jedem Abruf eine Freigabe in ihrer App. Beim täglichen Abruf kommt also zur eingestellten Uhrzeit eine Anfrage aufs Handy, die du innerhalb von 5 Minuten bestätigen musst.</p>`);
   $("#zurueck").onclick = bankenAnsicht;
   $("#bd-aktiv").onchange = async (ev) => {
     const an = ev.target.checked;
@@ -2550,7 +2551,14 @@ async function bankDetail(id) {
     if ($("#bd-tan")) body.tan_verfahren = $("#bd-tan").value;
     if ($("#bd-pin").value) body.pin = $("#bd-pin").value;
     if ($("#bd-login").value.trim() && $("#bd-login").value.trim() !== b.login) body.login = $("#bd-login").value.trim();
-    await api(`banken/${id}`, { method: "PUT", body }); toast("Gesichert"); bankDetail(id);
+    // BLZ direkt oder aus einer eingefügten IBAN (DEkk BBBB BBBB …)
+    const roh = $("#bd-blz").value.replace(/\s/g, "").toUpperCase();
+    const blz = /^DE\d{10,}/.test(roh) ? roh.slice(4, 12) : roh;
+    if (blz && blz !== b.blz) {
+      if (!/^\d{8}$/.test(blz)) { toast("Die Bankleitzahl hat 8 Ziffern"); return; }
+      body.blz = blz;
+    }
+    await api(`banken/${id}`, { method: "PUT", body }); toast(body.blz ? `Gesichert – BLZ ${body.blz}` : "Gesichert"); bankDetail(id);
   };
   $("#bd-pinweg")?.addEventListener("click", async () => { await api(`banken/${id}`, { method: "PUT", body: { pin: "" } }); toast("PIN gelöscht"); bankDetail(id); });
   $("#bd-weg").onclick = async () => {

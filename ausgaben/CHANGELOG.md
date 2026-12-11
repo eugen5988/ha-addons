@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.31.3
+
+- Banken: Die Bankleitzahl lässt sich auf der Bankseite unter Einstellungen ändern – direkt oder durch Einfügen der IBAN (die App nimmt die Stellen 5–12). Nötig z. B. bei comdirect, die mehrere Bankleitzahlen hat; meldet die Bank 9210 „Bankleitzahl passt nicht zum Benutzer“, steht jetzt dabei, was zu tun ist.
+- Der Hinweis zur App-Freigabe auf der Bankseite nennt nicht mehr bei jeder Bank die DKB.
+
 ## 1.31.2
 
 - Banken: Die App zeigt jetzt die echte Antwort der Bank. Bisher kam beim Anmelden jede Ablehnung als „Anmeldename oder PIN prüfen“ an (auch wenn die Bank z. B. die Produkt-ID noch nicht kennt, Code 9078), und bei HTTP-Fehlern nur „Bad status code 400“ ohne die Begründung der Bank.
