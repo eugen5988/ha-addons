@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.32.2
+
+- Übersicht und Fix & variabel zeigen Einnahmen jetzt auch, wenn im gewählten Zeitraum (z. B. dem laufenden Monat) noch keine eingegangen sind: neu ist der Vergleich „Ø pro Monat“ – durchschnittliche Einnahmen gegen durchschnittliche Ausgaben bzw. Fixkosten und variable Ausgaben, über die Monate mit Einnahmen der letzten 12 Monate.
+- Einträge: neuer Filter „💶 Einnahmen“ zeigt nur Einnahmen; die Summe steht dann grün mit „+“.
+
 ## 1.32.1
 
 - Einnahmen nachholen: Beim „Altbestand nachholen“ gibt es die Wahl „Alles“ oder „Nur Einnahmen“; außerdem unter Mehr → Einnahmen je Bank „Einnahmen nachholen“. Bei „Nur Einnahmen“ bleiben Ausgaben unberührt. Erkannte Einnahmen (Gehalt, Kindergeld …) sind vorgewählt, schon von Hand erfasste abgewählt. Weitere Gutschriften (z. B. Bundeskasse, Rückzahlungen) stehen in einem eigenen Abschnitt zum gezielten Dazunehmen als „Sonstige Einnahmen“.

@@ -466,12 +466,39 @@ function balkenKlicks(container, daten, info, oeffnen, format = geld) {
 
 // ---------------------------------------------------------------- Uebersicht
 // Übersicht: Einnahmen im Zeitraum gegen die Ausgaben – was bleibt übrig?
+// Ø pro Monat der letzten 12 vollen Monate – nur Monate mit Einnahmen, damit beides vergleichbar ist
+async function durchschnitt12() {
+  const h = new Date();
+  const von = isoTag(new Date(h.getFullYear(), h.getMonth() - 12, 1)), bis = isoTag(new Date(h.getFullYear(), h.getMonth(), 0));
+  const [ein, aus] = await Promise.all([api("einnahmen?" + qs({ von, bis })), api("auswertung/zeitreihe?" + qs({ von, bis, einheit: "monat" }))]);
+  const monate = ein.reihe.filter((r) => r.summe > 0).map((r) => r.periode);
+  if (!monate.length) return null;
+  const ausM = new Map(aus.map((r) => [r.periode, r.summe]));
+  const einSumme = ein.reihe.filter((r) => r.summe > 0).reduce((x, r) => x + r.summe, 0);
+  const ausSumme = monate.reduce((x, m) => x + (ausM.get(m) || 0), 0);
+  return { monate, einnahmen: einSumme / monate.length, ausgaben: ausSumme / monate.length };
+}
+function vergleichZeile(ein, aus, labelAus = "Ausgaben") {
+  const rest = ein - aus;
+  return `<div class="ein-vergleich">
+      <div><span class="leise">Einnahmen</span><b class="zahl gut-text">+${geld(ein)}</b></div>
+      <div><span class="leise">${labelAus}</span><b class="zahl">−${geld(aus)}</b></div>
+      <div><span class="leise">${rest >= 0 ? "Bleibt übrig" : "Mehr ausgegeben"}</span><b class="zahl ${rest >= 0 ? "gut-text" : ""}" style="${rest < 0 ? "color:var(--pruefen)" : ""}">${rest >= 0 ? "" : "−"}${geld(Math.abs(rest))}</b></div>
+    </div>`;
+}
 async function einnahmenBlock(z, ausgaben) {
-  let r;
-  try { r = await api("einnahmen?" + qs({ von: z.von, bis: z.bis })); } catch (_) { return; }
+  let r, d;
+  try { [r, d] = await Promise.all([api("einnahmen?" + qs({ von: z.von, bis: z.bis })), durchschnitt12().catch(() => null)]); } catch (_) { return; }
   const el = $("#einnahmen-block");
-  if (!el || !r.gesamt) return;
+  if (!el || (!r.gesamt && !d)) return;
   const rest = r.gesamt - ausgaben;
+  const schnitt = d ? `<div class="abschnitt" style="margin:14px 0 6px">Ø pro Monat · ${d.monate.length === 1 ? "1 Monat" : d.monate.length + " Monate"} mit Einnahmen</div>
+    ${vergleichZeile(d.einnahmen, d.ausgaben)}
+    <div class="leise" style="font-size:12.5px">${Math.round(d.ausgaben / d.einnahmen * 100)} % der Einnahmen gehen im Schnitt für Ausgaben drauf</div>` : "";
+  if (!r.gesamt) {
+    el.innerHTML = `<div class="block"><h2>Einnahmen<span class="leise">in diesem Zeitraum noch keine</span></h2>${schnitt}</div>`;
+    return;
+  }
   el.innerHTML = `<div class="block"><h2>Einnahmen<span class="leise">${z.laufend ? "bisher" : ""}</span></h2>
     <div class="ein-vergleich">
       <div><span class="leise">Einnahmen</span><b class="zahl gut-text">+${geld(r.gesamt)}</b></div>
@@ -481,6 +508,7 @@ async function einnahmenBlock(z, ausgaben) {
     <div class="ein-balken fv-ein-balken" aria-hidden="true"><span class="fx" style="width:${Math.min(100, ausgaben / r.gesamt * 100).toFixed(1)}%"></span></div>
     <div class="leise" style="font-size:12.5px;margin:-2px 0 4px">${Math.round(ausgaben / r.gesamt * 100)} % der Einnahmen ausgegeben</div>
     <div class="ein-kats">${r.kategorien.map((k) => `<button class="katzeile-ein" data-k="${k.id}"><span>${esc(k.icon)} ${esc(k.name)}</span><span class="zahl">${geld(k.summe)}</span></button>`).join("")}</div>
+    ${schnitt}
   </div>`;
   $$(".katzeile-ein", el).forEach((b) => (b.onclick = () => {
     Object.assign(S.suche, { q: "", kategorie: b.dataset.k, konto: "", pruefen: false, offen: false, von: z.von, bis: z.bis });
@@ -765,6 +793,8 @@ async function wischLoeschen(w) {
 async function eintraegeAnsicht() {
   const s = S.suche;
   const aktKat = s.kategorie ? S.meta.kategorien.find((k) => String(k.id) === String(s.kategorie)) : null;
+  const einIds = S.meta.kategorien.filter((k) => k.einnahme).map((k) => k.id).join(",");
+  const einFilter = !!einIds && String(s.kategorie) === einIds;
   ansicht.innerHTML = `
     <div class="kopf"><h1>Einträge</h1><button class="knopf zweit klein" id="export">Exportieren</button></div>
     <div class="suche">
@@ -774,6 +804,7 @@ async function eintraegeAnsicht() {
       <div class="chips">
         <button class="chip ${s.sortierung ? "aktiv" : ""}" id="f-sort">↕ ${esc(SORTIERUNGEN.find((x) => x[0] === s.sortierung)[1])}</button>
         <button class="chip ${aktKat ? "aktiv" : ""}" id="f-kat">${aktKat ? `${esc(aktKat.icon)} ${esc(aktKat.name)}` : "Alle Kategorien"} ▾</button>
+        ${einIds && S.meta.einstellungen.einnahmen_eintraege !== false ? `<button class="chip ${einFilter ? "aktiv" : ""}" id="f-ein">💶 Einnahmen</button>` : ""}
         ${filterAktiv() ? '<button class="chip" id="f-reset">✕ Filter zurücksetzen</button>' : ""}
         <button class="chip ${s.pruefen ? "aktiv" : ""}" id="f-pruefen">Zu prüfen</button>
         <button class="chip ${s.offen ? "aktiv" : ""}" id="f-offen">Noch offen</button>
@@ -802,6 +833,7 @@ async function eintraegeAnsicht() {
   $("#f-sort").onclick = () => sortierungWaehlen();
   $("#f-reset")?.addEventListener("click", () => { Object.assign(s, { q: "", kategorie: "", konto: "", pruefen: false, offen: false, von: "", bis: "" }); eintraegeAnsicht(); });
   $("#f-kat").onclick = () => kategorieFilterWaehlen();
+  $("#f-ein")?.addEventListener("click", () => { s.kategorie = einFilter ? "" : einIds; eintraegeAnsicht(); });
   $("#export").onclick = () => exportSheet({ ...s });
   $("#mehr-laden").onclick = () => listeLaden();
   (s.offen ? $("#f-offen") : null)?.scrollIntoView({ inline: "center", block: "nearest" });
@@ -908,7 +940,8 @@ async function listeLaden() {
   S.liste.offset += r.eintraege.length;
   S.liste.fertig = S.liste.offset >= r.anzahl;
   $("#anzahl").textContent = `${r.anzahl.toLocaleString("de-DE")} ${r.anzahl === 1 ? "Eintrag" : "Einträge"}`;
-  $("#summe").innerHTML = (r.einnahmen ? `<span class="gut">+${geld(r.einnahmen)}</span> · ` : "") + geld(r.summe);
+  $("#summe").innerHTML = (r.einnahmen ? `<span class="gut">+${geld(r.einnahmen)}</span> · ` : "")
+    + (r.summe < 0 ? `<span class="gut">+${geld(-r.summe)}</span>` : geld(r.summe)); // nur Einnahmen/Erstattungen gefiltert
   $("#liste").innerHTML = eintragsListe(S.liste.eintraege, s.sortierung !== "betrag");
   listeKlicks($("#liste"), S.liste.eintraege);
   if (!s.q && !s.kategorie && !s.konto && !s.pruefen && !s.offen && !s.von && !s.bis) wartendeEinbauen($("#liste"));
@@ -1899,19 +1932,36 @@ async function fixVariabelAnsicht() {
     try { [ein] = await Promise.all([api("einnahmen?" + qs({ von: dVon < von ? dVon : von, bis: dBis > bis ? dBis : bis }))]); } catch (_) { return; }
     for (const r of ein.reihe) einJeMonat.set(r.periode, r.summe);
     const imZeitraum = ein.reihe.filter((r) => r.periode >= von.slice(0, 7) && r.periode <= bis.slice(0, 7)).reduce((x, r) => x + r.summe, 0);
+    // Ø der letzten 12 Monate: nur volle Monate mit Einnahmen, Fix/Variabel aus denselben Monaten
+    const jetztM = isoTag(new Date()).slice(0, 7);
+    const mitEin = diagrammMonate.filter((d) => { const k = isoTag(d.m).slice(0, 7); return k < jetztM && einJeMonat.get(k) > 0; });
     const el = $("#fv-ein");
-    if (!el || !imZeitraum) return;
-    const anteil = (n) => Math.round(n / imZeitraum * 100);
-    const rest = imZeitraum - fixSumme - varSumme;
-    el.innerHTML = `<div class="block"><h2>Im Vergleich zu den Einnahmen<span class="leise">${jahr ? `Ø ${geld(imZeitraum / monateImZeitraum)}/Monat` : ""}</span></h2>
-      <div class="ein-vergleich">
-        <div><span class="leise">Einnahmen</span><b class="zahl gut-text">+${geld(imZeitraum)}</b></div>
-        <div><span class="leise">Fix</span><b class="zahl">${anteil(fixSumme)} %</b></div>
-        <div><span class="leise">Variabel</span><b class="zahl">${anteil(varSumme)} %</b></div>
-      </div>
-      <div class="ein-balken fv-ein-balken" aria-hidden="true"><span class="fx" style="width:${Math.min(100, anteil(fixSumme))}%"></span><span class="va" style="width:${Math.max(0, Math.min(100 - anteil(fixSumme), anteil(varSumme)))}%"></span></div>
-      <p style="margin:6px 2px 0;font-size:14px">${rest >= 0 ? `Bleibt übrig: <b class="zahl gut-text">${geld(rest)}</b> (${anteil(rest)} %)` : `Mehr ausgegeben als eingenommen: <b class="zahl" style="color:var(--pruefen)">${geld(-rest)}</b>`}${laufend ? " – bis heute" : ""}</p>
-    </div>`;
+    if (!el || (!imZeitraum && !mitEin.length)) return;
+    const balken = (ein, fx, va) => {
+      const pf = Math.min(100, fx / ein * 100), pv = Math.max(0, Math.min(100 - pf, va / ein * 100));
+      return `<div class="ein-balken fv-ein-balken" aria-hidden="true"><span class="fx" style="width:${pf.toFixed(1)}%"></span><span class="va" style="width:${pv.toFixed(1)}%"></span></div>`;
+    };
+    const kacheln = (ein, fx, va) => `<div class="ein-vergleich">
+        <div><span class="leise">Einnahmen</span><b class="zahl gut-text">+${geld(ein)}</b></div>
+        <div><span class="leise">Fix</span><b class="zahl">${geld(fx)}</b><small class="leise">${Math.round(fx / ein * 100)} %</small></div>
+        <div><span class="leise">Variabel</span><b class="zahl">${geld(va)}</b><small class="leise">${Math.round(va / ein * 100)} %</small></div>
+      </div>`;
+    const restText = (rest, ein, zusatz = "") => rest >= 0
+      ? `Bleibt übrig: <b class="zahl gut-text">${geld(rest)}</b> (${Math.round(rest / ein * 100)} %)${zusatz}`
+      : `Mehr ausgegeben als eingenommen: <b class="zahl" style="color:var(--pruefen)">${geld(-rest)}</b>${zusatz}`;
+    let html = "";
+    if (imZeitraum) {
+      html += `<h2>${jahr ? "Dieses Jahr" : "Dieser Monat"} im Vergleich zu den Einnahmen</h2>${kacheln(imZeitraum, fixSumme, varSumme)}${balken(imZeitraum, fixSumme, varSumme)}
+        <p style="margin:6px 2px 0;font-size:14px">${restText(imZeitraum - fixSumme - varSumme, imZeitraum, laufend ? " – bis heute" : "")}</p>`;
+    }
+    if (mitEin.length) {
+      const n = mitEin.length;
+      const dEin = mitEin.reduce((x, d) => x + einJeMonat.get(isoTag(d.m).slice(0, 7)), 0) / n;
+      const dFx = mitEin.reduce((x, d) => x + d.fx, 0) / n, dVa = mitEin.reduce((x, d) => x + d.va, 0) / n;
+      html += `<h2 style="${imZeitraum ? "margin-top:16px" : ""}">Ø pro Monat<span class="leise">${n === 1 ? "1 Monat" : n + " Monate"} mit Einnahmen</span></h2>${kacheln(dEin, dFx, dVa)}${balken(dEin, dFx, dVa)}
+        <p style="margin:6px 2px 0;font-size:14px">${restText(dEin - dFx - dVa, dEin, " im Schnitt")}</p>`;
+    } else if (!imZeitraum) return;
+    el.innerHTML = `<div class="block">${html}</div>`;
   })();
   $$("#fv-inhalt .fv-diagramm .fvbar").forEach((r) => (r.onclick = () => {
     const d = diagrammMonate[+r.dataset.i];
