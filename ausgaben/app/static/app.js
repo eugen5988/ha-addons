@@ -793,8 +793,7 @@ async function wischLoeschen(w) {
 async function eintraegeAnsicht() {
   const s = S.suche;
   const aktKat = s.kategorie ? S.meta.kategorien.find((k) => String(k.id) === String(s.kategorie)) : null;
-  const einIds = S.meta.kategorien.filter((k) => k.einnahme).map((k) => k.id).join(",");
-  const einFilter = !!einIds && String(s.kategorie) === einIds;
+
   ansicht.innerHTML = `
     <div class="kopf"><h1>Einträge</h1><button class="knopf zweit klein" id="export">Exportieren</button></div>
     <div class="suche">
@@ -803,8 +802,7 @@ async function eintraegeAnsicht() {
         <button type="button" class="such-weg" id="q-weg" aria-label="Suche löschen" ${s.q ? "" : "hidden"}>✕</button></div>
       <div class="chips">
         <button class="chip ${s.sortierung ? "aktiv" : ""}" id="f-sort">↕ ${esc(SORTIERUNGEN.find((x) => x[0] === s.sortierung)[1])}</button>
-        <button class="chip ${aktKat ? "aktiv" : ""}" id="f-kat">${aktKat ? `${esc(aktKat.icon)} ${esc(aktKat.name)}` : "Alle Kategorien"} ▾</button>
-        ${einIds && S.meta.einstellungen.einnahmen_eintraege !== false ? `<button class="chip ${einFilter ? "aktiv" : ""}" id="f-ein">💶 Einnahmen</button>` : ""}
+        <button class="chip ${aktKat ? "aktiv" : ""}" id="f-kat">${aktKat ? `${esc(aktKat.icon)} ${esc(aktKat.name)}` : s.kategorie && String(s.kategorie) === einnahmeIds() ? "💶 Alle Einnahmen" : "Alle Kategorien"} ▾</button>
         ${filterAktiv() ? '<button class="chip" id="f-reset">✕ Filter zurücksetzen</button>' : ""}
         <button class="chip ${s.pruefen ? "aktiv" : ""}" id="f-pruefen">Zu prüfen</button>
         <button class="chip ${s.offen ? "aktiv" : ""}" id="f-offen">Noch offen</button>
@@ -833,7 +831,6 @@ async function eintraegeAnsicht() {
   $("#f-sort").onclick = () => sortierungWaehlen();
   $("#f-reset")?.addEventListener("click", () => { Object.assign(s, { q: "", kategorie: "", konto: "", pruefen: false, offen: false, von: "", bis: "" }); eintraegeAnsicht(); });
   $("#f-kat").onclick = () => kategorieFilterWaehlen();
-  $("#f-ein")?.addEventListener("click", () => { s.kategorie = einFilter ? "" : einIds; eintraegeAnsicht(); });
   $("#export").onclick = () => exportSheet({ ...s });
   $("#mehr-laden").onclick = () => listeLaden();
   (s.offen ? $("#f-offen") : null)?.scrollIntoView({ inline: "center", block: "nearest" });
@@ -855,19 +852,29 @@ function kategorieFilterWaehlen() {
   kategorieAuswahl(s.kategorie, (k) => { s.kategorie = k; eintraegeAnsicht(); }, S.meta.einstellungen.einnahmen_eintraege === false);
 }
 // Auswahlfenster für den Kategorie-Filter (Einträge, Verlauf): eine Zeile je Kategorie mit Anzahl, Suche ab 11
+function einnahmeIds() { return S.meta.kategorien.filter((k) => k.einnahme).map((k) => k.id).join(","); }
 function kategorieAuswahl(aktuell, beiWahl, nurAusgaben = false) {
-  const liste = S.meta.kategorien.filter((k) => ((!k.archiviert && k.anzahl > 0) || String(k.id) === String(aktuell)) && !(nurAusgaben && k.einnahme));
-  const zeile = (wert, inhalt, n) => {
+  const sichtbar = (k) => (!k.archiviert && k.anzahl > 0) || String(k.id) === String(aktuell);
+  const ausgaben = S.meta.kategorien.filter((k) => sichtbar(k) && !k.einnahme);
+  const einnahmen = nurAusgaben ? [] : S.meta.kategorien.filter((k) => sichtbar(k) && k.einnahme);
+  const zeile = (wert, inhalt, n, kat = true) => {
     const an = String(wert) === String(aktuell || "");
-    return `<button data-kf="${wert}" data-name="${esc(String(inhalt).toLowerCase())}" class="${an ? "gewaehlt" : ""}">${inhalt}<span class="rechts">${n != null ? `<small class="leise zahl">${n.toLocaleString("de-DE")}</small> ` : ""}<span class="haken">${an ? "✓" : ""}</span></span></button>`;
+    return `<button data-kf="${wert}" ${kat ? `data-name="${esc(String(inhalt).toLowerCase())}"` : ""} class="${an ? "gewaehlt" : ""}">${inhalt}<span class="rechts">${n != null ? `<small class="leise zahl">${n.toLocaleString("de-DE")}</small> ` : ""}<span class="haken">${an ? "✓" : ""}</span></span></button>`;
   };
+  const katZeile = (k) => zeile(k.id, `${esc(k.icon)} ${esc(k.name)}${k.ausblenden ? ' <small class="leise">· ausgeblendet</small>' : ""}`, k.anzahl);
+  const gruppen = einnahmen.length
+    ? `<div class="abschnitt kf-gruppe">Ausgaben</div><div class="mehr-liste">${ausgaben.map(katZeile).join("")}</div>
+       <div class="abschnitt kf-gruppe">Einnahmen</div><div class="mehr-liste">${zeile(einnahmeIds(), "💶 Alle Einnahmen", einnahmen.reduce((x, k) => x + (k.anzahl || 0), 0), false)}${einnahmen.map(katZeile).join("")}</div>`
+    : `<div class="mehr-liste">${ausgaben.map(katZeile).join("")}</div>`;
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Kategorie</h3><span style="width:60px"></span></div>
-    ${liste.length > 10 ? '<div class="suchfeld" style="margin:0 0 10px"><input id="kf-q" type="search" placeholder="Kategorie suchen" autocomplete="off"></div>' : ""}
-    <div class="mehr-liste" id="kf-liste">${zeile("", "Alle Kategorien")}${liste.map((k) => zeile(k.id, `${esc(k.icon)} ${esc(k.name)}${k.ausblenden ? ' <small class="leise">· ausgeblendet</small>' : ""}`, k.anzahl)).join("")}</div>`);
+    ${ausgaben.length + einnahmen.length > 10 ? '<div class="suchfeld" style="margin:0 0 10px"><input id="kf-q" type="search" placeholder="Kategorie suchen" autocomplete="off"></div>' : ""}
+    <div id="kf-liste"><div class="mehr-liste">${zeile("", "Alle Kategorien", null, false)}</div>${gruppen}</div>`);
   $$("#sheet [data-kf]").forEach((b) => (b.onclick = () => { sheetSchliessen(); beiWahl(b.dataset.kf); }));
   $("#kf-q")?.addEventListener("input", (ev) => {
     const q = ev.target.value.trim().toLowerCase();
-    $$("#kf-liste [data-kf]").forEach((b) => { b.hidden = !!q && b.dataset.kf !== "" && !b.dataset.name.includes(q); });
+    $$("#kf-liste [data-kf]").forEach((b) => { b.hidden = !!q && (b.dataset.name == null || !b.dataset.name.includes(q)); });
+    $$("#kf-liste .mehr-liste").forEach((l) => { l.hidden = !!q && ![...l.children].some((b) => !b.hidden); });
+    $$("#kf-liste .kf-gruppe").forEach((h) => { h.hidden = !!q && h.nextElementSibling.hidden; });
   });
 }
 function zeitText(von, bis) {

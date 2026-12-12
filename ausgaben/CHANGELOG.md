@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.32.3
+
+- Kategorie-Auswahl (Einträge): Kategorien sind nach „Ausgaben“ und „Einnahmen“ gruppiert; unter Einnahmen gibt es „💶 Alle Einnahmen“ und die einzelnen Einnahme-Kategorien. Der eigene Einnahmen-Knopf entfällt dafür.
+
 ## 1.32.2
 
 - Übersicht und Fix & variabel zeigen Einnahmen jetzt auch, wenn im gewählten Zeitraum (z. B. dem laufenden Monat) noch keine eingegangen sind: neu ist der Vergleich „Ø pro Monat“ – durchschnittliche Einnahmen gegen durchschnittliche Ausgaben bzw. Fixkosten und variable Ausgaben, über die Monate mit Einnahmen der letzten 12 Monate.
