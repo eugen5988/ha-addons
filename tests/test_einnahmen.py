@@ -99,6 +99,30 @@ with TestClient(app) as c:
     fints_sync.nachholen_uebernehmen([{"id": w["id"]}])
     pruef("Übernommen als Einnahme", c.get("/api/einnahmen", headers=H, params={"von": w["datum"], "bis": w["datum"]}).json()["gesamt"] >= 1980.0)
 
+    # Gehalt mit Umbuchungs-Begriff (eigener Name) im Zweck bleibt Einnahme
+    db.setze_einstellung("umbuchung_begriffe", json.dumps(["muster name"]))
+    erg = fints_sync._nachholen_speichern({"id": 1, "konto_id": konto},
+                                          [umsatz("Firma AG", "Gehalt 10/2026 Muster Name", 4100.0, "u1")], nur_einnahmen=True)
+    pruef("Gehalt trotz Umbuchungs-Begriff erkannt", erg["einnahme"] == 1 and erg["ausgelassen"] == 0)
+
+    # früher verworfene Gutschrift wird bei „Nur Einnahmen“ wieder angeboten
+    alt = [umsatz("Familienkasse", "Kindergeld 09/2026", 255.0, "v1")]
+    fints_sync._nachholen_speichern({"id": 1, "konto_id": konto}, alt)
+    db.x("UPDATE bank_nachholen SET status='verworfen' WHERE zweck='Kindergeld 09/2026'")
+    erg = fints_sync._nachholen_speichern({"id": 1, "konto_id": konto}, [dict(x) for x in alt], nur_einnahmen=True)
+    pruef("Verworfene Gutschrift neu angeboten", erg["einnahme"] == 1)
+
+    # schon als Erstattung übernommene Gutschrift wird als Einnahme eingeordnet
+    u = umsatz("Familienkasse", "Kindergeld 08/2026", 255.0, "x")
+    fints_sync._referenzen({"id": 1}, [u])
+    andere = db.q1("SELECT id FROM kategorien WHERE einnahme=0 LIMIT 1")["id"]
+    db.x("INSERT INTO eintraege(datum, betrag, waehrung, betrag_eur, kategorie_id, bezeichnung, quelle, quelle_ref, konto_id) "
+         "VALUES (?, -255, 'EUR', -255, ?, 'Erstattung', 'bank', ?, ?)", (u["datum"], andere, u["ref"], konto))
+    erg = fints_sync._nachholen_speichern({"id": 1, "konto_id": konto}, [umsatz("Familienkasse", "Kindergeld 08/2026", 255.0, "x")], nur_einnahmen=True)
+    k = db.q1("SELECT k.einnahme FROM eintraege e JOIN kategorien k ON k.id=e.kategorie_id WHERE e.quelle_ref=?", (u["ref"],))
+    pruef("Vorhandener Eintrag umgestellt", erg["umgestellt"] == 1 and k["einnahme"] == 1)
+    pruef("Ergebnistext nennt Umstellung", "als Einnahme eingeordnet" in fints_sync._ergebnis_text("nachholen", erg))
+
     # Kategorie-Begriffe pflegen
     r = c.put(f"/api/kategorien/{kats['Sonstige Einnahmen']['id']}", headers=H, json={"begriffe": "Bundeskasse; Rente\nBUNDESKASSE"})
     pruef("Begriffe bereinigt", r.json()["begriffe"] == "bundeskasse, rente")
