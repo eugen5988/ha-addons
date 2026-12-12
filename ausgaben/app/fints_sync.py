@@ -590,6 +590,11 @@ def _art(u, eigene, begriffe):
     text = ALLGEMEINE_BUCHUNGSTEXTE.sub(" ", f"{u['gegenpartei']} {u['zweck']} {u['buchungstext']}").lower()
     if u["iban_gegen"] and u["iban_gegen"] in eigene:
         return "umbuchung"
+    # Erkannte Einnahmen (Gehalt, Kindergeld …) vor den Umbuchungs-Begriffen prüfen: sonst fällt z. B. ein
+    # Gehalt mit dem eigenen Namen im Verwendungszweck unter „Umbuchung“
+    if u["betrag_konto"] > 0 and kategorisierung.einnahmen_erfassen() and \
+            kategorisierung.einnahme_kategorie(u["gegenpartei"], u["zweck"], u["buchungstext"]):
+        return "einnahme"
     if any(b and b in text for b in begriffe):
         return "umbuchung"
     if u["betrag_konto"] < 0 and kategorisierung.bargeld_ignorieren() and \
@@ -685,13 +690,28 @@ def _nachholen_speichern(bank, roh, job=None, nur_einnahmen=False):
     „weitere Gutschrift“ (nicht vorgewählt, Kategorie Sonstige Einnahmen); Ausgaben und Umbuchungen auslassen."""
     _referenzen(bank, roh)
     eigene, begriffe = _eigene_ibans(), umbuchung_begriffe()
-    neu, gutschriften, ausgelassen = [], 0, 0
+    neu, gutschriften, ausgelassen, vorhanden_n, umgestellt = [], 0, 0, 0, 0
     sonstige = _sonstige_einnahmen() if nur_einnahmen else None
     for u in roh:
-        if db.q1("SELECT 1 FROM eintraege WHERE quelle_ref=?", (u["ref"],)):
+        vorhanden = db.q1("SELECT e.id, k.einnahme FROM eintraege e LEFT JOIN kategorien k ON k.id=e.kategorie_id "
+                          "WHERE e.quelle_ref=?", (u["ref"],))
+        if vorhanden:
+            # schon als Eintrag da (z. B. früher als Erstattung übernommen): erkannte Einnahme umstellen
+            k = kategorisierung.einnahme_kategorie(u["gegenpartei"], u["zweck"], u["buchungstext"]) \
+                if nur_einnahmen and u["betrag_konto"] > 0 and not vorhanden["einnahme"] else None
+            if k:
+                db.x("UPDATE eintraege SET kategorie_id=?, pruefen=0 WHERE id=?", (k["id"], vorhanden["id"]))
+                umgestellt += 1
+            elif u["betrag_konto"] > 0:
+                vorhanden_n += 1
             continue
-        if db.q1("SELECT 1 FROM bank_nachholen WHERE ref=?", (u["ref"],)):
-            continue
+        frueher = db.q1("SELECT id, status FROM bank_nachholen WHERE ref=?", (u["ref"],))
+        if frueher:
+            if not (nur_einnahmen and u["betrag_konto"] > 0 and frueher["status"] != "offen"):
+                if u["betrag_konto"] > 0:
+                    vorhanden_n += 1
+                continue
+            db.x("DELETE FROM bank_nachholen WHERE id=?", (frueher["id"],))  # früher verworfen: neu anbieten
         u["art"] = _art(u, eigene, begriffe)
         if nur_einnahmen and u["art"] in ("ausgabe", "umbuchung"):
             ausgelassen += 1
@@ -728,13 +748,22 @@ def _nachholen_speichern(bank, roh, job=None, nur_einnahmen=False):
     zaehl["weitere_gutschriften"] = sum(1 for u in neu if u["art"] == "gutschrift")
     zaehl["ausgelassen"] = ausgelassen
     zaehl["nur_einnahmen"] = nur_einnahmen
+    zaehl["gutschriften_gelesen"] = sum(1 for u in roh if u["betrag_konto"] > 0)
+    zaehl["schon_vorhanden"] = vorhanden_n
+    zaehl["umgestellt"] = umgestellt
     return {"gelesen": len(roh), "neu": len(neu), "duplikate": sum(1 for u in neu if u["duplikat_id"]), **zaehl}
 
 
 def _ergebnis_text(art, e):
     if art == "nachholen" and e.get("nur_einnahmen"):
-        return (f"{e['neu']} Gutschriften zur Durchsicht bereit: {e['einnahme']} erkannte Einnahmen, "
-                f"{e['weitere_gutschriften']} weitere ({e['ausgelassen']} Ausgaben und Umbuchungen ausgelassen)")
+        t = (f"{e['neu']} Gutschriften zur Durchsicht bereit: {e['einnahme']} erkannte Einnahmen, "
+             f"{e['weitere_gutschriften']} weitere. Die Bank lieferte {e['gelesen']} Umsätze, davon "
+             f"{e.get('gutschriften_gelesen', 0)} Gutschriften")
+        if e.get("schon_vorhanden"):
+            t += f"; {e['schon_vorhanden']} Gutschriften sind schon erfasst oder waren schon in einer Durchsicht"
+        if e.get("umgestellt"):
+            t += f"; {e['umgestellt']} vorhandene Einträge als Einnahme eingeordnet"
+        return t + "."
     if art == "nachholen":
         return (f"{e['neu']} Umsätze zur Durchsicht bereit ({e['ausgabe']} Ausgaben, davon {e['duplikate']} "
                 f"vermutlich schon erfasst; {e.get('einnahme', 0)} Einnahmen; {e['umbuchung']} Umbuchungen; "

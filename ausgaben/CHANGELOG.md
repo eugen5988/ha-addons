@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.32.4
+
+- Einnahmen nachholen: Gutschriften, die eine Einnahme-Kategorie erkennt (Gehalt, Kindergeld …), gelten nicht mehr als Umbuchung, auch wenn ein Umbuchungs-Begriff (z. B. der eigene Name) im Verwendungszweck steht.
+- „Nur Einnahmen“ bietet Gutschriften, die in einer früheren Durchsicht verworfen wurden, erneut an; schon übernommene Gutschriften (z. B. als Erstattung) werden direkt der passenden Einnahme-Kategorie zugeordnet.
+- Das Ergebnis nennt, wie viele Umsätze und Gutschriften die Bank geliefert hat und wie viele schon erfasst waren.
+
 ## 1.32.3
 
 - Kategorie-Auswahl (Einträge): Kategorien sind nach „Ausgaben“ und „Einnahmen“ gruppiert; unter Einnahmen gibt es „💶 Alle Einnahmen“ und die einzelnen Einnahme-Kategorien. Der eigene Einnahmen-Knopf entfällt dafür.
