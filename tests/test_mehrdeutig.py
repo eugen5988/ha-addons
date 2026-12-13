@@ -41,4 +41,11 @@ except Exception:  # noqa: BLE001 - KI-Teil ohne Schlüssel darf fehlen
     pass
 pruef("Gelernte Regel wird bei PayPal-Privatperson ignoriert", e.get("kategorisiert_durch") != "regel" and e.get("bezeichnung") != "Linus Weinbar")
 pruef("PayPal-Privatperson landet in Prüfen", e.get("pruefen") == 1)
+
+# KI-Vorschlag bei PayPal-Privatperson: Kategorie ja, Name bleibt „PayPal“
+e = {"haendler_roh": "PAYPAL *denniswiebe810", "betrag": 6.0, "waehrung": "EUR", "datum": "2026-12-12T18:34", "typ": "ausgabe"}
+k.frage_claude = lambda *a, **kw: {0: {"kategorie_id": kat_id, "bezeichnung": "Spotify Eugen", "sicherheit": 0.45}}
+k.kategorisiere([e])
+pruef("PayPal-Privatperson: Name neutral", e["bezeichnung"] == "PayPal")
+pruef("PayPal-Privatperson: Kategorie als Vorschlag, prüfen", e["kategorie_id"] == kat_id and e["pruefen"] == 1)
 print("Alle Tests für mehrdeutige Händler bestanden")

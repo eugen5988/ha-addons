@@ -94,6 +94,13 @@ def ist_mehrdeutig(haendler_roh, muster_liste=None):
     return False
 
 
+def neutraler_name(haendler_roh):
+    """Bezeichnung für mehrdeutige Händler: nur der Zahlungsdienst („PayPal“), kein geratener Zweck –
+    der wahre Zweck steht erst nach dem Prüfen fest."""
+    roh = (haendler_roh or "").strip()
+    return "PayPal" if "paypal" in roh.lower() else roh
+
+
 def ist_vertraulich(kategorie):
     name = (kategorie.get("name") or "").strip().lower()
     beschreibung = (kategorie.get("beschreibung") or "").lower()
@@ -322,7 +329,8 @@ def kategorisiere(neue):
                      kategorisiert_durch="verlauf", ki_sicherheit=v["sicherheit"],
                      pruefen=0 if v["sicherheit"] >= SICHERHEIT_OHNE_PRUEFEN else 1)
             continue
-        e.update(bezeichnung=e.get("bezeichnung") or roh, pruefen=1, kategorisiert_durch=None)
+        e.update(bezeichnung=e.get("bezeichnung") or (neutraler_name(roh) if mehrdeutig else roh), pruefen=1,
+                 kategorisiert_durch=None)
         e["_mehrdeutig"] = mehrdeutig
         offen.append(e)
 
@@ -338,7 +346,9 @@ def kategorisiere(neue):
             a = antworten.get(i)
             if a:
                 sicher = a["sicherheit"]
-                e.update(kategorie_id=a["kategorie_id"], bezeichnung=a["bezeichnung"] or e["bezeichnung"],
+                # mehrdeutig (PayPal & Co.): Kategorie nur als Vorschlag, Name bleibt neutral
+                bez = neutraler_name(e.get("haendler_roh")) if e["_mehrdeutig"] else (a["bezeichnung"] or e["bezeichnung"])
+                e.update(kategorie_id=a["kategorie_id"], bezeichnung=bez,
                          kategorisiert_durch="ki", ki_sicherheit=sicher,
                          pruefen=1 if (e["_mehrdeutig"] or sicher < SICHERHEIT_OHNE_PRUEFEN) else 0)
     for e in neue:

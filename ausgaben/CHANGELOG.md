@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.32.5
+
+- Mehrdeutige Händler (PayPal an Privatpersonen & Co.): Die KI schlägt nur noch die Kategorie vor, der Name bleibt neutral „PayPal“ statt eines geratenen Zwecks (z. B. aus früheren Einträgen). Die Einträge landen wie bisher immer in „Prüfen“.
+
 ## 1.32.4
 
 - Einnahmen nachholen: Gutschriften, die eine Einnahme-Kategorie erkennt (Gehalt, Kindergeld …), gelten nicht mehr als Umbuchung, auch wenn ein Umbuchungs-Begriff (z. B. der eigene Name) im Verwendungszweck steht.
