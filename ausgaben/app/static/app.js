@@ -1522,7 +1522,7 @@ async function mehrAnsicht() {
       ${m.banken.offen_nachholen ? `<button id="m-nach"><span class="ic">📋</span>Bankumsätze durchsehen<span class="rechts"><span class="marke pruefen">${m.banken.offen_nachholen}</span></span></button>` : ""}
       <button id="m-dup"><span class="ic">👯</span>Doppelte Einträge finden</button>
       <button id="m-einnahmen"><span class="ic">💶</span>Einnahmen<span class="rechts">${m.einstellungen.einnahmen_erfassen ? "werden erfasst" : "aus"}</span></button>
-      <button id="m-fv"><span class="ic">⚖️</span>Fix &amp; variabel<span class="rechts">pro Monat</span></button>
+      <button id="m-fv"><span class="ic">⚖️</span>Haushaltsbilanz<span class="rechts">Fix, variabel, Einnahmen</span></button>
       <button id="m-wk"><span class="ic">🔁</span>Wiederkehrende Ausgaben<span class="rechts">Abos, Lastschriften</span></button>
       <button id="m-regeln"><span class="ic">🧠</span>Gelernte Zuordnungen</button>
       <button id="m-anteile"><span class="ic">➗</span>Eigenanteile</button>
@@ -1861,7 +1861,7 @@ async function fvJahresvergleich(f) {
 // Gestapelte Monatsbalken: unten Fix, oben Variabel, gestrichelt der Durchschnitt
 function fvDiagramm(daten) {
   const b = Math.round(Math.max(280, Math.min(728, ansicht.clientWidth - 64))), h = 160, unten = 18, oben = 8;
-  const max = Math.max(1, ...daten.map((d) => d.fx + d.va));
+  const max = Math.max(1, ...daten.map((d) => Math.max(d.fx + d.va, d.ein || 0)));
   const n = daten.length, slot = b / n, breite = Math.max(6, Math.min(30, slot * 0.62));
   const y = (w) => (h - unten - oben) * (w / max);
   const echte = daten.filter((d) => !d.zukunft && d.fx + d.va > 0);
@@ -1879,6 +1879,11 @@ function fvDiagramm(daten) {
       <text x="${(i * slot + slot / 2).toFixed(1)}" y="${h - 4}" text-anchor="middle">${esc(d.kurz)}</text>`;
   });
   if (mittel > 0) svg += `<line class="mittel" x1="0" x2="${b}" y1="${(h - unten - y(mittel)).toFixed(1)}" y2="${(h - unten - y(mittel)).toFixed(1)}"/>`;
+  // Einnahmen je Monat als Linie: liegt sie über dem Balken, blieb etwas übrig. Monate ohne Einnahmen unterbrechen sie.
+  const punkte = daten.map((d, i) => (d.ein > 0 && !d.zukunft ? [i * slot + slot / 2, h - unten - y(d.ein)] : null));
+  let pfad = "";
+  punkte.forEach((p, i) => { if (p) pfad += `${punkte[i - 1] ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)} `; });
+  if (pfad) svg += `<path class="ein-linie" d="${pfad.trim()}"/>` + punkte.filter(Boolean).map(([x, yy]) => `<circle class="ein-punkt" cx="${x.toFixed(1)}" cy="${yy.toFixed(1)}" r="3"/>`).join("");
   return svg + "</svg>";
 }
 async function fixVariabelAnsicht() {
@@ -1891,7 +1896,7 @@ async function fixVariabelAnsicht() {
   const laufend = bis >= isoTag(new Date());
   const umlegen = !jahr && f.umlegen; // im Jahr zählen die echten Buchungen
   const monateImZeitraum = jahr ? (laufend ? new Date().getMonth() + 1 : 12) : 1;
-  unterseite("Fix & variabel", `<div class="segment" role="tablist">${["monat", "jahr"].map((e) =>
+  unterseite("Haushaltsbilanz", `<div class="segment" role="tablist">${["monat", "jahr"].map((e) =>
       `<button data-fe="${e}" class="${f.einheit === e ? "aktiv" : ""}">${e === "monat" ? "Monat" : "Jahr"}</button>`).join("")}</div>
     <div class="zeitraum"><button class="rund" id="fv-zurueck" aria-label="Zurück">‹</button>
       <div class="label">${jahr ? f.monat.getFullYear() : `${MONATE[f.monat.getMonth()]} ${f.monat.getFullYear()}`}</div>
@@ -2020,8 +2025,8 @@ async function fixVariabelAnsicht() {
       <div class="fv-kachel"><div class="leise">Variabel</div><div class="fv-wert zahl">${geld(varSumme)}</div><div class="leise">${teil(varSumme)} %${jahr ? ` · Ø ${geld(varSumme / monateImZeitraum)}/Monat` : ""}</div></div>
     </div>
     <div id="fv-ein"></div>
-    <div class="block"><h2>${jahr ? "Pro Monat" : "Letzte 12 Monate"}<span class="leise"><i class="fv-punkt fix"></i>Fix <i class="fv-punkt var"></i>Variabel</span></h2>
-      ${fvDiagramm(diagrammMonate)}<div class="diagramm-info" id="fv-info">Tippe auf einen Monat für Details</div></div>
+    <div class="block"><h2>${jahr ? "Pro Monat" : "Letzte 12 Monate"}<span class="leise fv-legende"><span><i class="fv-punkt fix"></i>Fix</span> <span><i class="fv-punkt var"></i>Variabel</span><span id="fv-legende-ein" hidden> <i class="fv-punkt ein"></i>Einnahmen</span></span></h2>
+      <div id="fv-diagramm">${fvDiagramm(diagrammMonate)}</div><div class="diagramm-info" id="fv-info">Tippe auf einen Monat für Details</div></div>
     ${jahr ? `<div class="block" id="fv-jahre"><h2>Jahresvergleich<span class="leise"><i class="fv-punkt fix"></i>Fix <i class="fv-punkt var"></i>Variabel</span></h2><div class="leer">Lade die letzten Jahre …</div></div>` : ""}
     <p class="leise" style="font-size:13px;margin:6px 4px">Zusammen ${geld(gesamt)}${laufend ? " bis heute" : ""}${jahr ? `, Ø ${geld(gesamt / monateImZeitraum)} pro Monat${laufend ? ` (${monateImZeitraum} ${monateImZeitraum === 1 ? "Monat" : "Monate"})` : ""}` : umlegen ? ", seltene Fixkosten als Monatsanteil" : ""}.</p>
     ${jahr ? "" : `<div class="mehr-liste">${checkZeile("fv-umlegen", f.umlegen, "Vierteljährliche und jährliche Kosten auf die Monate verteilen")}</div>`}
@@ -2038,6 +2043,13 @@ async function fixVariabelAnsicht() {
     const dVon = isoTag(diagrammMonate[0].m), dBis = isoTag(new Date(diagrammMonate[11].m.getFullYear(), diagrammMonate[11].m.getMonth() + 1, 0));
     try { [ein] = await Promise.all([api("einnahmen?" + qs({ von: dVon < von ? dVon : von, bis: dBis > bis ? dBis : bis }))]); } catch (_) { return; }
     for (const r of ein.reihe) einJeMonat.set(r.periode, r.summe);
+    // Einnahmen-Linie ins Diagramm (nur wenn es in den 12 Monaten Einnahmen gab)
+    for (const d of diagrammMonate) d.ein = einJeMonat.get(isoTag(d.m).slice(0, 7)) || 0;
+    if (diagrammMonate.some((d) => d.ein > 0) && $("#fv-diagramm")) {
+      $("#fv-diagramm").innerHTML = fvDiagramm(diagrammMonate);
+      $("#fv-legende-ein").hidden = false;
+      diagrammKlicks();
+    }
     const imZeitraum = ein.reihe.filter((r) => r.periode >= von.slice(0, 7) && r.periode <= bis.slice(0, 7)).reduce((x, r) => x + r.summe, 0);
     // Ø der letzten 12 Monate: nur volle Monate mit Einnahmen, Fix/Variabel aus denselben Monaten
     const jetztM = isoTag(new Date()).slice(0, 7);
@@ -2070,13 +2082,15 @@ async function fixVariabelAnsicht() {
     } else if (!imZeitraum) return;
     el.innerHTML = `<div class="block">${html}</div>`;
   })();
-  $$("#fv-inhalt .fv-diagramm .fvbar").forEach((r) => (r.onclick = () => {
+  const diagrammKlicks = () => $$("#fv-inhalt .fv-diagramm .fvbar").forEach((r) => (r.onclick = () => {
     const d = diagrammMonate[+r.dataset.i];
     $$("#fv-inhalt .fv-diagramm .fvbar").forEach((x) => x.classList.toggle("gewaehlt", x === r));
     const einM = einJeMonat.get(isoTag(d.m).slice(0, 7));
-    $("#fv-info").innerHTML = `${esc(d.label)}: Fix <b class="zahl">${geld(d.fx)}</b> · Variabel <b class="zahl">${geld(d.va)}</b>${einM ? ` · Einnahmen <b class="zahl gut-text">${geld(einM)}</b>` : ""}${!d.zukunft && (jahr || !d.aktiv) ? ' <button class="knopf zweit klein" style="margin-left:6px">Öffnen</button>' : ""}`;
+    const rest = einM ? einM - d.fx - d.va : 0;
+    $("#fv-info").innerHTML = `${esc(d.label)}: Fix <b class="zahl">${geld(d.fx)}</b> · Variabel <b class="zahl">${geld(d.va)}</b>${einM ? ` · Einnahmen <b class="zahl gut-text">${geld(einM)}</b><br>${rest >= 0 ? `Übrig: <b class="zahl gut-text">${geld(rest)}</b>` : `Mehr ausgegeben: <b class="zahl" style="color:var(--pruefen)">${geld(-rest)}</b>`}` : ""}${!d.zukunft && (jahr || !d.aktiv) ? ' <button class="knopf zweit klein" style="margin-left:6px">Öffnen</button>' : ""}`;
     $("#fv-info button")?.addEventListener("click", () => { f.einheit = "monat"; f.monat = d.m; fixVariabelAnsicht(); });
   }));
+  diagrammKlicks();
   $("#fv-umlegen")?.addEventListener("change", (ev) => { f.umlegen = ev.target.checked; fixVariabelAnsicht(); });
   const alleBuchungen = (name) => { sheetSchliessen(); Object.assign(S.suche, { q: name, kategorie: "", konto: "", pruefen: false, offen: false, von: jahr ? von : "", bis: jahr ? bis : "", sortierung: "" }); tabWechseln("eintraege"); };
   const eintragOeffnen = (id) => { const e = alle.find((x) => x.id === id); if (e) { sheetSchliessen(); erfassen(e); } };
@@ -2243,8 +2257,8 @@ function kategorieBearbeiten(k, zurueck = kategorienVerwalten, vorgabe = {}) {
     ${checkZeile("einnahme", !!d.einnahme, "<b>Einnahme-Kategorie</b> – z. B. Gehalt, Elterngeld, Kindergeld. Zählt nie als Ausgabe, sondern getrennt als Einnahme.")}
     <label class="feld" id="begriffe-feld" ${d.einnahme ? "" : "hidden"}><span>Bank-Gutschriften erkennen an (Komma-getrennt, z. B. Absender oder Verwendungszweck)</span><input id="begriffe" value="${esc(d.begriffe || "")}" placeholder="z. B. gehalt, lohn, familienkasse" autocapitalize="off"></label>
     <p class="leise" id="begriffe-info" style="font-size:12.5px;margin:-4px 4px 10px" ${d.einnahme ? "" : "hidden"}>Gutschriften ohne passenden Begriff (z. B. Rückzahlungen von Freunden) werden nicht übernommen.</p>
-    <div id="fix-zeile" ${d.einnahme ? "hidden" : ""}>${checkZeile("kfix", !!d.fix, "<b>Immer als Fixkosten zählen</b> – in „Fix &amp; variabel“ zählt jeder Eintrag dieser Kategorie als fix, z. B. Miete oder Kredit.")}</div>
-    ${checkZeile("ausblenden", !!d.ausblenden, "<b>In Auswertungen ausblenden</b> – zählt nicht in Übersicht, Verlauf, Fix &amp; variabel und den Home-Assistant-Sensoren. Unter „Einträge“ bleibt alles sichtbar.")}
+    <div id="fix-zeile" ${d.einnahme ? "hidden" : ""}>${checkZeile("kfix", !!d.fix, "<b>Immer als Fixkosten zählen</b> – in der Haushaltsbilanz zählt jeder Eintrag dieser Kategorie als fix, z. B. Miete oder Kredit.")}</div>
+    ${checkZeile("ausblenden", !!d.ausblenden, "<b>In Auswertungen ausblenden</b> – zählt nicht in Übersicht, Verlauf, Haushaltsbilanz und den Home-Assistant-Sensoren. Unter „Einträge“ bleibt alles sichtbar.")}
     ${!neu ? `<label style="display:flex;gap:8px;align-items:center;margin:10px 2px"><input type="checkbox" id="archiviert" ${d.archiviert ? "checked" : ""}> Archiviert</label>
     <label class="feld"><span>Zusammenführen: alle ${k.anzahl} Einträge verschieben nach …</span><select id="ziel"><option value="">–</option>${S.meta.kategorien.filter((x) => x.id !== k.id).map((x) => `<option value="${x.id}">${esc(x.icon)} ${esc(x.name)}</option>`).join("")}</select></label>` : ""}`);
   let farbe = d.farbe;

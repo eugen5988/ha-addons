@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.34.0
+
+- „Fix & variabel“ heißt jetzt „Haushaltsbilanz“, weil dort auch die Einnahmen stehen.
+- Diagramm „Letzte 12 Monate“: Die Einnahmen je Monat sind als Linie über den Balken eingezeichnet. Liegt die Linie über dem Balken, blieb etwas übrig. Beim Antippen eines Monats steht zusätzlich, was übrig blieb oder wie viel mehr ausgegeben wurde.
+
 ## 1.33.0
 
 - Einträge: Bei aktiver Suche oder aktivem Filter steht unter der Summe „Kategorie für alle … Einträge ändern“. Alle Treffer lassen sich so in eine Kategorie verschieben, auf Wunsch in eine neu angelegte; danach lässt sich das rückgängig machen.
