@@ -72,4 +72,12 @@ with TestClient(app) as c:
     pruef("Fix-Schalter abwählbar", k["fix"] == 0 and k["icon"] == "🔑")
     k = c.put(f"/api/kategorien/{kats['Gehalt']['id']}", headers=H, json={"fix": 1}).json()
     pruef("Einnahme-Kategorie nie fix", k["fix"] == 0)
+
+    # Reihenfolge per Ziehen
+    ids = [k["id"] for k in c.get("/api/meta", headers=H).json()["kategorien"] if not k["archiviert"]]
+    neu = [ids[2], ids[0], ids[1]] + ids[3:]
+    pruef("Reihenfolge gesichert", c.post("/api/kategorien/reihenfolge", headers=H, json={"ids": neu}).status_code == 200)
+    jetzt = [k["id"] for k in c.get("/api/meta", headers=H).json()["kategorien"] if not k["archiviert"]]
+    pruef("Meta liefert neue Reihenfolge", jetzt[:3] == neu[:3])
+    pruef("Leere Reihenfolge abgelehnt", c.post("/api/kategorien/reihenfolge", headers=H, json={"ids": []}).status_code == 422)
 print("Alle Diagnose-Tests bestanden")

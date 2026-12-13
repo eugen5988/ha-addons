@@ -1126,6 +1126,7 @@ function erfassen(e = null) {
     $$("#katgitter button").forEach((x) => x.classList.toggle("aktiv", x === b));
   };
   $$("#katgitter button[data-k]").forEach((b) => (b.onclick = () => katWaehlen(b)));
+  sortierbar($("#katgitter"), "button[data-k]", reihenfolgeSichern);
   // Neue Kategorie direkt hier anlegen, ohne die Erfassung zu verlassen
   const knForm = $("#kat-neu-form");
   $("#kat-neu").onclick = () => {
@@ -2235,15 +2236,90 @@ async function einnahmenEinstellungen() {
   $$("[data-nb]").forEach((x) => (x.onclick = () => nachholenStarten(banken.find((b) => b.id === +x.dataset.nb), true)));
 }
 
+// Gedrückt halten und ziehen: Reihenfolge ändern (Kategorien-Liste und Kategorie-Raster beim Erfassen).
+// Kurzes Tippen und Scrollen bleiben unverändert; erst nach ~0,45 s ruhigem Halten hebt sich das Element an.
+function sortierbar(behaelter, auswahl, beiEnde) {
+  if (!behaelter) return;
+  let el = null, timer = 0, start = null, zieht = false, versatz = [0, 0], punkt = [0, 0], scrollRahmen = 0, klickWeg = false;
+  const scrollEltern = (x) => { for (let p = x.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) return p; } return document.scrollingElement; };
+  const verschieben = () => {
+    const r = el.getBoundingClientRect(), [tx, ty] = el._t || [0, 0];
+    const natX = r.left - tx, natY = r.top - ty;
+    el._t = [punkt[0] - versatz[0] - natX, punkt[1] - versatz[1] - natY];
+    el.style.transform = `translate(${el._t[0]}px, ${el._t[1]}px) scale(1.04)`;
+  };
+  const ziel = () => {
+    el.style.pointerEvents = "none";
+    const unter = document.elementFromPoint(punkt[0], punkt[1])?.closest(auswahl);
+    el.style.pointerEvents = "";
+    if (!unter || unter === el || !behaelter.contains(unter) || unter.parentElement !== el.parentElement) return;
+    const alle = [...el.parentElement.children];
+    el.parentElement.insertBefore(el, alle.indexOf(el) < alle.indexOf(unter) ? unter.nextSibling : unter);
+    verschieben();
+  };
+  const autoScroll = () => {
+    if (!zieht) return;
+    const sc = scrollEltern(el), r = sc === document.scrollingElement ? { top: 0, bottom: innerHeight } : sc.getBoundingClientRect();
+    const d = punkt[1] < r.top + 60 ? -8 : punkt[1] > r.bottom - 60 ? 8 : 0;
+    if (d) { sc.scrollTop += d; verschieben(); ziel(); }
+    scrollRahmen = requestAnimationFrame(autoScroll);
+  };
+  const beenden = (abbruch) => {
+    clearTimeout(timer);
+    if (zieht) {
+      cancelAnimationFrame(scrollRahmen);
+      el.classList.remove("zieht"); el.style.transform = ""; el._t = null;
+      behaelter.classList.remove("sortiert");
+      klickWeg = true; setTimeout(() => (klickWeg = false), 350);
+      if (!abbruch) beiEnde([...behaelter.querySelectorAll(auswahl)].map((x) => x.dataset.k));
+    }
+    zieht = false; el = null; start = null;
+  };
+  behaelter.addEventListener("pointerdown", (ev) => {
+    const x = ev.target.closest(auswahl);
+    if (!x || !behaelter.contains(x) || ev.button > 0) return;
+    el = x; start = [ev.clientX, ev.clientY]; punkt = [...start];
+    timer = setTimeout(() => {
+      zieht = true;
+      const r = el.getBoundingClientRect();
+      versatz = [start[0] - r.left, start[1] - r.top];
+      el.classList.add("zieht"); behaelter.classList.add("sortiert");
+      navigator.vibrate?.(12);
+      verschieben(); autoScroll();
+    }, 450);
+  });
+  behaelter.addEventListener("pointermove", (ev) => {
+    if (!el) return;
+    punkt = [ev.clientX, ev.clientY];
+    if (!zieht) { if (Math.hypot(punkt[0] - start[0], punkt[1] - start[1]) > 8) beenden(true); return; }
+    verschieben(); ziel();
+  });
+  // Während des Ziehens nicht scrollen (iOS braucht dafür einen nicht-passiven touchmove)
+  behaelter.addEventListener("touchmove", (ev) => { if (zieht) ev.preventDefault(); }, { passive: false });
+  behaelter.addEventListener("pointerup", () => beenden(false));
+  behaelter.addEventListener("pointercancel", () => beenden(!zieht));
+  behaelter.addEventListener("contextmenu", (ev) => { if (el) ev.preventDefault(); });
+  behaelter.addEventListener("click", (ev) => { if (klickWeg) { ev.preventDefault(); ev.stopImmediatePropagation(); } }, true);
+}
+async function reihenfolgeSichern(ids) {
+  try {
+    await api("kategorien/reihenfolge", { method: "POST", body: { ids: ids.map(Number) } });
+    const pos = new Map(ids.map((id, i) => [+id, i]));
+    S.meta.kategorien.forEach((k) => { if (pos.has(k.id)) k.sortierung = (pos.get(k.id) + 1) * 10; });
+    S.meta.kategorien.sort((a, b) => (a.archiviert - b.archiviert) || (a.sortierung - b.sortierung) || a.name.localeCompare(b.name, "de"));
+    try { localStorage.setItem(META_KEY, JSON.stringify(S.meta)); } catch (_) { /* egal */ }
+  } catch (err) { toast(err.offline ? "Reihenfolge ändern geht nur mit Verbindung" : err.message); }
+}
 function kategorienVerwalten() {
   const m = S.meta;
   unterseite("Kategorien", `<div class="knopfreihe" style="margin:0 0 6px"><button class="knopf" id="neu">Neue Kategorie</button></div>
-    ${[["Ausgaben", m.kategorien.filter((k) => !k.einnahme)], ["Einnahmen", m.kategorien.filter((k) => k.einnahme)]].map(([titel, liste]) => liste.length ? `
+    <div id="kat-listen">${[["Ausgaben", m.kategorien.filter((k) => !k.einnahme)], ["Einnahmen", m.kategorien.filter((k) => k.einnahme)]].map(([titel, liste]) => liste.length ? `
     <div class="abschnitt">${titel}</div>
-    <div class="mehr-liste">${liste.map((k) => `<button data-k="${k.id}" style="${k.archiviert ? "opacity:.5" : ""}"><span class="ic" style="${icFarbe(k.farbe)}">${esc(k.icon)}</span>${esc(k.name)}<span class="rechts">${k.anzahl.toLocaleString("de-DE")}${k.ausblenden ? ", ausgeblendet" : ""}${k.archiviert ? ", archiviert" : ""}</span></button>`).join("")}</div>` : "").join("")}
-    <p class="leise" style="font-size:13px;margin:10px 4px">Die Beschreibung hilft der KI beim Einordnen. Archivierte Kategorien bleiben in alten Einträgen erhalten, tauchen aber nicht mehr bei der Erfassung auf.</p>`);
+    <div class="mehr-liste">${liste.map((k) => `<button data-k="${k.id}" style="${k.archiviert ? "opacity:.5" : ""}"><span class="ic" style="${icFarbe(k.farbe)}">${esc(k.icon)}</span>${esc(k.name)}<span class="rechts">${k.anzahl.toLocaleString("de-DE")}${k.ausblenden ? ", ausgeblendet" : ""}${k.archiviert ? ", archiviert" : ""}</span></button>`).join("")}</div>` : "").join("")}</div>
+    <p class="leise" style="font-size:13px;margin:10px 4px">Gedrückt halten und ziehen ändert die Reihenfolge – auch beim Erfassen. Die Beschreibung hilft der KI beim Einordnen. Archivierte Kategorien bleiben in alten Einträgen erhalten, tauchen aber nicht mehr bei der Erfassung auf.</p>`);
   $("#neu").onclick = () => kategorieBearbeiten(null);
   $$("[data-k]").forEach((b) => (b.onclick = () => kategorieBearbeiten(kat(+b.dataset.k))));
+  sortierbar($("#kat-listen"), ".mehr-liste > button[data-k]", reihenfolgeSichern);
 }
 function kategorieBearbeiten(k, zurueck = kategorienVerwalten, vorgabe = {}) {
   const neu = !k;

@@ -464,3 +464,8 @@ html.mit-offline-leiste #ansicht { padding-bottom: calc(130px + var(--unten-leis
 .fv-punkt.ein { width: 14px; height: 3px; border-radius: 2px; vertical-align: 3px; background: var(--einnahme-linie); }
 .fv-legende { text-align: right; }
 .fv-legende > span { white-space: nowrap; }
+
+/* Kategorien per Gedrückthalten verschieben */
+.katgitter button[data-k], .mehr-liste > button[data-k] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.zieht { position: relative; z-index: 60; box-shadow: 0 10px 28px rgba(0, 0, 0, .22); border-radius: 12px; transition: none !important; background: var(--flaeche) !important; }
+.sortiert button[data-k]:not(.zieht) { transition: transform .15s; }
