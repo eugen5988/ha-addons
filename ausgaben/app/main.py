@@ -517,6 +517,17 @@ def kategorie_aendern(kid: int, d: dict = Body(...)):
     return db.q1("SELECT * FROM kategorien WHERE id=?", (kid,))
 
 
+@app.post("/api/kategorien/reihenfolge")
+def kategorien_reihenfolge(d: dict = Body(...)):
+    """Neue Reihenfolge per Ziehen: {"ids": [...]} in gewünschter Reihenfolge → sortierung 10, 20, 30 …"""
+    ids = [int(i) for i in d.get("ids") or []]
+    if not ids:
+        raise HTTPException(422, "Keine Kategorien angegeben")
+    db.transaktion(lambda c: c.executemany("UPDATE kategorien SET sortierung=? WHERE id=?",
+                                           [((n + 1) * 10, i) for n, i in enumerate(ids)]))
+    return {"anzahl": len(ids)}
+
+
 @app.post("/api/eintraege/kategorie")
 def eintraege_kategorie_setzen(d: dict = Body(...)):
     """Massenänderung: alle Einträge, die der Filter der Liste trifft, in eine Kategorie verschieben.

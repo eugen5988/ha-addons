@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.35.0
+
+- Kategorien lassen sich per Gedrückthalten und Ziehen sortieren – im Raster beim Erfassen und unter Mehr → Kategorien. Kurzes Tippen wählt bzw. öffnet weiterhin; die Reihenfolge gilt überall und auf allen Geräten.
+
 ## 1.34.0
 
 - „Fix & variabel“ heißt jetzt „Haushaltsbilanz“, weil dort auch die Einnahmen stehen.
