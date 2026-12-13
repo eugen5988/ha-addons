@@ -13,11 +13,12 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import aktualisierung, anteile, auswertung, beleg, db, tls, export, fints_sync, kategorisierung, ki_nutzung, next_import, tr_sync, waehrung
+from . import aktualisierung, anteile, auswertung, beleg, db, diagnose, tls, export, fints_sync, kategorisierung, ki_nutzung, next_import, tr_sync, waehrung
 from .einstellungen import optionen
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("ausgaben")
+diagnose.protokoll_einrichten()  # letzte Protokollzeilen für die Diagnose-Datei
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 INGRESS_IP = "172.30.32.2"
 _sensor_flag = asyncio.Event()
@@ -492,11 +493,11 @@ def kategorie_anlegen(d: dict = Body(...)):
         raise HTTPException(422, "Name fehlt")
     if db.q1("SELECT id FROM kategorien WHERE name=?", (name,)):
         raise HTTPException(409, "Kategorie gibt es schon")
-    kid, _ = db.x("INSERT INTO kategorien(name, icon, farbe, beschreibung, sortierung, ausblenden, einnahme, begriffe) "
-                  "VALUES (?,?,?,?,?,?,?,?)",
+    kid, _ = db.x("INSERT INTO kategorien(name, icon, farbe, beschreibung, sortierung, ausblenden, einnahme, begriffe, fix) "
+                  "VALUES (?,?,?,?,?,?,?,?,?)",
                   (name, d.get("icon") or "🏷️", d.get("farbe") or "#6B7A8F", d.get("beschreibung") or "",
                    int(d.get("sortierung") or 500), int(bool(d.get("ausblenden"))), int(bool(d.get("einnahme"))),
-                   _begriffe(d.get("begriffe"))))
+                   _begriffe(d.get("begriffe")), int(bool(d.get("fix")) and not d.get("einnahme"))))
     return db.q1("SELECT * FROM kategorien WHERE id=?", (kid,))
 
 
@@ -505,15 +506,40 @@ def kategorie_aendern(kid: int, d: dict = Body(...)):
     alt = db.q1("SELECT * FROM kategorien WHERE id=?", (kid,))
     if not alt:
         raise HTTPException(404, "Kategorie nicht gefunden")
-    felder = ("name", "icon", "farbe", "beschreibung", "sortierung", "archiviert", "ausblenden", "einnahme", "begriffe")
+    felder = ("name", "icon", "farbe", "beschreibung", "sortierung", "archiviert", "ausblenden", "einnahme", "begriffe", "fix")
     neu = {**alt, **{k: d[k] for k in felder if k in d}}
     db.x("UPDATE kategorien SET name=?, icon=?, farbe=?, beschreibung=?, sortierung=?, archiviert=?, ausblenden=?, "
-         "einnahme=?, begriffe=? WHERE id=?",
+         "einnahme=?, begriffe=?, fix=? WHERE id=?",
          (neu["name"].strip(), neu["icon"], neu["farbe"], neu["beschreibung"], int(neu["sortierung"]),
           int(bool(neu["archiviert"])), int(bool(neu["ausblenden"])), int(bool(neu["einnahme"])),
-          _begriffe(neu.get("begriffe")), kid))
+          _begriffe(neu.get("begriffe")), int(bool(neu.get("fix")) and not neu["einnahme"]), kid))
     sensoren_aktualisieren()
     return db.q1("SELECT * FROM kategorien WHERE id=?", (kid,))
+
+
+@app.post("/api/eintraege/kategorie")
+def eintraege_kategorie_setzen(d: dict = Body(...)):
+    """Massenänderung: alle Einträge, die der Filter der Liste trifft, in eine Kategorie verschieben.
+    {"filter": {...wie /api/eintraege...}, "kategorie_id": n} → {"anzahl", "vorher": [[id, alte_kategorie], ...]}
+    {"vorher": [[id, kategorie], ...]} macht eine Änderung rückgängig."""
+    if d.get("vorher") is not None:
+        zeilen = [(None if k is None else int(k), int(i)) for i, k in d["vorher"]]
+        db.transaktion(lambda c: c.executemany("UPDATE eintraege SET kategorie_id=? WHERE id=?", zeilen))
+        sensoren_aktualisieren()
+        return {"anzahl": len(zeilen)}
+    f = {k: v for k, v in (d.get("filter") or {}).items() if v not in ("", None, False)}
+    if not any(f.get(k) for k in ("q", "kategorie", "konto", "von", "bis", "pruefen", "offen")):
+        raise HTTPException(422, "Ohne Suche oder Filter würden alle Einträge geändert – bitte erst filtern")
+    ziel = db.q1("SELECT id FROM kategorien WHERE id=?", (int(d.get("kategorie_id") or 0),))
+    if not ziel:
+        raise HTTPException(404, "Kategorie nicht gefunden")
+    where, args = auswertung.filter_sql(f)
+    vorher = db.q(f"SELECT e.id, e.kategorie_id FROM eintraege e LEFT JOIN kategorien k ON k.id=e.kategorie_id "
+                  f"WHERE {where}", args)
+    ids = [(ziel["id"], v["id"]) for v in vorher if v["kategorie_id"] != ziel["id"]]
+    db.transaktion(lambda c: c.executemany("UPDATE eintraege SET kategorie_id=? WHERE id=?", ids))
+    sensoren_aktualisieren()
+    return {"anzahl": len(ids), "vorher": [[v["id"], v["kategorie_id"]] for v in vorher if v["kategorie_id"] != ziel["id"]]}
 
 
 @app.post("/api/kategorien/{kid}/zusammenfuehren")
@@ -885,6 +911,22 @@ def export_datei(request: Request):
     return Response(export.xlsx(p),
                     media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="ausgaben_{stempel}.xlsx"'})
+
+
+@app.post("/api/diagnose")
+def diagnose_datei(d: dict = Body(default={})):
+    """Diagnose-Datei (JSON) mit Einträgen, Einstellungen und Protokoll – ohne Zugangsdaten."""
+    jahre = d.get("jahre")
+    text = diagnose.erstellen(client=d.get("app") or {}, jahre=int(jahre) if jahre else None,
+                              notizen=d.get("notizen", True) is not False, version=addon_version())
+    name = f"ausgaben_diagnose_{datetime.now().strftime('%Y-%m-%d_%H%M')}.json"
+    if d.get("ablage"):
+        os.makedirs("/share/ausgaben", exist_ok=True)
+        with open(f"/share/ausgaben/{name}", "w", encoding="utf-8") as f:
+            f.write(text)
+        return {"pfad": f"/share/ausgaben/{name}"}
+    return Response(text, media_type="application/json; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
 
 @app.get("/api/kurs")

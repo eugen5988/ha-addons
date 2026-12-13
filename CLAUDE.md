@@ -33,6 +33,11 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - `fints_sync.py` – DKB, comdirect, andere über python-fints (Jobs mit TAN/App-Freigabe, Nachholen)
 - Mehr → Info → „Version & Änderungen“ liest `config.yaml` und `CHANGELOG.md` (im Image per Dockerfile kopiert); Changelog-Punkte als `- ` unter `## Version`.
 - `aktualisierung.py` – Updates aus der App über Core (`homeassistant.update_entity` = Store-Reload, `update.install`); der Supervisor verbietet Selbst-Updates direkt
+- `diagnose.py` – Diagnose-Datei (`POST /api/diagnose`, Mehr → Info): Einträge, Einstellungen, Protokoll (Ringpuffer);
+  Zugangsdaten werden entfernt und zusätzlich überall im Text ersetzt, IBANs gekürzt. Neue geheime Einstellungen in
+  `GEHEIME_EINSTELLUNGEN` eintragen!
+- `kategorien.fix=1`: Kategorie zählt in „Fix & variabel“ immer als fix (`katFix` in `app.js`); Massenänderung über
+  `POST /api/eintraege/kategorie` (Filter wie die Liste, Rückgängig per `vorher`)
 - `next_import.py`, `export.py`, `auswertung.py`, `waehrung.py`, `einstellungen.py`
 - `static/` – Web-App ohne Build-Schritt (`index.html`, `app.js`, `app.css`, Symbole)
 
@@ -65,6 +70,7 @@ python tests/test_banken.py
 python tests/test_bargeld.py
 python tests/test_ausblenden.py
 python tests/test_einnahmen.py
+python tests/test_diagnose.py
 python tests/test_whatsapp_archiv.py
 ```
 

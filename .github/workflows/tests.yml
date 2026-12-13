@@ -21,3 +21,4 @@ jobs:
       - run: python tests/test_bargeld.py
       - run: python tests/test_ausblenden.py
       - run: python tests/test_einnahmen.py
+      - run: python tests/test_diagnose.py
