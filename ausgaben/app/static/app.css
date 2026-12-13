@@ -14,6 +14,7 @@
   --pruefen: #A3461F;
   --pruefen-zart: #F6E4DA;
   --gutschrift: #2E7D5B;
+  --einnahme-linie: #C98200;
   --auf-akzent: #FFFFFF;
   --radius-gross: 22px;
   --radius: 14px;
@@ -37,6 +38,7 @@
     --pruefen: #F08A5D;
     --pruefen-zart: #3A2519;
     --gutschrift: #6FD0A4;
+    --einnahme-linie: #F2B33D;
     --auf-akzent: #08130F;
     color-scheme: dark;
   }
@@ -455,3 +457,10 @@ html.mit-offline-leiste #ansicht { padding-bottom: calc(130px + var(--unten-leis
 
 /* Massenänderung unter der Summenzeile (Einträge mit Suche/Filter) */
 .massen-knopf { display: block; margin: 2px 4px 6px auto; padding: 4px 0; background: none; border: 0; color: var(--akzent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+
+/* Haushaltsbilanz: Einnahmen als Linie über den Balken */
+.fv-diagramm .ein-linie { fill: none; stroke: var(--einnahme-linie); stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+.fv-diagramm .ein-punkt { fill: var(--einnahme-linie); stroke: var(--flaeche); stroke-width: 1.5; pointer-events: none; }
+.fv-punkt.ein { width: 14px; height: 3px; border-radius: 2px; vertical-align: 3px; background: var(--einnahme-linie); }
+.fv-legende { text-align: right; }
+.fv-legende > span { white-space: nowrap; }
