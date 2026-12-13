@@ -810,6 +810,7 @@ async function eintraegeAnsicht() {
         <select class="chip ${s.konto ? "aktiv" : ""}" id="f-konto"><option value="">Alle Konten</option>${S.meta.konten.map((k) => `<option value="${k.id}" ${String(k.id) === String(s.konto) ? "selected" : ""}>${esc(k.name)}</option>`).join("")}</select>
       </div>
       <div class="summenzeile"><span id="anzahl"></span><span id="summe" class="zahl"></span></div>
+      <button class="massen-knopf" id="massen" hidden></button>
       <div class="offline-hinweis" id="offline-hinweis" hidden></div>
     </div>
     <div id="liste"></div>
@@ -853,8 +854,9 @@ function kategorieFilterWaehlen() {
 }
 // Auswahlfenster für den Kategorie-Filter (Einträge, Verlauf): eine Zeile je Kategorie mit Anzahl, Suche ab 11
 function einnahmeIds() { return S.meta.kategorien.filter((k) => k.einnahme).map((k) => k.id).join(","); }
-function kategorieAuswahl(aktuell, beiWahl, nurAusgaben = false) {
-  const sichtbar = (k) => (!k.archiviert && k.anzahl > 0) || String(k.id) === String(aktuell);
+function kategorieAuswahl(aktuell, beiWahl, nurAusgaben = false, opt = {}) {
+  // opt.ziel: Auswahl eines Ziels (alle aktiven Kategorien, ohne „Alle Kategorien“); opt.neu: „Neue Kategorie“ anbieten
+  const sichtbar = (k) => opt.ziel ? !k.archiviert : (!k.archiviert && k.anzahl > 0) || String(k.id) === String(aktuell);
   const ausgaben = S.meta.kategorien.filter((k) => sichtbar(k) && !k.einnahme);
   const einnahmen = nurAusgaben ? [] : S.meta.kategorien.filter((k) => sichtbar(k) && k.einnahme);
   const zeile = (wert, inhalt, n, kat = true) => {
@@ -864,12 +866,14 @@ function kategorieAuswahl(aktuell, beiWahl, nurAusgaben = false) {
   const katZeile = (k) => zeile(k.id, `${esc(k.icon)} ${esc(k.name)}${k.ausblenden ? ' <small class="leise">· ausgeblendet</small>' : ""}`, k.anzahl);
   const gruppen = einnahmen.length
     ? `<div class="abschnitt kf-gruppe">Ausgaben</div><div class="mehr-liste">${ausgaben.map(katZeile).join("")}</div>
-       <div class="abschnitt kf-gruppe">Einnahmen</div><div class="mehr-liste">${zeile(einnahmeIds(), "💶 Alle Einnahmen", einnahmen.reduce((x, k) => x + (k.anzahl || 0), 0), false)}${einnahmen.map(katZeile).join("")}</div>`
+       <div class="abschnitt kf-gruppe">Einnahmen</div><div class="mehr-liste">${opt.ziel ? "" : zeile(einnahmeIds(), "💶 Alle Einnahmen", einnahmen.reduce((x, k) => x + (k.anzahl || 0), 0), false)}${einnahmen.map(katZeile).join("")}</div>`
     : `<div class="mehr-liste">${ausgaben.map(katZeile).join("")}</div>`;
-  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Kategorie</h3><span style="width:60px"></span></div>
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>${esc(opt.titel || "Kategorie")}</h3><span style="width:60px"></span></div>
     ${ausgaben.length + einnahmen.length > 10 ? '<div class="suchfeld" style="margin:0 0 10px"><input id="kf-q" type="search" placeholder="Kategorie suchen" autocomplete="off"></div>' : ""}
-    <div id="kf-liste"><div class="mehr-liste">${zeile("", "Alle Kategorien", null, false)}</div>${gruppen}</div>`);
+    <div id="kf-liste">${opt.ziel ? "" : `<div class="mehr-liste">${zeile("", "Alle Kategorien", null, false)}</div>`}
+      ${opt.neu ? `<div class="mehr-liste"><button id="kf-neu"><span class="ic">＋</span>Neue Kategorie anlegen</button></div>` : ""}${gruppen}</div>`);
   $$("#sheet [data-kf]").forEach((b) => (b.onclick = () => { sheetSchliessen(); beiWahl(b.dataset.kf); }));
+  $("#kf-neu")?.addEventListener("click", () => { sheetSchliessen(); opt.neu(); });
   $("#kf-q")?.addEventListener("input", (ev) => {
     const q = ev.target.value.trim().toLowerCase();
     $$("#kf-liste [data-kf]").forEach((b) => { b.hidden = !!q && (b.dataset.name == null || !b.dataset.name.includes(q)); });
@@ -951,8 +955,42 @@ async function listeLaden() {
     + (r.summe < 0 ? `<span class="gut">+${geld(-r.summe)}</span>` : geld(r.summe)); // nur Einnahmen/Erstattungen gefiltert
   $("#liste").innerHTML = eintragsListe(S.liste.eintraege, s.sortierung !== "betrag");
   listeKlicks($("#liste"), S.liste.eintraege);
-  if (!s.q && !s.kategorie && !s.konto && !s.pruefen && !s.offen && !s.von && !s.bis) wartendeEinbauen($("#liste"));
+  const gefiltert = !!(s.q || s.kategorie || s.konto || s.pruefen || s.offen || s.von || s.bis);
+  if (!gefiltert) wartendeEinbauen($("#liste"));
   $("#mehr-laden").hidden = S.liste.fertig;
+  const massen = $("#massen");
+  if (massen) {
+    massen.hidden = !gefiltert || !r.anzahl || !!r.offline;
+    massen.textContent = `Kategorie für ${r.anzahl === 1 ? "diesen Eintrag" : `alle ${r.anzahl.toLocaleString("de-DE")} Einträge`} ändern …`;
+    massen.onclick = () => massenKategorie(r.anzahl);
+  }
+}
+// Alle Treffer der aktuellen Suche bzw. Filter in eine andere Kategorie verschieben (mit Rückgängig)
+function massenKategorie(anzahl) {
+  const s = S.suche;
+  const filter = { q: s.q, kategorie: s.kategorie, konto: s.konto, pruefen: s.pruefen ? 1 : "", offen: s.offen ? 1 : "", von: s.von, bis: s.bis,
+    einnahmen: S.meta.einstellungen.einnahmen_eintraege === false ? 0 : "" };
+  const text = anzahl === 1 ? "1 Eintrag" : `${anzahl.toLocaleString("de-DE")} Einträge`;
+  const ausfuehren = (kid) => {
+    const k = kat(+kid);
+    if (!k) return;
+    sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Kategorie ändern</h3><span style="width:60px"></span></div>
+      <p style="font-size:15px;margin:4px 4px 12px">${text}${s.q ? ` mit „${esc(s.q)}“` : ""} nach <b>${esc(k.icon)} ${esc(k.name)}</b> verschieben?</p>
+      ${s.q ? `<p class="leise" style="font-size:13px;margin:0 4px 12px">Die Suche trifft Bezeichnung, Händler, Notiz und Kategorie-Namen. Prüfe die Liste vorher – z. B. findet „miete“ auch „Mieterverein“ oder „Garagenmiete“.</p>` : ""}
+      <div class="knopfreihe"><button class="knopf" id="mk-ok">Verschieben</button></div>`);
+    $("#mk-ok").onclick = async (ev) => {
+      ev.currentTarget.disabled = true;
+      try {
+        const r = await api("eintraege/kategorie", { method: "POST", body: { filter, kategorie_id: k.id } });
+        sheetSchliessen(); await metaLaden(); S._zweiJahre = S._zehnJahre = null; listeNeu();
+        toast(`${r.anzahl.toLocaleString("de-DE")} ${r.anzahl === 1 ? "Eintrag" : "Einträge"} nach „${k.name}“ verschoben`, r.anzahl ? { label: "Rückgängig", fn: async () => {
+          try { await api("eintraege/kategorie", { method: "POST", body: { vorher: r.vorher } }); await metaLaden(); S._zweiJahre = S._zehnJahre = null; listeNeu(); toast("Rückgängig gemacht"); }
+          catch (err) { toast(err.message); }
+        } } : null);
+      } catch (err) { toast(err.message); }
+    };
+  };
+  kategorieAuswahl(null, ausfuehren, false, { titel: `${text} verschieben`, ziel: true, neu: () => kategorieBearbeiten(null, (k) => k && ausfuehren(k.id)) });
 }
 function zeitraumWaehlen() {
   const s = S.suche, heute = new Date();
@@ -1510,6 +1548,7 @@ async function mehrAnsicht() {
     <div class="abschnitt">Info</div>
     <div class="mehr-liste">
       <button id="m-version"><span class="ic">ℹ️</span>Version &amp; Änderungen<span class="rechts">${m.update?.verfuegbar ? `<span class="marke pruefen">Update ${esc(m.update.neueste)}</span>` : esc(m.version || "")}</span></button>
+      <button id="m-diagnose"><span class="ic">🩺</span>Diagnose-Datei<span class="rechts">für die Fehlersuche</span></button>
     </div>
     <div class="abschnitt">Verwaltung</div>
     <div class="mehr-liste">
@@ -1518,6 +1557,7 @@ async function mehrAnsicht() {
     <p class="leise" style="font-size:13px;margin:18px 4px">${m.anzahl_gesamt.toLocaleString("de-DE")} Einträge gespeichert. Die Daten liegen im Add-on und sind Teil deiner Home-Assistant-Backups.</p>`;
   $("#m-kat").onclick = kategorienVerwalten;
   $("#m-version").onclick = versionAnsicht;
+  $("#m-diagnose").onclick = diagnoseAnsicht;
   $("#m-update")?.addEventListener("click", versionAnsicht);
   $("#m-konten").onclick = kontenVerwalten;
   $("#m-regeln").onclick = regelnAnsicht;
@@ -1540,6 +1580,64 @@ async function mehrAnsicht() {
 }
 // ---------------------------------------------------------------- Version und Änderungen
 const mdKurz = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
+// Diagnose-Datei: Einträge, Einstellungen, Protokoll und die Einstellungen dieses Geräts in einer JSON-Datei
+function diagnoseAnsicht() {
+  const d = S.diagnose = S.diagnose || { jahre: "", notizen: true };
+  unterseite("Diagnose-Datei", `
+    <p class="leise" style="font-size:14px;margin:0 4px 14px">Eine Datei mit allem, was zur Fehlersuche nötig ist. Du kannst sie Claude im Chat geben, statt Screenshots zu schicken.</p>
+    <div class="abschnitt">Enthalten</div>
+    <div class="block" style="font-size:14px;line-height:1.5">
+      Einträge (Datum, Betrag, Kategorie, Bezeichnung, Händler laut Bank, Quelle, Prüfen-Status${d.notizen ? ", Notizen" : ""}), Kategorien mit Begriffen, gelernte Regeln, Anteil-Regeln, Konten, Banken ohne Zugangsdaten, offene und frühere Bank-Durchsichten, Einstellungen, die letzten Protokollzeilen des Add-ons und die Einstellungen dieses Geräts (z. B. „immer als Fixkosten zählen“).
+    </div>
+    <div class="abschnitt">Nicht enthalten</div>
+    <div class="block" style="font-size:14px;line-height:1.5">
+      PINs, Zugangsnummern, Telefonnummer, Zugriffs-Token, API-Key und FinTS-Produkt-ID. Diese Werte werden zusätzlich überall in der Datei durch *** ersetzt. IBANs sind gekürzt (DE93…4800).
+    </div>
+    <div class="abschnitt">Einträge</div>
+    <div class="segment" role="tablist">${[["", "Alle"], ["3", "Letzte 3 Jahre"], ["1", "Letztes Jahr"]].map(([w, t]) => `<button data-dj="${w}" class="${d.jahre === w ? "aktiv" : ""}">${t}</button>`).join("")}</div>
+    <div class="block" style="margin-top:12px">${checkZeile("dg-notizen", d.notizen, "Notizen mitgeben")}</div>
+    <div class="knopfreihe"><button class="knopf" id="dg-teilen">Erstellen und teilen</button></div>
+    <div class="knopfreihe"><button class="knopf zweit" id="dg-ablage">Im Ordner /share/ausgaben ablegen</button></div>
+    <p class="leise" style="font-size:13px;margin:10px 4px">Die Datei enthält deine Ausgaben im Klartext. Gib sie nur weiter, wo du das möchtest, und lösche sie danach.</p>`);
+  S.unterseiteAktiv = diagnoseAnsicht;
+  $$("[data-dj]").forEach((b) => (b.onclick = () => { d.jahre = b.dataset.dj; diagnoseAnsicht(); }));
+  $("#dg-notizen").onchange = (ev) => { d.notizen = ev.target.checked; diagnoseAnsicht(); };
+  const geraet = () => {
+    const ls = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k.startsWith("ausgaben_") || k === "ausgaben_token" || k === META_KEY) continue; // Token nie mitgeben
+      const v = localStorage.getItem(k);
+      try { ls[k] = JSON.parse(v); } catch (_) { ls[k] = v; }
+    }
+    return { geraet: navigator.userAgent, bildschirm: `${screen.width}×${screen.height}`, web_app: matchMedia("(display-mode: standalone)").matches || !!navigator.standalone,
+      adresse: location.protocol + "//" + location.host, service_worker: !!navigator.serviceWorker?.controller, online: navigator.onLine,
+      offline_stand: S.offline || null, version_im_browser: S.meta?.version, speicher: ls };
+  };
+  const koerper = (extra = {}) => ({ jahre: d.jahre || null, notizen: d.notizen, app: geraet(), ...extra });
+  $("#dg-teilen").onclick = async (ev) => {
+    const knopf = ev.currentTarget; knopf.disabled = true; knopf.textContent = "Erstelle …";
+    try {
+      const r = await api("diagnose", { method: "POST", body: koerper(), roh: true, zeitlimit: 120000 });
+      const name = (r.headers.get("Content-Disposition") || "").match(/filename="(.+)"/)?.[1] || "ausgaben_diagnose.json";
+      const datei = new File([await r.blob()], name, { type: "application/json" });
+      if (navigator.canShare?.({ files: [datei] })) {
+        try { await navigator.share({ files: [datei], title: name }); } catch (err) { if (err.name !== "AbortError") throw err; }
+      } else {
+        const url = URL.createObjectURL(datei);
+        const a = Object.assign(document.createElement("a"), { href: url, download: name });
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+      toast(`${name} erstellt (${(datei.size / 1048576).toLocaleString("de-DE", { maximumFractionDigits: 1 })} MB)`);
+    } catch (err) { toast(err.message); }
+    finally { knopf.disabled = false; knopf.textContent = "Erstellen und teilen"; }
+  };
+  $("#dg-ablage").onclick = async () => {
+    try { const r = await api("diagnose", { method: "POST", body: koerper({ ablage: 1 }), zeitlimit: 120000 }); toast("Abgelegt: " + r.pfad); }
+    catch (err) { toast(err.message); }
+  };
+}
 async function versionAnsicht() {
   const v = await api("version");
   const u = v.update || {};
@@ -1703,6 +1801,7 @@ async function zweiJahreLaden(bisMonat = null) {
 function wkFix() { try { return JSON.parse(localStorage.getItem("ausgaben_wk_fix") || "[]"); } catch (_) { return []; } }
 function wkFixSetzen(liste) { try { localStorage.setItem("ausgaben_wk_fix", JSON.stringify(liste)); } catch (_) { /* egal */ } }
 const wkSchluessel = (e) => (e.bezeichnung || e.haendler_roh || "").trim().toLowerCase();
+const katFix = (e) => !!kat(e.kategorie_id)?.fix; // Kategorie „immer als Fixkosten zählen“
 
 // ---------------------------------------------------------------- Fix & variabel
 // Jahresvergleich: Fix/variabel je Kalenderjahr, bis zu 10 Jahre. Erkennung je Jahr mit Daten aus Vor- und Folgejahr,
@@ -1738,7 +1837,7 @@ async function fvJahresvergleich(f) {
       const t = e.datum.slice(0, 10), w = eigen(e);
       if (t < yv || t > yb || w == null) continue;
       const s = wkSchluessel(e);
-      if (posten.has(s) || manuell.includes(s)) fx += w; else va += w;
+      if (posten.has(s) || manuell.includes(s) || katFix(e)) fx += w; else va += w;
     }
     const laufend = y === diesesJahr;
     daten.push({ jahr: y, label: laufend ? `${y} (bis heute)` : String(y), kurz: String(y), fx, va, aktiv: y === f.monat.getFullYear(),
@@ -1819,7 +1918,7 @@ async function fixVariabelAnsicht() {
   const MONATE_JE = { "alle 2 Monate": 2, vierteljährlich: 3, halbjährlich: 6, jährlich: 12 };
   const monatsanteil = (x) => (MONATE_JE[x.rhythmus] ? x.betrag / MONATE_JE[x.rhythmus] : x.proMonat);
   const postenNach = new Map(posten.map((x) => [x.schluessel, x]));
-  const istFix = (e) => postenNach.has(wkSchluessel(e)) || manuell.includes(wkSchluessel(e));
+  const istFix = (e) => postenNach.has(wkSchluessel(e)) || manuell.includes(wkSchluessel(e)) || katFix(e);
   const imMonat = alle.filter((e) => e.datum.slice(0, 10) >= von && e.datum.slice(0, 10) <= bis && eigen(e) != null);
   const selten = (x) => x && x.tage > 40; // alle 2 Monate, vierteljährlich, halbjährlich, jährlich
 
@@ -1830,7 +1929,8 @@ async function fixVariabelAnsicht() {
     const x = postenNach.get(wkSchluessel(e));
     if (umlegen && selten(x)) continue; // wird unten als Monatsanteil gezählt
     fix.push({ art: "buchung", e, name: e.bezeichnung || e.haendler_roh || "Ohne Bezeichnung", betrag: eigen(e),
-      kategorie_id: e.kategorie_id, rhythmus: x ? x.rhythmus : "als fix markiert", schluessel: wkSchluessel(e) });
+      kategorie_id: e.kategorie_id, rhythmus: x ? x.rhythmus : katFix(e) && !manuell.includes(wkSchluessel(e)) ? "Kategorie immer fix" : "als fix markiert",
+      schluessel: wkSchluessel(e), katFix: !x && !manuell.includes(wkSchluessel(e)) && katFix(e) });
   }
   if (umlegen) {
     for (const x of posten.filter(selten)) {
@@ -1929,7 +2029,7 @@ async function fixVariabelAnsicht() {
     <div class="block fv-block">${fixHtml || `<div class="leer">Keine Fixkosten in diesem ${jahr ? "Jahr" : "Monat"} erkannt.</div>`}</div>
     <div class="abschnitt">Variable Ausgaben</div>
     <div class="block fv-block">${varHtml || `<div class="leer">Keine variablen Ausgaben in diesem ${jahr ? "Jahr" : "Monat"}.</div>`}</div>
-    <p class="leise" style="font-size:13px;margin:16px 4px">Fixkosten sind Ausgaben, die regelmäßig mit gleicher Bezeichnung und weitgehend gleichem Betrag kommen (wie unter „Wiederkehrende Ausgaben“). Tippe auf eine Ausgabe, um sie zu öffnen oder anders zuzuordnen.</p>`;
+    <p class="leise" style="font-size:13px;margin:16px 4px">Fixkosten sind Ausgaben, die regelmäßig mit gleicher Bezeichnung und weitgehend gleichem Betrag kommen (wie unter „Wiederkehrende Ausgaben“), dazu alle Einträge aus Kategorien mit „Immer als Fixkosten zählen“ (Mehr → Kategorien). Tippe auf eine Ausgabe, um sie zu öffnen oder anders zuzuordnen.</p>`;
   if (jahr) fvJahresvergleich(f);
   // Einnahmen im Vergleich: was bleibt nach Fixkosten und variablen Ausgaben?
   const einJeMonat = new Map();
@@ -1983,20 +2083,24 @@ async function fixVariabelAnsicht() {
   $$("[data-fix]").forEach((b) => (b.onclick = () => {
     const s = b.dataset.fix, x = fixZeilen.find((y) => y.schluessel === s && (!b.dataset.id || String(y.e?.id) === b.dataset.id));
     const manuellFix = manuell.includes(s) && !postenNach.has(s);
+    const katGrund = !postenNach.has(s) && !manuell.includes(s) && x.kategorie_id != null && kat(x.kategorie_id)?.fix ? kat(x.kategorie_id) : null;
     sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Schließen</button><h3>${esc(x.name)}</h3><span style="width:60px"></span></div>
       <div class="mehr-liste">
         ${x.e ? `<button id="fv-oeffnen"><span class="ic">✏️</span>Buchung öffnen<span class="rechts zahl">${geld(x.betrag)}</span></button>` : ""}
         <button id="fv-alle"><span class="ic">🔎</span>Alle Buchungen von „${esc(x.name)}“${jahr ? ` in ${f.monat.getFullYear()}` : ""}</button>
-        <button id="fv-variabel" style="color:var(--pruefen)"><span class="ic">↔️</span>Nicht als Fixkosten zählen</button>
+        ${katGrund ? `<button id="fv-kat"><span class="ic">${esc(katGrund.icon)}</span>Kategorie „${esc(katGrund.name)}“ bearbeiten</button>`
+          : `<button id="fv-variabel" style="color:var(--pruefen)"><span class="ic">↔️</span>Nicht als Fixkosten zählen</button>`}
       </div>
+      ${katGrund ? `<p class="leise" style="font-size:13px">Zählt als fix, weil die Kategorie „${esc(katGrund.name)}“ auf „Immer als Fixkosten zählen“ steht.</p>` : ""}
       ${x.posten || postenNach.get(s) ? `<p class="leise" style="font-size:13px">${esc((x.posten || postenNach.get(s)).rhythmus)}, zuletzt ${geld((x.posten || postenNach.get(s)).betrag)}.</p>` : ""}`);
     $("#fv-oeffnen")?.addEventListener("click", () => eintragOeffnen(x.e.id));
     $("#fv-alle").onclick = () => alleBuchungen(x.name);
-    $("#fv-variabel").onclick = () => {
+    $("#fv-kat")?.addEventListener("click", () => { sheetSchliessen(); kategorieBearbeiten(katGrund, fixVariabelAnsicht); });
+    $("#fv-variabel")?.addEventListener("click", () => {
       if (manuellFix) wkFixSetzen(wkFix().filter((y) => y !== s));
       else wkIgnorieren([...wkIgnoriert(), s]);
       sheetSchliessen(); toast(`„${x.name}“ zählt jetzt als variabel`); fixVariabelAnsicht();
-    };
+    });
   }));
   $$("[data-varsumme]").forEach((b) => (b.onclick = () => {
     const x = varSummen.find((y) => y.schluessel === b.dataset.varsumme && String(y.kategorie_id ?? "") === b.dataset.k);
@@ -2139,12 +2243,13 @@ function kategorieBearbeiten(k, zurueck = kategorienVerwalten, vorgabe = {}) {
     ${checkZeile("einnahme", !!d.einnahme, "<b>Einnahme-Kategorie</b> – z. B. Gehalt, Elterngeld, Kindergeld. Zählt nie als Ausgabe, sondern getrennt als Einnahme.")}
     <label class="feld" id="begriffe-feld" ${d.einnahme ? "" : "hidden"}><span>Bank-Gutschriften erkennen an (Komma-getrennt, z. B. Absender oder Verwendungszweck)</span><input id="begriffe" value="${esc(d.begriffe || "")}" placeholder="z. B. gehalt, lohn, familienkasse" autocapitalize="off"></label>
     <p class="leise" id="begriffe-info" style="font-size:12.5px;margin:-4px 4px 10px" ${d.einnahme ? "" : "hidden"}>Gutschriften ohne passenden Begriff (z. B. Rückzahlungen von Freunden) werden nicht übernommen.</p>
+    <div id="fix-zeile" ${d.einnahme ? "hidden" : ""}>${checkZeile("kfix", !!d.fix, "<b>Immer als Fixkosten zählen</b> – in „Fix &amp; variabel“ zählt jeder Eintrag dieser Kategorie als fix, z. B. Miete oder Kredit.")}</div>
     ${checkZeile("ausblenden", !!d.ausblenden, "<b>In Auswertungen ausblenden</b> – zählt nicht in Übersicht, Verlauf, Fix &amp; variabel und den Home-Assistant-Sensoren. Unter „Einträge“ bleibt alles sichtbar.")}
     ${!neu ? `<label style="display:flex;gap:8px;align-items:center;margin:10px 2px"><input type="checkbox" id="archiviert" ${d.archiviert ? "checked" : ""}> Archiviert</label>
     <label class="feld"><span>Zusammenführen: alle ${k.anzahl} Einträge verschieben nach …</span><select id="ziel"><option value="">–</option>${S.meta.kategorien.filter((x) => x.id !== k.id).map((x) => `<option value="${x.id}">${esc(x.icon)} ${esc(x.name)}</option>`).join("")}</select></label>` : ""}`);
   let farbe = d.farbe;
   $$(".farbwahl button").forEach((b) => (b.onclick = () => { farbe = b.dataset.f; $$(".farbwahl button").forEach((x) => x.classList.toggle("aktiv", x === b)); }));
-  $("#einnahme").onchange = (ev) => { $("#begriffe-feld").hidden = $("#begriffe-info").hidden = !ev.target.checked; };
+  $("#einnahme").onchange = (ev) => { $("#begriffe-feld").hidden = $("#begriffe-info").hidden = !ev.target.checked; $("#fix-zeile").hidden = ev.target.checked; };
   $("#ok").onclick = async () => {
     try {
       const ziel = $("#ziel")?.value;
@@ -2152,8 +2257,9 @@ function kategorieBearbeiten(k, zurueck = kategorienVerwalten, vorgabe = {}) {
         if (!confirm(`„${k.name}“ in „${kat(+ziel).name}“ aufgehen lassen? Die Kategorie wird danach gelöscht.`)) return;
         await api(`kategorien/${k.id}/zusammenfuehren`, { method: "POST", body: { ziel: +ziel } });
       } else {
-        const body = { name: $("#name").value, icon: $("#icon").value || "🏷️", farbe, beschreibung: $("#beschreibung").value, sortierung: +$("#sortierung").value || 500, archiviert: $("#archiviert")?.checked ? 1 : 0, ausblenden: $("#ausblenden").checked ? 1 : 0, einnahme: $("#einnahme").checked ? 1 : 0, begriffe: $("#begriffe").value };
-        await api(neu ? "kategorien" : `kategorien/${k.id}`, { method: neu ? "POST" : "PUT", body });
+        const body = { name: $("#name").value, icon: $("#icon").value || "🏷️", farbe, beschreibung: $("#beschreibung").value, sortierung: +$("#sortierung").value || 500, archiviert: $("#archiviert")?.checked ? 1 : 0, ausblenden: $("#ausblenden").checked ? 1 : 0, einnahme: $("#einnahme").checked ? 1 : 0, begriffe: $("#begriffe").value, fix: $("#kfix").checked && !$("#einnahme").checked ? 1 : 0 };
+        const gesichert = await api(neu ? "kategorien" : `kategorien/${k.id}`, { method: neu ? "POST" : "PUT", body });
+        if (neu) { sheetSchliessen(); await metaLaden(); zurueck(gesichert); toast("Angelegt"); return; }
       }
       sheetSchliessen(); await metaLaden(); zurueck(); toast("Gesichert");
     } catch (err) { toast(err.message); }

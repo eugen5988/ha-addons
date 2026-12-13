@@ -452,3 +452,6 @@ html.mit-offline-leiste #ansicht { padding-bottom: calc(130px + var(--unten-leis
 .fv-ein-balken { display: flex; background: var(--flaeche-2); opacity: 1; }
 .fv-ein-balken .fx { background: var(--akzent); opacity: 1; }
 .fv-ein-balken .va { background: var(--akzent); opacity: .38; }
+
+/* Massenänderung unter der Summenzeile (Einträge mit Suche/Filter) */
+.massen-knopf { display: block; margin: 2px 4px 6px auto; padding: 4px 0; background: none; border: 0; color: var(--akzent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }

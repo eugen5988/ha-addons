@@ -141,6 +141,9 @@ def _spalten_ergaenzen(c):
         # In Übersicht, Verlauf, Fix & variabel und HA-Sensoren nicht mitzählen (z. B. „Privat“)
         c.execute("ALTER TABLE kategorien ADD COLUMN ausblenden INTEGER DEFAULT 0")
     kat_spalten = {r[1] for r in c.execute("PRAGMA table_info(kategorien)")}
+    if "fix" not in kat_spalten:
+        # Fix & variabel: alle Einträge dieser Kategorie zählen als Fixkosten (z. B. Miete)
+        c.execute("ALTER TABLE kategorien ADD COLUMN fix INTEGER DEFAULT 0")
     if "einnahme" not in kat_spalten:
         # Einnahme-Kategorien (Gehalt, Elterngeld …): zählen nie als Ausgabe; begriffe erkennen Bank-Gutschriften
         c.execute("ALTER TABLE kategorien ADD COLUMN einnahme INTEGER DEFAULT 0")

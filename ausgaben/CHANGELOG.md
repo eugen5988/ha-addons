@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.33.0
+
+- Einträge: Bei aktiver Suche oder aktivem Filter steht unter der Summe „Kategorie für alle … Einträge ändern“. Alle Treffer lassen sich so in eine Kategorie verschieben, auf Wunsch in eine neu angelegte; danach lässt sich das rückgängig machen.
+- Kategorien: neue Option „Immer als Fixkosten zählen“. Jeder Eintrag einer solchen Kategorie (z. B. Miete) zählt in „Fix & variabel“ als fix, auch wenn die Bezeichnung wechselt – etwa wenn die Bank die Miete anders benennt als früher.
+- Mehr → Info → „Diagnose-Datei“: eine JSON-Datei mit Einträgen, Kategorien, Regeln, Einstellungen, Bank-Durchsichten, Protokoll und den Einstellungen des Geräts, zum Teilen für die Fehlersuche. PINs, Zugangsnummern, Telefonnummer, Token, API-Key und FinTS-Produkt-ID sind entfernt, IBANs gekürzt.
+
 ## 1.32.5
 
 - Mehrdeutige Händler (PayPal an Privatpersonen & Co.): Die KI schlägt nur noch die Kategorie vor, der Name bleibt neutral „PayPal“ statt eines geratenen Zwecks (z. B. aus früheren Einträgen). Die Einträge landen wie bisher immer in „Prüfen“.
