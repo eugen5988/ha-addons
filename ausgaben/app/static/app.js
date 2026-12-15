@@ -48,6 +48,15 @@ function tagLabel(iso) {
 }
 const kat = (id) => S.meta?.kategorien.find((k) => k.id === id);
 const icFarbe = (farbe) => `background:${farbe}22;`;
+// Schnelleingabe: Betrag am Ende („Glühwein 12“, „Pizza 8,50 €“) oder am Anfang („12 Glühwein“)
+function schnellLesen(text) {
+  const t = String(text || "").trim();
+  let m = t.match(/^(.*?\S)\s+(?:€\s*)?(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:€|eur|euro)?$/i);
+  if (m && /\D/.test(m[1])) return { name: m[1].trim(), betrag: zahlLesen(m[2]) };
+  m = t.match(/^(?:€\s*)?(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:€|eur|euro)?\s+(\D.*)$/i);
+  if (m) return { name: m[2].trim(), betrag: zahlLesen(m[1]) };
+  return null;
+}
 function zahlLesen(s) {
   if (typeof s === "number") return s;
   s = String(s || "").trim().replace(/\s/g, "");
@@ -1090,7 +1099,8 @@ function erfassen(e = null) {
       <select id="waehrung" aria-label="Währung">${S.meta.waehrungen.map((w) => `<option ${w === d.waehrung ? "selected" : ""}>${w}</option>`).join("")}</select></div>
     <div class="umrechnung" id="umrechnung"></div>
     <div class="vorzeichen"><div class="segment" style="width:330px;max-width:100%"><button data-v="aus" class="${modusStart === "aus" ? "aktiv" : ""}">Ausgabe</button><button data-v="ein" class="${modusStart === "ein" ? "aktiv" : ""}">Erstattung</button><button data-v="einnahme" class="${modusStart === "einnahme" ? "aktiv" : ""}">Einnahme</button></div></div>
-    <label class="feld"><span>Bezeichnung</span><input id="bezeichnung" autocomplete="off" value="${esc(d.bezeichnung)}" placeholder="z. B. Bäcker, Tanken, Geschenk"></label>
+    <label class="feld"><span>Bezeichnung</span><input id="bezeichnung" autocomplete="off" value="${esc(d.bezeichnung)}" placeholder="${neu ? "z. B. Glühwein 12 – Betrag wird erkannt" : "z. B. Bäcker, Tanken, Geschenk"}" ${neu ? 'enterkeyhint="done"' : ""}></label>
+    <div id="schnell-info" class="schnell-info" hidden></div>
     <div id="vorschlaege"></div>
     <div class="katgitter" id="katgitter">${kats.map((k) => `<button data-k="${k.id}" ${k.einnahme ? 'data-einnahme="1"' : ""} class="${k.id === d.kategorie_id ? "aktiv" : ""}" ${!!k.einnahme !== (modusStart === "einnahme") ? "hidden" : ""}><span>${esc(k.icon)}</span>${esc(k.name)}</button>`).join("")}<button class="kat-neu" id="kat-neu" type="button"><span>＋</span>Neue Kategorie</button></div>
     <div class="kat-neu-form" id="kat-neu-form" hidden>
@@ -1125,7 +1135,8 @@ function erfassen(e = null) {
     katId = +b.dataset.k;
     $$("#katgitter button").forEach((x) => x.classList.toggle("aktiv", x === b));
   };
-  $$("#katgitter button[data-k]").forEach((b) => (b.onclick = () => katWaehlen(b)));
+  let katManuell = !neu; // von Hand gewählte Kategorie überschreibt die Schnelleingabe nie
+  $$("#katgitter button[data-k]").forEach((b) => (b.onclick = () => { katManuell = true; katWaehlen(b); }));
   sortierbar($("#katgitter"), "button[data-k]", reihenfolgeSichern);
   // Neue Kategorie direkt hier anlegen, ohne die Erfassung zu verlassen
   const knForm = $("#kat-neu-form");
@@ -1262,10 +1273,70 @@ function erfassen(e = null) {
     };
   }
 
+  // Schnelleingabe (nur bei neuen Einträgen): „Glühwein 12“ → Bezeichnung „Glühwein“, Betrag 12,00 €,
+  // Kategorie aus eigenen Einträgen mit diesem Namen, sonst Regel/Verlauf/KI. Getippte Werte haben Vorrang.
+  let autoBetrag = null, katSuche = null, kTimer;
+  const katCache = new Map();
+  const quelleText = { verlauf: "aus deinen Einträgen", regel: "gelernte Zuordnung", ki: "per KI", begriffe: "per Begriff" };
+  const schnellInfo = (p, k, quelle, laedt) => {
+    const el = $("#schnell-info");
+    if (!el) return;
+    el.hidden = !p;
+    if (p) el.innerHTML = `⚡ <b>${esc(p.name)}</b> · <span class="zahl">${geld(p.betrag)}</span>${k ? ` · ${esc(k.icon)} ${esc(k.name)} <span class="leise">(${quelleText[quelle] || "gewählt"})</span>` : laedt ? ' · <span class="leise">Kategorie wird gesucht …</span>' : ""}`;
+  };
+  const katSuchen = (p) => {
+    const schluessel = `${modus === "einnahme" ? 1 : 0}|${p.name.toLowerCase()}`;
+    if (!katCache.has(schluessel)) {
+      katCache.set(schluessel, api("schnellerfassung?" + qs({ name: p.name, betrag: p.betrag, einnahme: modus === "einnahme" ? 1 : 0 }))
+        .catch(() => { katCache.delete(schluessel); return { kategorie_id: null }; }));
+    }
+    return katCache.get(schluessel);
+  };
+  const schnellAnwenden = (wert) => {
+    const p = neu ? schnellLesen(wert) : null;
+    if (p && (!betragFeld.value || betragFeld.value === autoBetrag)) {
+      autoBetrag = betragFeld.value = p.betrag.toFixed(2).replace(".", ",");
+      umrechnungZeigen(); anteilZeigen();
+    } else if (!p && autoBetrag && betragFeld.value === autoBetrag) {
+      betragFeld.value = ""; autoBetrag = null; umrechnungZeigen(); anteilZeigen();
+    }
+    clearTimeout(kTimer);
+    if (!p) { schnellInfo(null); katSuche = null; return null; }
+    const aktuell = katManuell ? kat(katId) : null;
+    schnellInfo(p, aktuell, aktuell ? "gewählt" : null, !katManuell);
+    if (!katManuell) {
+      katSuche = new Promise((fertig) => {
+        kTimer = setTimeout(async () => {
+          const r = await katSuchen(p);
+          if (!katManuell && $("#bezeichnung") && schnellLesen($("#bezeichnung").value)?.name === p.name) {
+            const b = r.kategorie_id && $(`#katgitter button[data-k="${r.kategorie_id}"]:not([hidden])`);
+            if (b) katWaehlen(b);
+            schnellInfo(p, b ? kat(r.kategorie_id) : null, r.quelle, false);
+          }
+          fertig();
+        }, 450);
+      });
+    }
+    return p;
+  };
+  // Beim Verlassen des Feldes (oder „Fertig“) die Zahl aus der Bezeichnung nehmen
+  const schnellAbschliessen = () => {
+    const p = neu ? schnellLesen($("#bezeichnung").value) : null;
+    if (!p) return;
+    if (!betragFeld.value) { betragFeld.value = p.betrag.toFixed(2).replace(".", ","); umrechnungZeigen(); }
+    $("#bezeichnung").value = p.name;
+    autoBetrag = null;
+  };
+  if (neu) {
+    $("#bezeichnung").addEventListener("blur", schnellAbschliessen);
+    $("#bezeichnung").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); ev.target.blur(); } });
+  }
+
   let vTimer;
   $("#bezeichnung").oninput = (ev) => {
     clearTimeout(vTimer);
-    const q = ev.target.value.trim();
+    const p = schnellAnwenden(ev.target.value);
+    const q = p ? p.name : ev.target.value.trim();
     if (!q) { $("#vorschlaege").innerHTML = ""; return; }
     vTimer = setTimeout(async () => {
       let v;
@@ -1273,15 +1344,19 @@ function erfassen(e = null) {
         if ($("#vorschlaege")) $("#vorschlaege").innerHTML = '<div class="vorschlag-leer">Vorschläge gibt es nur mit Verbindung</div>';
         return;
       }
-      if (!$("#vorschlaege") || $("#bezeichnung")?.value.trim() !== q) return; // Fenster zu oder weitergetippt
+      const jetzt = $("#bezeichnung")?.value.trim();
+      if (!$("#vorschlaege") || (jetzt !== q && schnellLesen(jetzt || "")?.name !== q)) return; // Fenster zu oder weitergetippt
       $("#vorschlaege").innerHTML = v.length ? `<div class="vorschlagsliste">${v.slice(0, 5).map((x, i) => {
         const k = kat(x.kategorie_id);
         return `<button data-i="${i}"><span>${esc(k?.icon || "")}</span><span>${esc(x.bezeichnung)}</span><span class="rechts">${esc(k?.name || "")}, ${x.n}×</span></button>`;
       }).join("")}</div>` : `<div class="vorschlag-leer">Noch kein früherer Eintrag mit „${esc(q)}“</div>`;
       $$("#vorschlaege button").forEach((b) => (b.onclick = () => {
         const x = v[+b.dataset.i];
+        const p = schnellLesen($("#bezeichnung").value);
+        if (p && neu && (!betragFeld.value || betragFeld.value === autoBetrag)) betragFeld.value = p.betrag.toFixed(2).replace(".", ",");
+        autoBetrag = null; clearTimeout(kTimer); schnellInfo(null);
         $("#bezeichnung").value = x.bezeichnung;
-        katId = x.kategorie_id;
+        katId = x.kategorie_id; katManuell = true;
         $$("#katgitter button").forEach((y) => y.classList.toggle("aktiv", +y.dataset.k === katId));
         if (!betragFeld.value && x.letzter_betrag) betragFeld.value = Math.abs(x.letzter_betrag).toFixed(2).replace(".", ",");
         $("#vorschlaege").innerHTML = "";
@@ -1337,6 +1412,10 @@ function erfassen(e = null) {
   $("#speichern").onclick = async () => {
     const knopf = $("#speichern");
     if (knopf.disabled) return;
+    if (neu && schnellLesen($("#bezeichnung").value)) {
+      if (!katId && katSuche) { knopf.disabled = true; try { await mitFrist(katSuche, 8000); } catch (_) { /* ohne Kategorie weiter */ } knopf.disabled = false; }
+      schnellAbschliessen();
+    }
     const betrag = zahlLesen(betragFeld.value);
     if (!betrag && betrag !== 0 || isNaN(betrag)) { toast("Bitte einen Betrag eingeben"); betragFeld.focus(); return; }
     if (!katId) { toast("Bitte eine Kategorie wählen"); return; }

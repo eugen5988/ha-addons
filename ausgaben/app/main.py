@@ -451,6 +451,27 @@ def vorschlaege(q: str = ""):
         (f"%{q.strip()}%", f"{q.strip()}%"))
 
 
+@app.get("/api/schnellerfassung")
+def schnellerfassung(name: str = "", betrag: float = 0, einnahme: int = 0):
+    """Kategorie für die Schnelleingabe („Glühwein 12“): zuerst die häufigste Kategorie eigener Einträge mit
+    genau dieser Bezeichnung, sonst wie bei Bankumsätzen (Regel → Verlauf → KI)."""
+    name = name.strip()[:120]
+    if not name:
+        return {"kategorie_id": None, "quelle": None}
+    v = db.q1("SELECT e.kategorie_id, COUNT(*) n FROM eintraege e JOIN kategorien k ON k.id=e.kategorie_id "
+              "WHERE e.bezeichnung = ? COLLATE NOCASE AND k.archiviert=0 AND COALESCE(k.einnahme,0)=? "
+              "GROUP BY e.kategorie_id ORDER BY n DESC, MAX(e.datum) DESC LIMIT 1", (name, 1 if einnahme else 0))
+    if v:
+        return {"kategorie_id": v["kategorie_id"], "quelle": "verlauf"}
+    if einnahme:
+        k = kategorisierung.einnahme_kategorie(name)
+        return {"kategorie_id": k["id"] if k else None, "quelle": "begriffe" if k else None}
+    e = [{"haendler_roh": name, "betrag": abs(betrag or 0), "waehrung": "EUR", "datum": date.today().isoformat(),
+          "typ": "manuell"}]
+    kategorisierung.kategorisiere(e)
+    return {"kategorie_id": e[0].get("kategorie_id"), "quelle": e[0].get("kategorisiert_durch")}
+
+
 # ---------------------------------------------------------------- Auswertung
 
 @app.get("/api/auswertung/zeitreihe")
