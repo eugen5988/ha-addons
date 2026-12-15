@@ -51,10 +51,10 @@ const icFarbe = (farbe) => `background:${farbe}22;`;
 // Schnelleingabe: Betrag am Ende („Glühwein 12“, „Pizza 8,50 €“) oder am Anfang („12 Glühwein“)
 function schnellLesen(text) {
   const t = String(text || "").trim();
-  let m = t.match(/^(.*?\S)\s+(?:€\s*)?(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:€|eur|euro)?$/i);
-  if (m && /\D/.test(m[1])) return { name: m[1].trim(), betrag: zahlLesen(m[2]) };
-  m = t.match(/^(?:€\s*)?(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:€|eur|euro)?\s+(\D.*)$/i);
-  if (m) return { name: m[2].trim(), betrag: zahlLesen(m[1]) };
+  let m = t.match(/^(.*?\S)\s+(?:€\s*)?(\d{1,6}(?:[.,]\d{0,2})?)\s*(?:€|eur|euro)?$/i);
+  if (m && /\D/.test(m[1])) return { name: m[1].trim(), betrag: zahlLesen(m[2]), zahl: m[2].replace(/[.,]$/, "") };
+  m = t.match(/^(?:€\s*)?(\d{1,6}(?:[.,]\d{0,2})?)\s*(?:€|eur|euro)?\s+(\D.*)$/i);
+  if (m) return { name: m[2].trim(), betrag: zahlLesen(m[1]), zahl: m[1].replace(/[.,]$/, "") };
   return null;
 }
 function zahlLesen(s) {
@@ -1136,7 +1136,8 @@ function erfassen(e = null) {
     $$("#katgitter button").forEach((x) => x.classList.toggle("aktiv", x === b));
   };
   let katManuell = !neu; // von Hand gewählte Kategorie überschreibt die Schnelleingabe nie
-  $$("#katgitter button[data-k]").forEach((b) => (b.onclick = () => { katManuell = true; katWaehlen(b); }));
+  let schnellInfoNeu = null; // wird unten von der Schnelleingabe gesetzt
+  $$("#katgitter button[data-k]").forEach((b) => (b.onclick = () => { katManuell = true; katWaehlen(b); if (typeof schnellInfoNeu === "function") schnellInfoNeu(); }));
   sortierbar($("#katgitter"), "button[data-k]", reihenfolgeSichern);
   // Neue Kategorie direkt hier anlegen, ohne die Erfassung zu verlassen
   const knForm = $("#kat-neu-form");
@@ -1274,15 +1275,23 @@ function erfassen(e = null) {
   }
 
   // Schnelleingabe (nur bei neuen Einträgen): „Glühwein 12“ → Bezeichnung „Glühwein“, Betrag 12,00 €,
-  // Kategorie aus eigenen Einträgen mit diesem Namen, sonst Regel/Verlauf/KI. Getippte Werte haben Vorrang.
-  let autoBetrag = null, katSuche = null, kTimer;
+  // Kategorie aus eigenen Einträgen mit diesem Namen, sonst Regel/Verlauf/KI.
+  // Die zuletzt getippte Zahl gilt: Eine neue oder geänderte Zahl in der Bezeichnung setzt den Betrag, auch über
+  // einen vorher getippten. Ändert man danach den Betrag von Hand, bleibt er, solange die Zahl im Namen gleich bleibt.
+  let schnellZahl = null, autoBetrag = null, katSuche = null, kTimer, schnellName = null, schnellQuelle = null, schreibweise = null;
   const katCache = new Map();
   const quelleText = { verlauf: "aus deinen Einträgen", regel: "gelernte Zuordnung", ki: "per KI", begriffe: "per Begriff" };
-  const schnellInfo = (p, k, quelle, laedt) => {
+  const nameOhneZahl = (v) => (schnellLesen(v)?.name ?? String(v || "").trim()).toLowerCase();
+  // Info-Zeile zeigt immer den tatsächlichen Stand (Feld Betrag, gewählte Kategorie)
+  const schnellInfo = (laedt = false) => {
     const el = $("#schnell-info");
     if (!el) return;
-    el.hidden = !p;
-    if (p) el.innerHTML = `⚡ <b>${esc(p.name)}</b> · <span class="zahl">${geld(p.betrag)}</span>${k ? ` · ${esc(k.icon)} ${esc(k.name)} <span class="leise">(${quelleText[quelle] || "gewählt"})</span>` : laedt ? ' · <span class="leise">Kategorie wird gesucht …</span>' : ""}`;
+    el.hidden = !schnellName;
+    if (!schnellName) return;
+    const b = zahlLesen(betragFeld.value), k = katId ? kat(katId) : null;
+    el.innerHTML = `⚡ <b>${esc(schnellName)}</b>${b ? ` · <span class="zahl">${geld(b, $("#waehrung").value)}</span>` : ""}`
+      + (k ? ` · ${esc(k.icon)} ${esc(k.name)} <span class="leise">(${katManuell ? "gewählt" : quelleText[schnellQuelle] || "gewählt"})</span>`
+        : laedt ? ' · <span class="leise">Kategorie wird gesucht …</span>' : ' · <span class="leise">Kategorie bitte unten wählen</span>');
   };
   const katSuchen = (p) => {
     const schluessel = `${modus === "einnahme" ? 1 : 0}|${p.name.toLowerCase()}`;
@@ -1292,44 +1301,68 @@ function erfassen(e = null) {
     }
     return katCache.get(schluessel);
   };
+  const betragSetzen = (wert) => {
+    autoBetrag = betragFeld.value = wert.toFixed(2).replace(".", ",");
+    umrechnungZeigen(); anteilZeigen();
+  };
   const schnellAnwenden = (wert) => {
     const p = neu ? schnellLesen(wert) : null;
-    if (p && (!betragFeld.value || betragFeld.value === autoBetrag)) {
-      autoBetrag = betragFeld.value = p.betrag.toFixed(2).replace(".", ",");
-      umrechnungZeigen(); anteilZeigen();
-    } else if (!p && autoBetrag && betragFeld.value === autoBetrag) {
-      betragFeld.value = ""; autoBetrag = null; umrechnungZeigen(); anteilZeigen();
+    if (p) {
+      if (p.zahl !== schnellZahl || !betragFeld.value) betragSetzen(p.betrag);
+      schnellZahl = p.zahl;
+    } else if (schnellZahl !== null) {
+      // Zahl wieder gelöscht: selbst gesetzten Betrag zurücknehmen, einen von Hand geänderten behalten
+      if (betragFeld.value === autoBetrag) { betragFeld.value = ""; umrechnungZeigen(); anteilZeigen(); }
+      schnellZahl = autoBetrag = null;
     }
     clearTimeout(kTimer);
-    if (!p) { schnellInfo(null); katSuche = null; return null; }
-    const aktuell = katManuell ? kat(katId) : null;
-    schnellInfo(p, aktuell, aktuell ? "gewählt" : null, !katManuell);
+    if (!p) {
+      // Zahl weg oder anderer Name: Schnelleingabe ist nicht mehr aktiv
+      schnellName = null; katSuche = null;
+      schnellInfo();
+      return null;
+    }
+    schnellName = p.name;
+    schnellInfo(!katManuell);
     if (!katManuell) {
       katSuche = new Promise((fertig) => {
         kTimer = setTimeout(async () => {
           const r = await katSuchen(p);
-          if (!katManuell && $("#bezeichnung") && schnellLesen($("#bezeichnung").value)?.name === p.name) {
+          const feld = $("#bezeichnung");
+          // auch nach „Fertig“ (Zahl schon aus dem Namen genommen) übernehmen, solange der Name passt
+          if (feld && !katManuell && nameOhneZahl(feld.value) === p.name.toLowerCase()) {
             const b = r.kategorie_id && $(`#katgitter button[data-k="${r.kategorie_id}"]:not([hidden])`);
-            if (b) katWaehlen(b);
-            schnellInfo(p, b ? kat(r.kategorie_id) : null, r.quelle, false);
+            if (b) { katWaehlen(b); schnellQuelle = r.quelle; }
+            // Schreibweise aus den eigenen Einträgen übernehmen („katzenfutter“ → „Katzenfutter“)
+            if (r.bezeichnung && r.bezeichnung.toLowerCase() === p.name.toLowerCase()) {
+              schreibweise = r.bezeichnung;
+              if (document.activeElement !== feld && feld.value.trim().toLowerCase() === r.bezeichnung.toLowerCase()) feld.value = schnellName = r.bezeichnung;
+            }
+            schnellInfo();
           }
           fertig();
-        }, 450);
+        }, 350);
       });
     }
     return p;
   };
   // Beim Verlassen des Feldes (oder „Fertig“) die Zahl aus der Bezeichnung nehmen
   const schnellAbschliessen = () => {
-    const p = neu ? schnellLesen($("#bezeichnung").value) : null;
+    const feld = $("#bezeichnung");
+    const p = neu && feld ? schnellLesen(feld.value) : null;
     if (!p) return;
-    if (!betragFeld.value) { betragFeld.value = p.betrag.toFixed(2).replace(".", ","); umrechnungZeigen(); }
-    $("#bezeichnung").value = p.name;
-    autoBetrag = null;
+    if (!betragFeld.value) betragSetzen(p.betrag);
+    feld.value = schnellName = schreibweise && schreibweise.toLowerCase() === p.name.toLowerCase() ? schreibweise : p.name;
+    schnellZahl = autoBetrag = null; // eine später getippte Zahl gilt wieder als neu
+    schnellInfo(!!katSuche && !katId && !katManuell);
   };
+  schnellInfoNeu = () => schnellInfo();
   if (neu) {
+    $("#bezeichnung").setAttribute("autocapitalize", "sentences");
     $("#bezeichnung").addEventListener("blur", schnellAbschliessen);
     $("#bezeichnung").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); ev.target.blur(); } });
+    betragFeld.addEventListener("input", () => schnellInfo());
+    $("#waehrung").addEventListener("change", () => schnellInfo());
   }
 
   let vTimer;
@@ -1352,9 +1385,9 @@ function erfassen(e = null) {
       }).join("")}</div>` : `<div class="vorschlag-leer">Noch kein früherer Eintrag mit „${esc(q)}“</div>`;
       $$("#vorschlaege button").forEach((b) => (b.onclick = () => {
         const x = v[+b.dataset.i];
-        const p = schnellLesen($("#bezeichnung").value);
-        if (p && neu && (!betragFeld.value || betragFeld.value === autoBetrag)) betragFeld.value = p.betrag.toFixed(2).replace(".", ",");
-        autoBetrag = null; clearTimeout(kTimer); schnellInfo(null);
+        const p = neu ? schnellLesen($("#bezeichnung").value) : null;
+        if (p && p.zahl !== schnellZahl) betragSetzen(p.betrag);
+        schnellZahl = autoBetrag = null; clearTimeout(kTimer); katSuche = null; schnellName = null; schnellInfo();
         $("#bezeichnung").value = x.bezeichnung;
         katId = x.kategorie_id; katManuell = true;
         $$("#katgitter button").forEach((y) => y.classList.toggle("aktiv", +y.dataset.k === katId));
@@ -1412,8 +1445,14 @@ function erfassen(e = null) {
   $("#speichern").onclick = async () => {
     const knopf = $("#speichern");
     if (knopf.disabled) return;
-    if (neu && schnellLesen($("#bezeichnung").value)) {
-      if (!katId && katSuche) { knopf.disabled = true; try { await mitFrist(katSuche, 8000); } catch (_) { /* ohne Kategorie weiter */ } knopf.disabled = false; }
+    if (neu) {
+      const ausSchnell = schnellLesen($("#bezeichnung").value);
+      if (ausSchnell && !schnellName) schnellAnwenden($("#bezeichnung").value); // z. B. eingefügt ohne Tippen
+      if (!katId && katSuche && !katManuell) {
+        knopf.disabled = true;
+        try { await mitFrist(katSuche, 8000); } catch (_) { /* ohne Kategorie weiter */ }
+        knopf.disabled = false;
+      }
       schnellAbschliessen();
     }
     const betrag = zahlLesen(betragFeld.value);

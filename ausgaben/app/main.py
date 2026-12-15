@@ -462,7 +462,10 @@ def schnellerfassung(name: str = "", betrag: float = 0, einnahme: int = 0):
               "WHERE e.bezeichnung = ? COLLATE NOCASE AND k.archiviert=0 AND COALESCE(k.einnahme,0)=? "
               "GROUP BY e.kategorie_id ORDER BY n DESC, MAX(e.datum) DESC LIMIT 1", (name, 1 if einnahme else 0))
     if v:
-        return {"kategorie_id": v["kategorie_id"], "quelle": "verlauf"}
+        # übliche Schreibweise aus den eigenen Einträgen („katzenfutter“ → „Katzenfutter“)
+        w = db.q1("SELECT bezeichnung, COUNT(*) n FROM eintraege WHERE bezeichnung = ? COLLATE NOCASE AND kategorie_id=? "
+                  "GROUP BY bezeichnung ORDER BY n DESC, MAX(datum) DESC LIMIT 1", (name, v["kategorie_id"]))
+        return {"kategorie_id": v["kategorie_id"], "quelle": "verlauf", "bezeichnung": w["bezeichnung"] if w else None}
     if einnahme:
         k = kategorisierung.einnahme_kategorie(name)
         return {"kategorie_id": k["id"] if k else None, "quelle": "begriffe" if k else None}

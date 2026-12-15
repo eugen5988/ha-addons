@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.36.1
+
+- Schnelleingabe: Die zuletzt getippte Zahl gilt. „Katzenfutter 7“ setzt den Betrag auf 7,00 €, auch wenn vorher schon ein Betrag drinstand oder das Feld zwischendurch verlassen wurde – bisher blieb dann der alte Betrag stehen, während die Info-Zeile 7,00 € zeigte.
+- Schnelleingabe: Wer gleich nach dem Tippen „Sichern“ oder „Fertig“ drückt, bekommt die Kategorie trotzdem; bisher kam dann „Bitte eine Kategorie wählen“.
+- Schnelleingabe: Übernimmt die Schreibweise aus deinen Einträgen („katzenfutter“ → „Katzenfutter“). Die Info-Zeile zeigt immer den tatsächlichen Betrag und die gewählte Kategorie.
+
 ## 1.36.0
 
 - Schnelleingabe beim Erfassen: „Glühwein 12“ (auch „Pizza 8,50 €“ oder „12 Glühwein“) ins Feld Bezeichnung schreiben – Betrag und Kategorie werden erkannt, dann nur noch „Sichern“. Die Kategorie kommt aus deinen bisherigen Einträgen mit diesem Namen, sonst aus gelernten Zuordnungen oder der KI. Selbst getippte Beträge und gewählte Kategorien haben immer Vorrang.

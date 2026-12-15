@@ -86,7 +86,8 @@ with TestClient(app) as c:
         c.post("/api/eintraege", headers=H, json={"datum": f"2026-12-0{i + 1}T18:00", "betrag": 4, "waehrung": "EUR",
                                                     "kategorie_id": wohnen["id"], "bezeichnung": "Glühwein", "konto_id": konto})
     r = c.get("/api/schnellerfassung", headers=H, params={"name": "glühwein", "betrag": 12}).json()
-    pruef("Schnelleingabe: Kategorie aus Einträgen", r == {"kategorie_id": wohnen["id"], "quelle": "verlauf"})
+    pruef("Schnelleingabe: Kategorie aus Einträgen", r["kategorie_id"] == wohnen["id"] and r["quelle"] == "verlauf")
+    pruef("Schnelleingabe: übliche Schreibweise", r["bezeichnung"] == "Glühwein")
     r = c.get("/api/schnellerfassung", headers=H, params={"name": "Familienkasse", "einnahme": 1}).json()
     pruef("Schnelleingabe: Einnahme über Begriffe", r["kategorie_id"] == kats["Kindergeld"]["id"])
     r = c.get("/api/schnellerfassung", headers=H, params={"name": "Zuckerwatte"}).json()
