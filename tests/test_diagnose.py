@@ -80,4 +80,15 @@ with TestClient(app) as c:
     jetzt = [k["id"] for k in c.get("/api/meta", headers=H).json()["kategorien"] if not k["archiviert"]]
     pruef("Meta liefert neue Reihenfolge", jetzt[:3] == neu[:3])
     pruef("Leere Reihenfolge abgelehnt", c.post("/api/kategorien/reihenfolge", headers=H, json={"ids": []}).status_code == 422)
+
+    # Schnelleingabe „Glühwein 12“: Kategorie aus eigenen Einträgen, Einnahmen über Begriffe
+    for i in range(2):
+        c.post("/api/eintraege", headers=H, json={"datum": f"2026-12-0{i + 1}T18:00", "betrag": 4, "waehrung": "EUR",
+                                                    "kategorie_id": wohnen["id"], "bezeichnung": "Glühwein", "konto_id": konto})
+    r = c.get("/api/schnellerfassung", headers=H, params={"name": "glühwein", "betrag": 12}).json()
+    pruef("Schnelleingabe: Kategorie aus Einträgen", r == {"kategorie_id": wohnen["id"], "quelle": "verlauf"})
+    r = c.get("/api/schnellerfassung", headers=H, params={"name": "Familienkasse", "einnahme": 1}).json()
+    pruef("Schnelleingabe: Einnahme über Begriffe", r["kategorie_id"] == kats["Kindergeld"]["id"])
+    r = c.get("/api/schnellerfassung", headers=H, params={"name": "Zuckerwatte"}).json()
+    pruef("Schnelleingabe: unbekannt ohne KI", r["kategorie_id"] is None)
 print("Alle Diagnose-Tests bestanden")

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.36.0
+
+- Schnelleingabe beim Erfassen: „Glühwein 12“ (auch „Pizza 8,50 €“ oder „12 Glühwein“) ins Feld Bezeichnung schreiben – Betrag und Kategorie werden erkannt, dann nur noch „Sichern“. Die Kategorie kommt aus deinen bisherigen Einträgen mit diesem Namen, sonst aus gelernten Zuordnungen oder der KI. Selbst getippte Beträge und gewählte Kategorien haben immer Vorrang.
+
 ## 1.35.0
 
 - Kategorien lassen sich per Gedrückthalten und Ziehen sortieren – im Raster beim Erfassen und unter Mehr → Kategorien. Kurzes Tippen wählt bzw. öffnet weiterhin; die Reihenfolge gilt überall und auf allen Geräten.
