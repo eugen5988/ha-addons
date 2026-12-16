@@ -40,6 +40,9 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   `POST /api/eintraege/kategorie` (Filter wie die Liste, Rückgängig per `vorher`)
 - `next_import.py`, `export.py`, `auswertung.py`, `waehrung.py`, `einstellungen.py`
 - `static/` – Web-App ohne Build-Schritt (`index.html`, `app.js`, `app.css`, Symbole)
+- Drück-Feedback wie in iOS: `druckFeedback()` in `app.js` setzt `.gedrueckt`/`.losgelassen` auf Knöpfe; das Aussehen je
+  Knopfart (Listenzeile grau, Textknopf blass, Kachel gibt nach) steht in `app.css` unter „Drück-Feedback“ – neue
+  Listen- oder Kachel-Klassen dort ergänzen
 
 ## Aufbau `whatsapp_archiv/app`
 

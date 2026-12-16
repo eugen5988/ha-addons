@@ -472,3 +472,25 @@ html.mit-offline-leiste #ansicht { padding-bottom: calc(130px + var(--unten-leis
 
 /* Schnelleingabe „Glühwein 12“ */
 .schnell-info { margin: -4px 4px 10px; font-size: 13.5px; line-height: 1.4; }
+
+/* ---------- Drück-Feedback wie in iOS-Apps ----------
+   app.js (druckFeedback) setzt .gedrueckt, solange der Finger auf einem Knopf liegt, und .losgelassen beim
+   Loslassen: Die Hervorhebung erscheint sofort und blendet danach weich aus. Beim Scrollen und Wischen erscheint
+   sie nicht (kurze Verzögerung, Abbruch bei Bewegung). */
+:root { --gedrueckt: color-mix(in srgb, var(--tinte) 12%, var(--flaeche)); }
+button, summary, .tabs, .sheet-kopf { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* Text-, Symbol- und Navigationsknöpfe („Abbrechen“, „Sichern“, Links): dimmen */
+.gedrueckt { opacity: .35; transition: none !important; }
+.losgelassen { transition: opacity .3s ease-out, background-color .35s ease-out, transform .25s ease-out, filter .3s ease-out !important; }
+/* Listenzeilen: grau hinterlegen wie eine Tabellenzelle */
+:is(.mehr-liste button, .eintrag, .vorschlagsliste button, .katzeile, .katzeile-ein).gedrueckt {
+  opacity: 1; background-color: var(--gedrueckt) !important; }
+/* Gefüllte Knöpfe, Chips, Segmente, Wisch-Aktionen: etwas blasser */
+:is(.knopf, .chip, .segment button, .band button, .farbwahl button, .wisch-loeschen, .wisch-offen, .beleg-knopf).gedrueckt { opacity: .6; }
+.rund.gedrueckt { opacity: .5; }
+/* Kacheln und Plus: geben leicht nach */
+.katgitter button.gedrueckt { opacity: 1; transform: scale(.95); background-color: var(--gedrueckt); }
+.tabs .plus.gedrueckt { opacity: 1; transform: scale(.9); }
+.tabs button.gedrueckt:not(.plus) { opacity: .45; }
+.zieht.losgelassen { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .katgitter button.gedrueckt, .tabs .plus.gedrueckt { transform: none; } }

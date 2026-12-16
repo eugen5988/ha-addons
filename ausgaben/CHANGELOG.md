@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.37.0
+
+- Antippen fühlt sich an wie in einer iPhone-App: Listenzeilen werden beim Drücken grau hinterlegt, Text- und Symbolknöpfe (z. B. „Abbrechen“, „Sichern“) werden blasser, Kategorie-Kacheln und der Plus-Knopf geben leicht nach. Beim Loslassen blendet die Hervorhebung weich aus; beim Scrollen und Wischen erscheint sie nicht.
+- Langes Drücken auf Knöpfe markiert keinen Text mehr und öffnet kein Kontextmenü.
+
 ## 1.36.1
 
 - Schnelleingabe: Die zuletzt getippte Zahl gilt. „Katzenfutter 7“ setzt den Betrag auf 7,00 €, auch wenn vorher schon ein Betrag drinstand oder das Feld zwischendurch verlassen wurde – bisher blieb dann der alte Betrag stehen, während die Info-Zeile 7,00 € zeigte.

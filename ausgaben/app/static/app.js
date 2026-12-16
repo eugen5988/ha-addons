@@ -3497,6 +3497,40 @@ async function start() {
   }
   else tabWechseln(ANSICHTEN[hash] ? hash : (S.meta.darstellung.startseite || "uebersicht"));
 }
+// Drück-Feedback wie in iOS-Apps (Aussehen in app.css unter „Drück-Feedback“): Beim Berühren wird der Knopf nach
+// kurzer Verzögerung hervorgehoben, damit beim Scrollen nichts aufblitzt; Bewegung oder Scrollen bricht ab.
+// Kurzes Antippen zeigt die Hervorhebung trotzdem kurz; beim Loslassen blendet sie weich aus.
+function druckFeedback() {
+  const ZIEL = "button, a[href], summary, [role='button']";
+  let el = null, start = null, timer = 0, seit = 0;
+  const an = (x) => { x.classList.remove("losgelassen"); x.classList.add("gedrueckt"); seit = performance.now(); };
+  const abbrechen = () => { clearTimeout(timer); if (el) el.classList.remove("gedrueckt"); el = null; };
+  document.addEventListener("pointerdown", (ev) => {
+    if (!ev.isPrimary || (ev.pointerType === "mouse" && ev.button !== 0)) return;
+    abbrechen();
+    const x = ev.target.closest?.(ZIEL);
+    if (!x || x.matches(":disabled") || x.closest("[data-ohne-druck]")) return;
+    el = x; start = [ev.clientX, ev.clientY];
+    timer = setTimeout(() => { if (el === x) an(x); }, ev.pointerType === "touch" ? 60 : 0);
+  }, { passive: true, capture: true });
+  document.addEventListener("pointermove", (ev) => {
+    if (el && Math.hypot(ev.clientX - start[0], ev.clientY - start[1]) > 10) abbrechen();
+  }, { passive: true, capture: true });
+  document.addEventListener("pointerup", () => {
+    if (!el) return;
+    const x = el; el = null; clearTimeout(timer);
+    if (!x.classList.contains("gedrueckt")) an(x);
+    setTimeout(() => {
+      x.classList.add("losgelassen"); x.classList.remove("gedrueckt");
+      setTimeout(() => x.classList.remove("losgelassen"), 400);
+    }, Math.max(0, 90 - (performance.now() - seit)));
+  }, { passive: true, capture: true });
+  document.addEventListener("pointercancel", abbrechen, { passive: true, capture: true });
+  addEventListener("scroll", abbrechen, { passive: true, capture: true });
+  addEventListener("blur", abbrechen);
+}
+druckFeedback();
+
 document.addEventListener("visibilitychange", async () => {
   if (document.visibilityState !== "visible") return;
   if (S.offline) { wiederverbinden(); return; }
