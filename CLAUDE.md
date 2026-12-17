@@ -45,6 +45,9 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   Listen- oder Kachel-Klassen dort ergänzen
 - Scrollposition beim Zurück: `seitenwechsel(schluessel)` + `scrollSetzen(y)` in `app.js` (Stapel `SEITEN`); neue Seiten,
   die nicht über `unterseite()` laufen, müssen das selbst aufrufen (siehe `pruefenAnsicht`, `mehrAnsicht`)
+- Zurück-Geste vom linken Rand und Animation des „‹“-Knopfs: `zurueckGeste`/`zurueckAnimiert` in `app.js`; greift auf
+  `.kopf > #zurueck` mit `onclick` (Handler immer per `.onclick =` setzen). Darunter liegt das Abbild der vorherigen Seite
+  aus `SEITEN.stapel[].bild`
 
 ## Aufbau `whatsapp_archiv/app`
 
