@@ -1053,6 +1053,7 @@ function offeneAnzeigen() {
   tabWechseln("eintraege");
 }
 async function pruefenAnsicht() {
+  const y = seitenwechsel("pruefen");
   S.tab = "pruefen";
   $$(".tabs [data-tab]").forEach((b) => b.classList.toggle("aktiv", b.dataset.tab === "uebersicht"));
   const r = await api("eintraege?pruefen=1&limit=300");
@@ -1083,6 +1084,7 @@ async function pruefenAnsicht() {
       toast(`${e.bezeichnung || e.haendler_roh}: ${kat(+b.dataset.k)?.name}`);
     }));
   });
+  scrollSetzen(y);
 }
 
 // ---------------------------------------------------------------- Erfassen / Bearbeiten
@@ -1640,6 +1642,7 @@ async function verlaufAnsicht() {
 // ---------------------------------------------------------------- Mehr
 async function mehrAnsicht() {
   S.unterseiteAktiv = null;
+  const y = seitenwechsel("tab:mehr");
   await metaLaden();
   const m = S.meta, tr = m.tr;
   const trProblem = tr.eingerichtet && ["login_noetig", "fehler"].includes(tr.zustand);
@@ -1711,6 +1714,7 @@ async function mehrAnsicht() {
   $("#m-nach")?.addEventListener("click", () => nachholenAnsicht());
   $("#m-export").onclick = () => exportSheet({});
   $("#m-import").onclick = importSheet;
+  scrollSetzen(y);
 }
 // ---------------------------------------------------------------- Version und Änderungen
 const mdKurz = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
@@ -1843,11 +1847,47 @@ function updateWarten(alt, neu) {
   setTimeout(runde, 5000);
 }
 
+// Scrollposition wie in iOS: Wer eine Unterseite öffnet und zurückgeht, landet wieder an derselben Stelle.
+// Jede Seite hat einen Schlüssel (Tab-Wurzel „tab:…“ oder den Titel der Unterseite). Beim Öffnen wird die
+// verlassene Seite mit ihrer Position gemerkt; steht die Zielseite schon im Stapel, ist es ein „Zurück“.
+const SEITEN = { aktuell: null, stapel: [] };
+function seiteBetreten(schluessel) {
+  if (schluessel === SEITEN.aktuell) return null; // dieselbe Seite neu gezeichnet: Position nicht anfassen
+  const i = SEITEN.stapel.findIndex((x) => x.schluessel === schluessel);
+  SEITEN.aktuell = schluessel;
+  if (i >= 0) { const y = SEITEN.stapel[i].y; SEITEN.stapel.length = i; return y; }
+  if (SEITEN.stapel.length > 20) SEITEN.stapel.shift();
+  return 0;
+}
+function seiteVerlassen() {
+  if (SEITEN.aktuell) SEITEN.stapel.push({ schluessel: SEITEN.aktuell, y: window.scrollY });
+}
+function scrollSetzen(y) {
+  if (y == null) return;
+  if (!y) { window.scrollTo(0, 0); return; }
+  const nr = ansichtNr;
+  let versuche = 0;
+  const schritt = () => {
+    if (nr !== ansichtNr) return; // inzwischen woanders hin
+    const max = document.documentElement.scrollHeight - innerHeight;
+    window.scrollTo(0, Math.min(y, Math.max(0, max)));
+    if (max < y && ++versuche < 30) setTimeout(schritt, 50); // Inhalt lädt noch nach
+  };
+  requestAnimationFrame(schritt);
+}
+// Seitenwechsel: alte Seite merken, neue betreten, danach Position setzen (0 = oben, Zahl = zurück, null = bleiben)
+function seitenwechsel(schluessel) {
+  if (schluessel !== SEITEN.aktuell && !SEITEN.stapel.some((x) => x.schluessel === schluessel)) seiteVerlassen();
+  return seiteBetreten(schluessel);
+}
+
 function unterseite(titel, html) {
+  const y = seitenwechsel(titel);
   ansichtNr++;
   S.unterseiteAktiv = null;
   ansicht.innerHTML = `<div class="kopf"><button class="rund" id="zurueck" aria-label="Zurück">‹</button><h1>${esc(titel)}</h1></div>${html}`;
   $("#zurueck").onclick = mehrAnsicht;
+  scrollSetzen(y);
 }
 
 // ---------------------------------------------------------------- Wiederkehrende Ausgaben
@@ -3449,12 +3489,15 @@ document.addEventListener("touchmove", (ev) => { if (ev.touches.length > 1) ev.p
 const ANSICHTEN = { uebersicht, eintraege: eintraegeAnsicht, verlauf: verlaufAnsicht, mehr: mehrAnsicht, pruefen: pruefenAnsicht };
 const OHNE_DATEN = "Offline und noch keine gespeicherten Daten auf diesem Gerät. Öffne die App einmal mit Verbindung.";
 let ansichtNr = 0; // jede neue Ansicht zaehlt hoch; Fehler veralteter Ansichten werden nicht mehr angezeigt
-function tabWechseln(tab) {
+function tabWechseln(tab, neuBeginnen = false) {
+  if (neuBeginnen) { SEITEN.stapel.length = 0; SEITEN.aktuell = null; } // Tippen auf die Tab-Leiste: neu anfangen
+  const y = tab === "mehr" ? null : seitenwechsel("tab:" + tab); // „Mehr“ regelt das selbst (mehrAnsicht)
+  if (tab === "mehr" && neuBeginnen) SEITEN.aktuell = null;
   S.tab = tab;
   const nr = ++ansichtNr;
   $$(".tabs [data-tab]").forEach((b) => b.classList.toggle("aktiv", b.dataset.tab === tab));
   window.scrollTo(0, 0);
-  (S.meta ? Promise.resolve() : metaLaden()).then(() => ANSICHTEN[tab]()).catch((e) => {
+  (S.meta ? Promise.resolve() : metaLaden()).then(() => ANSICHTEN[tab]()).then(() => { if (nr === ansichtNr && y) scrollSetzen(y); }).catch((e) => {
     if (nr !== ansichtNr || S.tab !== tab || e.message === "Nicht angemeldet") return;
     ansicht.innerHTML = `<div class="leer">${esc(!S.meta && e.offline ? OHNE_DATEN : e.message)}</div>`;
   });
@@ -3469,7 +3512,7 @@ function neuZeichnen() {
 $$(".tabs [data-tab]").forEach((b) => (b.onclick = () => {
   if (b.dataset.tab === "eintraege" && S.tab !== "eintraege") Object.assign(S.suche, { q: "", kategorie: "", konto: "", pruefen: false, offen: false, von: "", bis: "" });
   if (b.dataset.tab === "uebersicht" && S.tab === "uebersicht") { S.zeitraum.anker = new Date(); S.bandAuswahl = null; }
-  tabWechseln(b.dataset.tab);
+  tabWechseln(b.dataset.tab, true);
 }));
 $("#plus").onclick = () => erfassen();
 

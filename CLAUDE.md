@@ -43,6 +43,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - Drück-Feedback wie in iOS: `druckFeedback()` in `app.js` setzt `.gedrueckt`/`.losgelassen` auf Knöpfe; das Aussehen je
   Knopfart (Listenzeile grau, Textknopf blass, Kachel gibt nach) steht in `app.css` unter „Drück-Feedback“ – neue
   Listen- oder Kachel-Klassen dort ergänzen
+- Scrollposition beim Zurück: `seitenwechsel(schluessel)` + `scrollSetzen(y)` in `app.js` (Stapel `SEITEN`); neue Seiten,
+  die nicht über `unterseite()` laufen, müssen das selbst aufrufen (siehe `pruefenAnsicht`, `mehrAnsicht`)
 
 ## Aufbau `whatsapp_archiv/app`
 

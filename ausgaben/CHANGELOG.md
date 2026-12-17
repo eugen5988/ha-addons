@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.37.2
+
+- „Zurück“ landet wieder an derselben Stelle wie vorher, z. B. von „Version & Änderungen“ zurück in „Mehr“ oder von einer Bank zurück in „Banken“ – bisher sprang die Seite immer nach oben. Neue Unterseiten öffnen oben; Tippen auf die Tab-Leiste beginnt wie gewohnt oben.
+
 ## 1.37.1
 
 - Übersicht: „Nach Kategorie“ zeigt zuerst die fünf größten Kategorien; „Alle … Kategorien anzeigen ⌄“ klappt den Rest auf, „Weniger anzeigen“ wieder zu. Die Wahl bleibt beim Blättern zwischen Zeiträumen erhalten.
