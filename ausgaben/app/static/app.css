@@ -494,3 +494,9 @@ button, summary, .tabs, .sheet-kopf { -webkit-user-select: none; user-select: no
 .tabs button.gedrueckt:not(.plus) { opacity: .45; }
 .zieht.losgelassen { transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .katgitter button.gedrueckt, .tabs .plus.gedrueckt { transform: none; } }
+
+/* Übersicht: weitere Kategorien aufklappen */
+.kat-aufklappen { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 4px;
+  padding: 11px 0 3px; border: 0; border-top: 1px solid var(--linie); background: none; color: var(--akzent);
+  font: inherit; font-size: 14.5px; font-weight: 600; }
+.kat-aufklappen .pfeil { font-size: 17px; line-height: 1; }
