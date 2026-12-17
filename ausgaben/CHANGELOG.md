@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.38.1
+
+- Zurück: Die graue Markierung der angetippten Zeile blendet beim Zurückgehen aus wie in iOS – beim Wischen im Takt des Fingers, beim „‹“ während der Animation. Bisher blieb sie bis zum Ende stehen und verschwand dann schlagartig.
+
 ## 1.38.0
 
 - Zurück wie in iOS: Vom linken Bildschirmrand nach rechts wischen geht eine Seite zurück. Die Seite folgt dem Finger, darunter liegt die vorherige Seite leicht versetzt und abgedunkelt; nicht weit genug gewischt, springt sie zurück.

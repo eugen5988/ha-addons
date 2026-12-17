@@ -1864,7 +1864,12 @@ function seiteBetreten(schluessel) {
 function seiteVerlassen() {
   if (!SEITEN.aktuell) return;
   // Abbild der Seite für die Zurück-Geste (sie liegt beim Wischen darunter); nur die letzten drei behalten
-  SEITEN.stapel.push({ schluessel: SEITEN.aktuell, y: window.scrollY, bild: ansicht.cloneNode(true) });
+  const bild = ansicht.cloneNode(true);
+  // angetippte Zeile bleibt im Abbild markiert und blendet beim Zurückgehen aus (wie in iOS)
+  const getippt = bild.querySelector(".gedrueckt, .losgelassen");
+  bild.querySelectorAll(".gedrueckt, .losgelassen").forEach((x) => x.classList.remove("gedrueckt", "losgelassen"));
+  if (getippt) getippt.classList.add("zv-markiert");
+  SEITEN.stapel.push({ schluessel: SEITEN.aktuell, y: window.scrollY, bild });
   SEITEN.stapel.slice(0, -3).forEach((x) => (x.bild = null));
 }
 function scrollSetzen(y) {
@@ -1938,6 +1943,13 @@ function zurueckSetzen(anteil, v, mitUebergang) {
   inhalt.style.transform = `translateX(${(-30 * (1 - anteil)).toFixed(2)}%)`;
   dimmer.style.transition = `opacity ${t}`;
   dimmer.style.opacity = String(0.22 * (1 - anteil));
+  const mark = v.querySelector(".zv-markiert"); // Markierung der angetippten Zeile blendet mit aus
+  if (mark) {
+    mark.style.transition = `background-color ${t}, opacity ${t}`;
+    if (mark.matches(".mehr-liste button, .eintrag, .vorschlagsliste button, .katzeile, .katzeile-ein")) {
+      mark.style.backgroundColor = `color-mix(in srgb, var(--gedrueckt) ${((1 - anteil) * 100).toFixed(1)}%, var(--flaeche))`;
+    } else mark.style.opacity = String(1 - 0.65 * (1 - anteil)); // Text-/Symbolknöpfe waren gedimmt
+  }
 }
 const warten = (ms) => new Promise((r) => setTimeout(r, ms));
 const naechsterFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
