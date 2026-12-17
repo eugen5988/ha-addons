@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.38.0
+
+- Zurück wie in iOS: Vom linken Bildschirmrand nach rechts wischen geht eine Seite zurück. Die Seite folgt dem Finger, darunter liegt die vorherige Seite leicht versetzt und abgedunkelt; nicht weit genug gewischt, springt sie zurück.
+- Der Zurück-Knopf „‹“ hat dieselbe Animation, neue Unterseiten schieben sich von rechts herein.
+
 ## 1.37.2
 
 - „Zurück“ landet wieder an derselben Stelle wie vorher, z. B. von „Version & Änderungen“ zurück in „Mehr“ oder von einer Bank zurück in „Banken“ – bisher sprang die Seite immer nach oben. Neue Unterseiten öffnen oben; Tippen auf die Tab-Leiste beginnt wie gewohnt oben.

@@ -738,7 +738,8 @@ function wischenAktivieren(container) {
     let x0 = 0, y0 = 0, dx = 0, richtung = null, basis = 0;
     zeile.addEventListener("touchstart", (ev) => {
       const t = ev.touches[0];
-      x0 = t.clientX; y0 = t.clientY; dx = 0; richtung = null;
+      x0 = t.clientX; y0 = t.clientY; dx = 0;
+      richtung = t.clientX <= ZURUECK_RAND && zurueckKnopf() ? "rand" : null; // Zurück-Geste vom Rand hat Vorrang
       basis = w.classList.contains("offen") ? -WISCH_BREITE : 0;
       if (wischOffen && wischOffen !== w) wischSchliessen(wischOffen);
       zeile.style.transition = "none";
@@ -1085,6 +1086,7 @@ async function pruefenAnsicht() {
     }));
   });
   scrollSetzen(y);
+  if (y === 0 && SEITEN.stapel.length) hereinschieben();
 }
 
 // ---------------------------------------------------------------- Erfassen / Bearbeiten
@@ -1860,7 +1862,10 @@ function seiteBetreten(schluessel) {
   return 0;
 }
 function seiteVerlassen() {
-  if (SEITEN.aktuell) SEITEN.stapel.push({ schluessel: SEITEN.aktuell, y: window.scrollY });
+  if (!SEITEN.aktuell) return;
+  // Abbild der Seite für die Zurück-Geste (sie liegt beim Wischen darunter); nur die letzten drei behalten
+  SEITEN.stapel.push({ schluessel: SEITEN.aktuell, y: window.scrollY, bild: ansicht.cloneNode(true) });
+  SEITEN.stapel.slice(0, -3).forEach((x) => (x.bild = null));
 }
 function scrollSetzen(y) {
   if (y == null) return;
@@ -1888,7 +1893,132 @@ function unterseite(titel, html) {
   ansicht.innerHTML = `<div class="kopf"><button class="rund" id="zurueck" aria-label="Zurück">‹</button><h1>${esc(titel)}</h1></div>${html}`;
   $("#zurueck").onclick = mehrAnsicht;
   scrollSetzen(y);
+  if (y === 0 && SEITEN.stapel.length) hereinschieben();
 }
+// Neue Seite schiebt sich von rechts herein (wie ein „Push“ in iOS)
+function hereinschieben() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  ansicht.classList.remove("schiebt-rein");
+  void ansicht.offsetWidth; // Animation neu starten
+  ansicht.classList.add("schiebt-rein");
+  ansicht.addEventListener("animationend", () => ansicht.classList.remove("schiebt-rein"), { once: true });
+}
+
+// ---------------------------------------------------------------- Zurück wie in iOS
+// Vom linken Rand nach rechts wischen oder „‹“ antippen: Die Seite gleitet nach rechts weg, darunter liegt die
+// vorherige Seite (ihr Abbild aus dem Stapel) leicht versetzt und abgedunkelt. Danach wird sie echt gezeichnet.
+const ZURUECK_RAND = 24;
+let zurueckLaeuft = false;
+function zurueckKnopf() {
+  const b = $(".kopf > #zurueck");
+  return b && b.onclick && $("#sheet").hidden ? b : null;
+}
+function vorschauBauen() {
+  const oben = SEITEN.stapel[SEITEN.stapel.length - 1];
+  const huelle = document.createElement("div");
+  huelle.className = "zurueck-vorschau";
+  huelle.innerHTML = '<div class="zv-inhalt"></div><div class="zv-dimmer"></div>';
+  if (oben?.bild) {
+    const k = oben.bild;
+    k.style.transform = `translateY(${-oben.y}px)`;
+    const kopf = k.querySelector(".kopf"); // mitlaufender Kopf der vorherigen Unterseite bleibt oben stehen
+    if (kopf?.querySelector("#zurueck")) kopf.style.transform = `translateY(${oben.y}px)`;
+    huelle.firstElementChild.appendChild(k);
+  }
+  document.body.appendChild(huelle); // hinter der echten Seite im DOM: $("#…") findet weiter die echten Elemente
+  return huelle;
+}
+function zurueckSetzen(anteil, v, mitUebergang) {
+  const t = mitUebergang ? ".3s cubic-bezier(.2,.8,.2,1)" : "0s";
+  ansicht.style.transition = `transform ${t}`;
+  ansicht.style.transform = anteil ? `translateX(${(anteil * innerWidth).toFixed(1)}px)` : "translateX(0)";
+  if (!v) return;
+  const inhalt = v.firstElementChild, dimmer = v.lastElementChild;
+  inhalt.style.transition = `transform ${t}`;
+  inhalt.style.transform = `translateX(${(-30 * (1 - anteil)).toFixed(2)}%)`;
+  dimmer.style.transition = `opacity ${t}`;
+  dimmer.style.opacity = String(0.22 * (1 - anteil));
+}
+const warten = (ms) => new Promise((r) => setTimeout(r, ms));
+const naechsterFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+async function zurueckAnimiert(knopf, start = 0) {
+  if (zurueckLaeuft) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return knopf.onclick();
+  zurueckLaeuft = true;
+  const v = $(".zurueck-vorschau") || vorschauBauen();
+  try {
+    ansicht.classList.add("wird-gezogen");
+    zurueckSetzen(start, v, false);
+    await naechsterFrame();
+    zurueckSetzen(1, v, true);
+    await warten(300);
+    // Alte Seite ist draußen: unsichtbar die echte vorherige Seite zeichnen, Abbild bleibt solange stehen
+    ansicht.style.visibility = "hidden";
+    ansicht.classList.remove("wird-gezogen");
+    ansicht.style.transition = ansicht.style.transform = "";
+    try { await mitFrist(Promise.resolve(knopf.onclick()), 4000); } catch (_) { /* trotzdem aufräumen */ }
+    await naechsterFrame(); await naechsterFrame();
+  } finally {
+    ansicht.style.visibility = "";
+    ansicht.classList.remove("wird-gezogen");
+    ansicht.style.transition = ansicht.style.transform = "";
+    v.remove();
+    zurueckLaeuft = false;
+  }
+}
+function zurueckAbbrechen(v) {
+  zurueckSetzen(0, v, true);
+  setTimeout(() => {
+    if (zurueckLaeuft) return;
+    ansicht.classList.remove("wird-gezogen");
+    ansicht.style.transition = ansicht.style.transform = "";
+    v?.remove();
+  }, 320);
+}
+(function zurueckGeste() {
+  let start = null, aktiv = false, knopf = null, v = null, spur = [];
+  document.addEventListener("touchstart", (ev) => {
+    start = null;
+    if (zurueckLaeuft || ev.touches.length !== 1) return;
+    const t = ev.touches[0];
+    if (t.clientX > ZURUECK_RAND || !(knopf = zurueckKnopf())) return;
+    start = { x: t.clientX, y: t.clientY }; aktiv = false; spur = [];
+  }, { passive: true, capture: true });
+  document.addEventListener("touchmove", (ev) => {
+    if (!start) return;
+    const t = ev.touches[0], dx = t.clientX - start.x, dy = t.clientY - start.y;
+    if (!aktiv) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (dx <= 0 || Math.abs(dy) > Math.abs(dx)) { start = null; return; } // senkrecht: normal scrollen
+      aktiv = true;
+      v = $(".zurueck-vorschau") || vorschauBauen();
+      ansicht.classList.add("wird-gezogen");
+    }
+    ev.preventDefault();
+    spur.push([performance.now(), dx]);
+    if (spur.length > 5) spur.shift();
+    zurueckSetzen(Math.max(0, dx) / innerWidth, v, false);
+  }, { passive: false, capture: true });
+  const ende = () => {
+    if (!start) return;
+    const war = aktiv; start = null; aktiv = false;
+    if (!war) return;
+    const [t0, x0] = spur[0], [t1, x1] = spur[spur.length - 1];
+    const tempo = (x1 - x0) / Math.max(1, t1 - t0); // px pro ms
+    const anteil = Math.max(0, x1) / innerWidth;
+    if (anteil > 0.4 || (tempo > 0.4 && anteil > 0.05)) zurueckAnimiert(knopf, anteil);
+    else zurueckAbbrechen(v);
+  };
+  document.addEventListener("touchend", ende, { capture: true });
+  document.addEventListener("touchcancel", ende, { capture: true });
+  // „‹“ antippen: gleiche Animation
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest?.(".kopf > #zurueck");
+    if (!b || !b.onclick || zurueckLaeuft) return;
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    zurueckAnimiert(b, 0);
+  }, true);
+})();
 
 // ---------------------------------------------------------------- Wiederkehrende Ausgaben
 const RHYTHMEN = [

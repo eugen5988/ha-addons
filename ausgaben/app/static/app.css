@@ -500,3 +500,13 @@ button, summary, .tabs, .sheet-kopf { -webkit-user-select: none; user-select: no
   padding: 11px 0 3px; border: 0; border-top: 1px solid var(--linie); background: none; color: var(--akzent);
   font: inherit; font-size: 14.5px; font-weight: 600; }
 .kat-aufklappen .pfeil { font-size: 17px; line-height: 1; }
+
+/* ---------- Seitenwechsel wie in iOS ---------- */
+@keyframes hereinschieben { from { transform: translateX(32%); opacity: .5; } to { transform: none; opacity: 1; } }
+#ansicht.schiebt-rein { animation: hereinschieben .32s cubic-bezier(.2,.8,.2,1); }
+/* Zurück-Geste: echte Seite liegt oben und gleitet weg, das Abbild der vorherigen Seite liegt darunter */
+#ansicht.wird-gezogen { position: relative; z-index: 2; background: var(--grund); min-height: 100vh;
+  box-shadow: -10px 0 28px rgba(0, 0, 0, .16); will-change: transform; }
+.zurueck-vorschau { position: fixed; inset: 0; z-index: 1; overflow: hidden; background: var(--grund); pointer-events: none; }
+.zurueck-vorschau .zv-inhalt { position: absolute; inset: var(--oben) 0 0 0; will-change: transform; }
+.zurueck-vorschau .zv-dimmer { position: absolute; inset: 0; background: #000; opacity: .22; }
