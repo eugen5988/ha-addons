@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.37.1
+
+- Übersicht: „Nach Kategorie“ zeigt zuerst die fünf größten Kategorien; „Alle … Kategorien anzeigen ⌄“ klappt den Rest auf, „Weniger anzeigen“ wieder zu. Die Wahl bleibt beim Blättern zwischen Zeiträumen erhalten.
+
 ## 1.37.0
 
 - Antippen fühlt sich an wie in einer iPhone-App: Listenzeilen werden beim Drücken grau hinterlegt, Text- und Symbolknöpfe (z. B. „Abbrechen“, „Sichern“) werden blasser, Kategorie-Kacheln und der Plus-Knopf geben leicht nach. Beim Loslassen blendet die Hervorhebung weich aus; beim Scrollen und Wischen erscheint sie nicht.

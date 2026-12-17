@@ -575,8 +575,11 @@ async function uebersicht() {
     S._diagrammDaten = daten;
   }
 
-  const katListe = kats.kategorien.map((k) => `
-    <button class="katzeile" data-k="${k.id ?? ""}">
+  // Nur die größten Kategorien zeigen, den Rest per Knopf aufklappen (bei nur einer weiteren lohnt sich das nicht)
+  const KAT_KURZ = 5;
+  const katKuerzen = kats.kategorien.length > KAT_KURZ + 1;
+  const katListe = kats.kategorien.map((k, i) => `
+    <button class="katzeile${katKuerzen && i >= KAT_KURZ ? " kat-mehr" : ""}" data-k="${k.id ?? ""}" ${katKuerzen && i >= KAT_KURZ && !S.katAlle ? "hidden" : ""}>
       <span class="ic" style="${icFarbe(k.farbe)}">${esc(k.icon)}</span>
       <span><span class="name">${esc(k.name)}</span><span class="balken"><i style="width:${Math.max(1, k.anteil)}%;background:${k.farbe}"></i></span></span>
       <span class="wert zahl">${geld(k.summe)}<small>${k.anteil.toLocaleString("de-DE")} %, ${k.anzahl}×</small></span>
@@ -594,12 +597,24 @@ async function uebersicht() {
       `<button style="flex-grow:${k.summe};background:${k.farbe}" class="${String(k.id) === String(S.bandAuswahl) ? "aktiv" : ""}" data-k="${k.id ?? ""}" title="${esc(k.name)}: ${geld(k.summe)}" aria-label="${esc(k.name)}"></button>`).join("")}</div>
     <div class="zweispaltig">
       ${diagramm || ""}
-      <div class="block"><h2>Nach Kategorie<span class="leise">${kats.kategorien.length} Kategorien</span></h2>${katListe || '<div class="leer">Keine Ausgaben in diesem Zeitraum.</div>'}</div>
+      <div class="block"><h2>Nach Kategorie<span class="leise">${kats.kategorien.length} Kategorien</span></h2>${katListe || '<div class="leer">Keine Ausgaben in diesem Zeitraum.</div>'}
+        ${katKuerzen ? `<button class="kat-aufklappen" id="kat-aufklappen" aria-expanded="${!!S.katAlle}"></button>` : ""}</div>
     </div>
     <div id="einnahmen-block"></div>
     <div id="letzte"></div>`;
   if (S.meta.einstellungen.einnahmen_uebersicht !== false && !S.bandAuswahl && z.einheit !== "tag") einnahmenBlock(z, kats.gesamt);
 
+  const aufklappen = $("#kat-aufklappen");
+  if (aufklappen) {
+    const zeigen = () => {
+      $$("#inhalt .katzeile.kat-mehr").forEach((x) => (x.hidden = !S.katAlle));
+      aufklappen.setAttribute("aria-expanded", String(!!S.katAlle));
+      aufklappen.innerHTML = S.katAlle ? "Weniger anzeigen <span class=\"pfeil\">⌃</span>"
+        : `Alle ${kats.kategorien.length} Kategorien anzeigen <span class="pfeil">⌄</span>`;
+    };
+    zeigen();
+    aufklappen.onclick = () => { S.katAlle = !S.katAlle; zeigen(); };
+  }
   $("#zum-pruefen")?.addEventListener("click", () => pruefenAnsicht());
   $("#zum-offen")?.addEventListener("click", offeneAnzeigen);
   $$(".band button").forEach((b) => (b.onclick = () => { S.bandAuswahl = S.bandAuswahl === b.dataset.k ? null : b.dataset.k; uebersicht(); }));
