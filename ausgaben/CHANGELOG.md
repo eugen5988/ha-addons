@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.38.2
+
+- Einträge: Nach einem App-Wechsel steht die Liste wieder exakt an derselben Stelle, auch wenn vorher per „Weitere laden“ weiter unten gelesen wurde. Bisher wurde nur der erste Teil neu geladen und die Liste sprang nach oben. Kommen in der Zwischenzeit oben neue Einträge dazu, bleibt der zuletzt gelesene Eintrag trotzdem an seinem Platz.
+
 ## 1.38.1
 
 - Zurück: Die graue Markierung der angetippten Zeile blendet beim Zurückgehen aus wie in iOS – beim Wischen im Takt des Fingers, beim „‹“ während der Animation. Bisher blieb sie bis zum Ende stehen und verschwand dann schlagartig.

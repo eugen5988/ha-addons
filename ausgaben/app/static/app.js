@@ -860,7 +860,8 @@ async function eintraegeAnsicht() {
   $("#export").onclick = () => exportSheet({ ...s });
   $("#mehr-laden").onclick = () => listeLaden();
   (s.offen ? $("#f-offen") : null)?.scrollIntoView({ inline: "center", block: "nearest" });
-  await listeNeu();
+  const mindestens = S.listeMindestens || 0; S.listeMindestens = 0;
+  await listeNeu(mindestens);
 }
 const SORTIERUNGEN = [["", "Neueste zuerst"], ["alt", "Älteste zuerst"], ["betrag", "Höchster Betrag zuerst"]];
 function filterAktiv() {
@@ -910,7 +911,11 @@ function zeitText(von, bis) {
   const f = (x) => x ? ausIso(x).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "2-digit" }) : "…";
   return `${f(von)} – ${f(bis)}`;
 }
-async function listeNeu() { S.liste = { eintraege: [], offset: 0, fertig: false }; $("#liste").innerHTML = ""; await listeLaden(); }
+// mindestens: so viele Einträge laden wie vorher (nach App-Wechsel), damit die Position erhalten bleibt
+async function listeNeu(mindestens = 0) {
+  S.liste = { eintraege: [], offset: 0, fertig: false }; $("#liste").innerHTML = "";
+  do { await listeLaden(); } while (!S.liste.fertig && S.liste.offset < mindestens);
+}
 // Offline-Bestand: die neuesten Einträge werden mit Verbindung regelmäßig geladen (der Service Worker
 // speichert die Antwort). Ohne Netz werden Liste, Suche und Filter daraus im Gerät berechnet.
 const BESTAND_URL = "eintraege?limit=2000&offset=0&bestand=1";
@@ -3646,10 +3651,22 @@ function tabWechseln(tab, neuBeginnen = false) {
 }
 function neuZeichnen() {
   const y = window.scrollY;
+  // Einträge: gleich viele Einträge wieder laden und am obersten sichtbaren Eintrag festhalten,
+  // damit man nach einem App-Wechsel exakt an derselben Stelle steht (auch wenn oben Neues dazukam)
+  let anker = null;
+  if (S.tab === "eintraege" && S.liste) {
+    S.listeMindestens = S.liste.offset;
+    const el = [...$$("#liste .eintrag[data-id]")].find((x) => x.getBoundingClientRect().bottom > 80);
+    if (el) anker = { id: el.dataset.id, top: el.getBoundingClientRect().top };
+  }
   bestandBald();
   S._zweiJahre = S._zehnJahre = null; // Daten haben sich geändert
   const p = (S.tab === "mehr" && S.unterseiteAktiv ? S.unterseiteAktiv : ANSICHTEN[S.tab])();
-  p.then(() => window.scrollTo(0, y)).catch(() => {});
+  p.then(() => {
+    const el = anker && $(`#liste .eintrag[data-id="${anker.id}"]`);
+    if (el) window.scrollBy(0, el.getBoundingClientRect().top - anker.top);
+    else window.scrollTo(0, y);
+  }).catch(() => {});
 }
 $$(".tabs [data-tab]").forEach((b) => (b.onclick = () => {
   if (b.dataset.tab === "eintraege" && S.tab !== "eintraege") Object.assign(S.suche, { q: "", kategorie: "", konto: "", pruefen: false, offen: false, von: "", bis: "" });
