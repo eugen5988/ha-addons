@@ -563,13 +563,14 @@ def _umsatz(t, konto):
     }
 
 
-def _referenzen(bank, umsaetze):
+def _referenzen(bank, umsaetze, praefix="bank"):
+    """praefix „datei“ für CSV-Importe: so lassen sich Datei- und Bankabruf-Einträge desselben Kontos unterscheiden."""
     zaehler = {}
     for u in umsaetze:
         basis = "|".join(str(x) for x in (bank["id"], u["konto"], u["datum"], f"{u['betrag_konto']:.2f}",
                                            u["gegenpartei"], u["zweck"]))
         zaehler[basis] = zaehler.get(basis, 0) + 1
-        u["ref"] = f"bank{bank['id']}:" + hashlib.sha1(f"{basis}|{zaehler[basis]}".encode()).hexdigest()[:20]
+        u["ref"] = f"{praefix}{bank['id']}:" + hashlib.sha1(f"{basis}|{zaehler[basis]}".encode()).hexdigest()[:20]
 
 
 def _eigene_ibans():
@@ -615,15 +616,39 @@ SPAETE_ABBUCHUNG = re.compile(r"paypal|klarna|amazon|amzn|ratepay|riverty|afterp
 DUPLIKAT_TAGE_SPAET = 14
 
 
-def _duplikat(betrag, datum, ausschliessen_ref=None, tage=DUPLIKAT_TAGE, bank_konto=None):
-    """Vorhandener Eintrag mit gleichem Betrag in ±tage. bank_konto: auch Bank-Einträge dieses Kontos prüfen
-    (Datei-Import: dieselben Umsätze kamen evtl. schon per FinTS, mit anderer Referenz)."""
+def _andere_quelle(aus_datei):
+    """Bank-Einträge desselben Kontos, die aus der jeweils anderen Quelle stammen (Datei ↔ Bankabruf) – dieselbe
+    Buchung hat dort eine andere Referenz. Platzhalter: Konto-ID der Bank."""
+    return "(quelle = 'bank' AND konto_id = ?" + ("" if aus_datei else " AND quelle_ref LIKE 'datei%'") + ")"
+
+
+def _duplikat(betrag, datum, ausschliessen_ref=None, tage=DUPLIKAT_TAGE, bank_konto=None, aus_datei=False,
+              ausser=()):
+    """Vorhandener Eintrag mit gleichem Betrag in ±tage (für „vermutlich schon erfasst“). bank_konto: auch
+    Bank-Einträge dieses Kontos aus der anderen Quelle prüfen. ausser: schon zugeordnete Einträge."""
     von = (date.fromisoformat(datum) - timedelta(days=tage)).isoformat()
     bis = (date.fromisoformat(datum) + timedelta(days=tage + 1)).isoformat()
-    r = db.q1("SELECT id FROM eintraege WHERE ABS(betrag - ?) < 0.005 AND datum >= ? AND datum < ? "
-              "AND (quelle <> 'bank' OR konto_id = ?) ORDER BY ABS(julianday(datum) - julianday(?)) LIMIT 1",
-              (betrag, von, bis, bank_konto if bank_konto is not None else -1, datum))
-    return r["id"] if r else None
+    bedingung = f"(quelle <> 'bank' OR {_andere_quelle(aus_datei)})" if bank_konto is not None else "quelle <> 'bank'"
+    args = (betrag, von, bis) + ((bank_konto,) if bank_konto is not None else ()) + (datum,)
+    for r in db.q(f"SELECT id FROM eintraege WHERE ABS(betrag - ?) < 0.005 AND datum >= ? AND datum < ? AND {bedingung} "
+                  "ORDER BY ABS(julianday(datum) - julianday(?)) LIMIT 40", args):
+        if r["id"] not in ausser:
+            return r["id"]
+    return None
+
+
+def _gleiche_buchung(betrag, datum, bank_konto, aus_datei=False, ausser=(), nur_bank=False):
+    """Exakt gleicher Tag und Betrag = schon erfasst, wird gar nicht erst angeboten. Zählt nur, wo es sicher dieselbe
+    Zahlung ist: Next-Altdaten (ohne Konto), von Hand erfasste Einträge auf dem Konto dieser Bank und Bank-Einträge
+    desselben Kontos aus der anderen Quelle. Ein Eintrag „verbraucht“ höchstens eine Buchung (ausser)."""
+    bank = _andere_quelle(aus_datei)
+    bedingung = bank if nur_bank else f"(quelle = 'next' OR (COALESCE(quelle, 'manuell') = 'manuell' AND konto_id = ?) OR {bank})"
+    args = (betrag, datum) + ((bank_konto,) if nur_bank else (bank_konto, bank_konto))
+    for r in db.q(f"SELECT id FROM eintraege WHERE ABS(betrag - ?) < 0.005 AND substr(datum, 1, 10) = ? AND {bedingung} "
+                  "ORDER BY id", args):
+        if r["id"] not in ausser:
+            return r["id"]
+    return None
 
 
 def _haendler(u):
@@ -638,6 +663,7 @@ def _laufend_speichern(bank, roh, von):
     eigene, begriffe = _eigene_ibans(), umbuchung_begriffe()
     neue, einnahmen, uebersprungen = [], [], {"umbuchung": 0, "gutschrift": 0}
     bargeld_weg = kategorisierung.bargeld_ignorieren()
+    aus_datei_da, benutzt = 0, set()
     for u in roh:
         if u["datum"] < von.isoformat():
             continue
@@ -653,6 +679,10 @@ def _laufend_speichern(bank, roh, von):
             continue
         art = _art(u, eigene, begriffe)
         if art == "einnahme":
+            g = _gleiche_buchung(round(-u["betrag_konto"], 2), u["datum"], bank["konto_id"], ausser=benutzt, nur_bank=True)
+            if g:
+                benutzt.add(g); aus_datei_da += 1
+                continue
             k = kategorisierung.einnahme_kategorie(u["gegenpartei"], u["zweck"], u["buchungstext"])
             einnahmen.append({"datum": u["datum"] + "T00:00:00", "betrag": round(-u["betrag_konto"], 2),
                               "waehrung": u["waehrung"], "haendler_roh": _haendler(u), "notiz": u["zweck"][:160],
@@ -663,6 +693,10 @@ def _laufend_speichern(bank, roh, von):
             uebersprungen[art] += 1
             continue
         betrag = round(-u["betrag_konto"], 2)
+        g = _gleiche_buchung(betrag, u["datum"], bank["konto_id"], ausser=benutzt, nur_bank=True)
+        if g:  # schon aus einer Datei (z. B. Banking4) eingelesen
+            benutzt.add(g); aus_datei_da += 1
+            continue
         neue.append({"datum": u["datum"] + "T00:00:00", "betrag": betrag, "waehrung": u["waehrung"],
                      "haendler_roh": _haendler(u), "notiz": u["zweck"][:160], "quelle_ref": u["ref"],
                      "typ": u["buchungstext"], "dup": _duplikat(betrag, u["datum"])})
@@ -684,7 +718,8 @@ def _laufend_speichern(bank, roh, von):
         if anz:
             ids.append(eid)
     return {"neu": len(ids), "ids": ids, "umbuchungen": uebersprungen["umbuchung"],
-            "gutschriften": uebersprungen["gutschrift"], "einnahmen": len(einnahmen), "gelesen": len(roh)}
+            "gutschriften": uebersprungen["gutschrift"], "einnahmen": len(einnahmen), "gelesen": len(roh),
+            "schon_aus_datei": aus_datei_da}
 
 
 def _sonstige_einnahmen():
@@ -696,9 +731,11 @@ def _sonstige_einnahmen():
 def _nachholen_speichern(bank, roh, job=None, nur_einnahmen=False, aus_datei=False):
     """nur_einnahmen: nur Gutschriften zur Durchsicht – erkannte als Einnahme (vorgewählt), übrige als
     „weitere Gutschrift“ (nicht vorgewählt, Kategorie Sonstige Einnahmen); Ausgaben und Umbuchungen auslassen."""
-    _referenzen(bank, roh)
+    _referenzen(bank, roh, "datei" if aus_datei else "bank")
     eigene, begriffe = _eigene_ibans(), umbuchung_begriffe()
     neu, gutschriften, ausgelassen, vorhanden_n, umgestellt = [], 0, 0, 0, 0
+    # Einträge, die über ihre Referenz schon zu einer Buchung gehören, stehen für keine andere mehr zur Verfügung
+    benutzt = {v["id"] for v in (db.q1("SELECT id FROM eintraege WHERE quelle_ref=?", (u["ref"],)) for u in roh) if v}
     sonstige = _sonstige_einnahmen() if nur_einnahmen else None
     for u in roh:
         vorhanden = db.q1("SELECT e.id, k.einnahme FROM eintraege e LEFT JOIN kategorien k ON k.id=e.kategorie_id "
@@ -735,16 +772,25 @@ def _nachholen_speichern(bank, roh, job=None, nur_einnahmen=False, aus_datei=Fal
             u.update(kategorie_id=sonstige["id"], bezeichnung=(u["gegenpartei"] or sonstige["name"])[:120],
                      kategorisiert_durch="regel", ki_sicherheit=0.3)
         # schon erfasst? (gleicher Betrag ±2 Tage) – bei Einnahmen z. B. von Hand eingetragen
-        if u["art"] not in ("ausgabe", "einnahme", "gutschrift"):
-            u["duplikat_id"] = None
-        elif aus_datei:
-            spaet = SPAETE_ABBUCHUNG.search(f"{u['gegenpartei']} {u['zweck']}")
-            u["duplikat_id"] = _duplikat(u["betrag"], u["datum"], tage=DUPLIKAT_TAGE_SPAET if spaet else DUPLIKAT_TAGE,
-                                         bank_konto=bank.get("konto_id"))
-        else:
-            u["duplikat_id"] = _duplikat(u["betrag"], u["datum"])
+        u["duplikat_id"] = None
         u["haendler_roh"] = _haendler(u)
         neu.append(u)
+    # 1. exakt gleicher Tag und Betrag: gibt es schon → gar nicht erst anbieten
+    vergleichbar = ("ausgabe", "einnahme", "gutschrift")
+    schon_erfasst = 0
+    for u in [u for u in neu if u["art"] in vergleichbar]:
+        g = _gleiche_buchung(u["betrag"], u["datum"], bank.get("konto_id"), aus_datei, benutzt)
+        if g:
+            benutzt.add(g); u["schon_erfasst"] = g; schon_erfasst += 1
+    neu = [u for u in neu if not u.get("schon_erfasst")]
+    # 2. gleicher Betrag in der Nähe: „vermutlich schon erfasst“ (abgewählt), jeder Eintrag nur einmal
+    for u in neu:
+        if u["art"] in vergleichbar:
+            spaet = SPAETE_ABBUCHUNG.search(f"{u['gegenpartei']} {u['zweck']}")
+            u["duplikat_id"] = _duplikat(u["betrag"], u["datum"], tage=DUPLIKAT_TAGE_SPAET if spaet else DUPLIKAT_TAGE,
+                                         bank_konto=bank.get("konto_id"), aus_datei=aus_datei, ausser=benutzt)
+            if u["duplikat_id"]:
+                benutzt.add(u["duplikat_id"])
     einordnen = [u for u in neu if u["art"] == "ausgabe" and not u["duplikat_id"]]
     if job:
         job.meldung = f"Ordne {len(einordnen)} Umsätze ein …"
@@ -766,6 +812,7 @@ def _nachholen_speichern(bank, roh, job=None, nur_einnahmen=False, aus_datei=Fal
     zaehl["gutschriften_gelesen"] = sum(1 for u in roh if u["betrag_konto"] > 0)
     zaehl["schon_vorhanden"] = vorhanden_n
     zaehl["umgestellt"] = umgestellt
+    zaehl["schon_erfasst"] = schon_erfasst
     return {"gelesen": len(roh), "neu": len(neu), "duplikate": sum(1 for u in neu if u["duplikat_id"]), **zaehl}
 
 
@@ -800,11 +847,16 @@ def _ergebnis_text(art, e):
             t += f"; {e['schon_vorhanden']} Gutschriften sind schon erfasst oder waren schon in einer Durchsicht"
         if e.get("umgestellt"):
             t += f"; {e['umgestellt']} vorhandene Einträge als Einnahme eingeordnet"
+        if e.get("schon_erfasst"):
+            t += f"; {e['schon_erfasst']} gibt es schon genau so (gleicher Tag und Betrag) – ausgelassen"
         return t + "."
     if art == "nachholen":
-        return (f"{e['neu']} Umsätze zur Durchsicht bereit ({e['ausgabe']} Ausgaben, davon {e['duplikate']} "
-                f"vermutlich schon erfasst; {e.get('einnahme', 0)} Einnahmen; {e['umbuchung']} Umbuchungen; "
-                f"{e['gutschrift']} sonstige Gutschriften ausgelassen)")
+        t = (f"{e['neu']} Umsätze zur Durchsicht bereit ({e['ausgabe']} Ausgaben, davon {e['duplikate']} "
+             f"vermutlich schon erfasst; {e.get('einnahme', 0)} Einnahmen; {e['umbuchung']} Umbuchungen; "
+             f"{e['gutschrift']} sonstige Gutschriften ausgelassen)")
+        if e.get("schon_erfasst"):
+            t = f"{e['schon_erfasst']} gibt es schon genau so (gleicher Tag und Betrag) – ausgelassen. " + t
+        return t
     return (f"{e['neu']} neue Einträge übernommen, davon {e.get('einnahmen', 0)} Einnahmen "
             f"({e['umbuchungen']} Umbuchungen und {e['gutschriften']} sonstige Gutschriften ausgelassen)")
 

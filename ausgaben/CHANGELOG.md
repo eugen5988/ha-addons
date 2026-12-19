@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.39.1
+
+- Altbestand nachholen (Bank und Datei): Umsätze, die es schon genau so gibt – gleicher Tag und gleicher Betrag –, tauchen gar nicht mehr in der Durchsicht auf, sondern werden nur gezählt. Das gilt für Next-Altdaten, von Hand erfasste Einträge auf dem Konto der Bank und Buchungen, die schon per Bankabruf bzw. aus einer Datei da sind.
+- Ähnliche Treffer (gleicher Betrag ±2 Tage, bei PayPal, Klarna, Amazon und Apple ±14 Tage, oder ein bar bezahlter Eintrag am selben Tag) stehen weiter abgewählt unter „Vermutlich schon erfasst“.
+- Jeder vorhandene Eintrag passt nur zu einer Buchung: Zwei gleiche Käufe am selben Tag, von denen nur einer erfasst ist, werden richtig erkannt.
+- Der tägliche Bankabruf legt Buchungen, die schon aus einer Datei eingelesen wurden, nicht doppelt an.
+
 ## 1.39.0
 
 - Altbestand aus Datei: Unter Mehr → Banken → Bank → „Altbestand nachholen“ (bzw. „Einnahmen nachholen“) gibt es „Ältere Umsätze aus Datei“. Damit lassen sich CSV-Exporte einlesen – aus Banking4 oder direkt von der Bank (DKB, comdirect u. a.) –, wenn die Bank per FinTS nicht weit genug zurückliefert.

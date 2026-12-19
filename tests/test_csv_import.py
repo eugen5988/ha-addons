@@ -2,6 +2,7 @@
 Duplikaterkennung (von Hand/Next erfasst, schon per FinTS geholt), Umbuchungen, Nur Einnahmen, Wiederholung.
 Alle Daten hier sind erfunden."""
 import json
+from datetime import date
 import os
 import sys
 import tempfile
@@ -74,46 +75,81 @@ for kaputt in (b"Hallo;Welt\n1;2\n", b""):
 # ---- Durchsicht über die API
 H = {"X-Ausgaben-Token": "test"}
 with TestClient(app) as c:
+    from app import fints_sync
     kats = {k["name"]: k for k in c.get("/api/meta", headers=H).json()["kategorien"]}
-    giro = db.konto_id("Bargeld")
+    andere = next(k["id"] for k in kats.values() if not k["einnahme"])
+    bar = db.konto_id("Bargeld")
+    giro, _ = db.x("INSERT INTO konten(name, typ, icon) VALUES ('Testgiro', 'bank', '🏦')")
     bank_id, _ = db.x("INSERT INTO banken(name, blz, url, login, pin, konten, konto_id) VALUES (?,?,?,?,?,?,?)",
                       ("Testbank", "12345678", "https://fints.example", "1", "", json.dumps([{"schluessel": "DE00", "name": "Giro", "aktiv": True}]), giro))
-    andere = next(k["id"] for k in kats.values() if not k["einnahme"])
-    # von Hand (z. B. aus Next) erfasst: Baumarkt am Kauftag, PayPal-Kauf 9 Tage vor der Abbuchung
-    for datum, betrag, bez in (("2026-07-14T10:00", 353.16, "Baumarkt"), ("2026-07-05T10:00", 14.99, "Shop-Kauf")):
-        c.post("/api/eintraege", headers=H, json={"datum": datum, "betrag": betrag, "waehrung": "EUR", "kategorie_id": andere,
-                                                    "bezeichnung": bez, "konto_id": 1})
-    # schon per FinTS geholt (Bank-Eintrag desselben Kontos, andere Referenz)
-    db.x("INSERT INTO eintraege(datum, betrag, waehrung, betrag_eur, kategorie_id, bezeichnung, quelle, quelle_ref, konto_id) "
-         "VALUES ('2026-06-29T00:00:00', 1234.5, 'EUR', 1234.5, ?, 'Bäckerei', 'bank', 'bankX:alt', ?)", (andere, giro))
+
+    def eintrag(datum, betrag, quelle="manuell", konto=None, ref=None):
+        eid, _ = db.x("INSERT INTO eintraege(datum, betrag, waehrung, betrag_eur, kategorie_id, bezeichnung, quelle, quelle_ref, konto_id) "
+                      "VALUES (?, ?, 'EUR', ?, ?, 'vorhanden', ?, ?, ?)", (datum + "T10:00:00", betrag, betrag, andere, quelle, ref, konto))
+        return eid
+
+    # vorhandene Einträge
+    eintrag("2026-07-14", 353.16, konto=bar)                # von Hand, einen Tag früher, Bargeld-Konto
+    eintrag("2026-07-05", 14.99, konto=bar)                 # PayPal-Kauf 9 Tage vor der Abbuchung
+    eintrag("2026-06-29", 1234.5, "bank", giro, "bank7:alt")  # schon per Bankabruf da (gleiches Konto)
+    next_id = eintrag("2021-02-10", 19.9, "next")            # aus Next: genau gleicher Tag und Betrag
+    eintrag("2026-07-01", 50.0, konto=bar)                  # gleicher Tag/Betrag, aber Umbuchung → bleibt Umbuchung
 
     def hochladen(daten, **form):
         return c.post(f"/api/banken/{bank_id}/csv", headers=H, files={"datei": ("umsaetze.csv", daten, "text/csv")},
                       data={"konto": "DE00", **form})
 
+    def offen():
+        return {z["betrag"]: z for z in c.get(f"/api/nachholen?bank_id={bank_id}", headers=H).json()}
+
     r = hochladen(BANKING4)
     pruef("Import angenommen", r.status_code == 200)
     r = r.json()
-    zeilen = {z["bezeichnung"] or z["gegenpartei"]: z for z in c.get(f"/api/nachholen?bank_id={bank_id}", headers=H).json()}
-    nach_betrag = {z["betrag"]: z for z in zeilen.values()}
-    pruef("Text nennt Datei und Zeitraum", "Banking4" in r["text"] and "10.02.2021" in r["text"])
-    pruef("Baumarkt: von Hand erfasst → Duplikat", nach_betrag[353.16]["duplikat_id"] is not None)
-    pruef("PayPal 9 Tage später → trotzdem Duplikat", nach_betrag[14.99]["duplikat_id"] is not None)
-    pruef("Schon per FinTS geholt → Duplikat", nach_betrag[1234.5]["duplikat_id"] is not None)
-    pruef("Neuer alter Umsatz (2021) → neu", nach_betrag[19.9]["duplikat_id"] is None and nach_betrag[19.9]["art"] == "ausgabe")
-    pruef("Kindergeld als Einnahme", nach_betrag[-255.0]["art"] == "einnahme")
-    pruef("Umbuchung aus Banking4-Kategorie", nach_betrag[50.0]["art"] == "umbuchung")
+    o = offen()
+    pruef("Text nennt Datei, Zeitraum und Ausgelassene", "Banking4" in r["text"] and "10.02.2021" in r["text"] and "gibt es schon genau so" in r["text"])
+    pruef("Next: gleicher Tag und Betrag → gar nicht angeboten", 19.9 not in o and r["schon_erfasst"] == 2)
+    pruef("Schon per Bankabruf da (gleiches Konto, gleicher Tag) → gar nicht angeboten", 1234.5 not in o)
+    pruef("Einen Tag daneben → angeboten, aber abgewählt", o[353.16]["duplikat_id"] is not None)
+    pruef("PayPal 9 Tage später → angeboten, abgewählt", o[14.99]["duplikat_id"] is not None)
+    pruef("Kindergeld als Einnahme", o[-255.0]["art"] == "einnahme")
+    pruef("Umbuchung bleibt Umbuchung", o[50.0]["art"] == "umbuchung")
     pruef("Nichts direkt übernommen", db.q1("SELECT COUNT(*) n FROM eintraege WHERE quelle='bank'")["n"] == 1)
 
     r2 = hochladen(BANKING4).json()
     pruef("Dieselbe Datei nochmal: nichts doppelt", r2["neu"] == 0)
 
-    r3 = hochladen(DKB, nur_einnahmen="1").json()
-    pruef("Nur Einnahmen: nur das Gehalt", r3["neu"] == 1 and r3["einnahme"] == 1 and r3["ausgelassen"] == 1)
+    # Zwei gleiche Käufe am selben Tag, nur einer von Hand erfasst → einer fällt weg, der andere ist neu
+    eintrag("2025-03-12", 3.5, konto=giro)
+    zwei = ("Chevron;SplitIcon;CategoryIcon;EntryDate;PayeePayerName;Purpose;Category;Value;EntryBalance;FlagIcon;NotesIcon\r\n"
+            ";Einzelbuchung;;12.03.2025;Bäckerei;Kaffee;;-3,50;1,00;Unerledigt;\r\n"
+            ";Einzelbuchung;;12.03.2025;Bäckerei;Kaffee;;-3,50;1,00;Unerledigt;\r\n").encode("cp1252")
+    r3 = hochladen(zwei).json()
+    kaffee = [z for z in c.get(f"/api/nachholen?bank_id={bank_id}", headers=H).json() if z["betrag"] == 3.5]
+    pruef("Zwei gleiche Käufe, einer erfasst: 1 weg, 1 neu", r3["schon_erfasst"] == 1 and len(kaffee) == 1 and kaffee[0]["duplikat_id"] is None)
 
-    r4 = hochladen(COMDIRECT, von="2026-09-01")
-    pruef("Zeitraum ohne Umsätze → verständlicher Fehler", r4.status_code == 422 and "Zeitraum" in r4.json()["detail"])
-    r5 = hochladen(b"kein,csv\n1,2\n")
-    pruef("Fremde Datei → 422", r5.status_code == 422)
+    # Bar bezahlt (anderes Konto) am selben Tag mit gleichem Betrag: nicht weglassen, nur abwählen
+    eintrag("2025-04-01", 6.0, konto=bar)
+    bar_csv = ("Chevron;SplitIcon;CategoryIcon;EntryDate;PayeePayerName;Purpose;Category;Value;EntryBalance;FlagIcon;NotesIcon\r\n"
+               ";Einzelbuchung;;01.04.2025;PAYPAL *freund;Spotify;;-6,00;1,00;Unerledigt;\r\n").encode("cp1252")
+    r4 = hochladen(bar_csv).json()
+    z6 = [z for z in c.get(f"/api/nachholen?bank_id={bank_id}", headers=H).json() if z["betrag"] == 6.0]
+    pruef("Anderes Konto: angeboten und abgewählt statt weggelassen", r4["schon_erfasst"] == 0 and z6 and z6[0]["duplikat_id"])
+
+    # Übernehmen, dann holt der Bankabruf dieselben Buchungen: nicht doppelt
+    fints_sync.nachholen_uebernehmen([{"id": o[-255.0]["id"]}, {"id": o[19.9 if 19.9 in o else 353.16]["id"]}])
+    bank = fints_sync.bank_laden(bank_id)
+    fints = [{"konto": "DE00", "datum": "2026-06-30", "betrag_konto": 255.0, "waehrung": "EUR", "gegenpartei": "FAMILIENKASSE",
+              "zweck": "KINDERGELD KG123 anders formatiert", "buchungstext": "Gutschrift", "iban_gegen": ""}]
+    e = fints_sync._nachholen_speichern(bank, [dict(x) for x in fints])
+    pruef("Bankabruf nach Datei-Import: Kindergeld nicht doppelt", e["neu"] == 0 and e["schon_erfasst"] == 1)
+    lauf = fints_sync._laufend_speichern(bank, [dict(x) for x in fints], date(2026, 1, 1))
+    pruef("Laufender Abruf nach Datei-Import: nicht doppelt", lauf["neu"] == 0 and lauf["schon_aus_datei"] == 1)
+
+    r5 = hochladen(DKB, nur_einnahmen="1").json()
+    pruef("Nur Einnahmen: nur das Gehalt", r5["neu"] == 1 and r5["einnahme"] == 1 and r5["ausgelassen"] == 1)
+
+    r6 = hochladen(COMDIRECT, von="2026-09-01")
+    pruef("Zeitraum ohne Umsätze → verständlicher Fehler", r6.status_code == 422 and "Zeitraum" in r6.json()["detail"])
+    pruef("Fremde Datei → 422", hochladen(b"kein,csv\n1,2\n").status_code == 422)
     pruef("Unbekannte Bank → 404", c.post("/api/banken/999/csv", headers=H, files={"datei": ("a.csv", BANKING4)}).status_code == 404)
 print("Alle CSV-Import-Tests bestanden")

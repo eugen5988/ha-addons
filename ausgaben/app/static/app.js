@@ -3294,7 +3294,7 @@ function nachholenStarten(b, nurEinnahmen = false) {
   const von = isoTag(new Date(new Date().getFullYear() - 1, 0, 1));
   const text = (nur) => nur
     ? "Holt nur Gutschriften im Zeitraum: erkannte Einnahmen (Gehalt, Kindergeld …) sind vorgewählt, weitere Gutschriften kannst du einzeln dazunehmen. Ausgaben bleiben unberührt."
-    : "Holt alle Umsätze im Zeitraum. Nichts wird direkt übernommen: Du siehst sie danach durch, schon erfasste Ausgaben (z. B. aus Next) sind vorsortiert.";
+    : "Holt alle Umsätze im Zeitraum. Nichts wird direkt übernommen: Du siehst sie danach durch. Was es schon genau so gibt (gleicher Tag und Betrag, z. B. aus Next), fällt ganz weg, Ähnliches ist abgewählt.";
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>${nurEinnahmen ? "Einnahmen nachholen" : "Altbestand nachholen"}</h3><button class="fett" id="nh-ok">Abrufen</button></div>
     <div class="segment" id="nh-art" style="margin:0 0 10px"><button data-n="0" class="${nurEinnahmen ? "" : "aktiv"}">Alles</button><button data-n="1" class="${nurEinnahmen ? "aktiv" : ""}">Nur Einnahmen</button></div>
     <p style="font-size:14.5px" id="nh-text">${text(nurEinnahmen)}</p>
@@ -3320,7 +3320,7 @@ function csvNachholen(b, nurEinnahmen = false) {
   const konten = (b.konten || []).filter((k) => k.aktiv !== false);
   const text = (nur) => nur
     ? "Aus der Datei kommen nur Gutschriften in die Durchsicht: erkannte Einnahmen sind vorgewählt, weitere kannst du dazunehmen."
-    : "Alle Umsätze der Datei kommen in die Durchsicht, nichts wird direkt übernommen. Ausgaben, die du schon hast (z. B. aus Next), sind abgewählt: gleicher Betrag ±2 Tage, bei PayPal, Klarna, Amazon und Apple ±14 Tage.";
+    : "Alle Umsätze der Datei kommen in die Durchsicht, nichts wird direkt übernommen. Was es schon genau so gibt (gleicher Tag und Betrag, z. B. aus Next), lässt der Import ganz weg. Ähnliche (gleicher Betrag ±2 Tage, bei PayPal, Klarna, Amazon und Apple ±14 Tage) stehen abgewählt unter „Vermutlich schon erfasst“.";
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Aus Datei nachholen</h3><button class="fett" id="cn-ok">Einlesen</button></div>
     <div id="cn-form">
     <div class="segment" id="cn-art" style="margin:0 0 10px"><button data-n="0" class="${nurEinnahmen ? "" : "aktiv"}">Alles</button><button data-n="1" class="${nurEinnahmen ? "aktiv" : ""}">Nur Einnahmen</button></div>
@@ -3414,7 +3414,7 @@ async function nachholenAnsicht(bankId = 0) {
   for (const z of zeilen) if ((z.art === "ausgabe" || z.art === "einnahme") && !z.duplikat_id) N.auswahl.add(z.id);
   const gruppen = [
     ["neu", "Neue Ausgaben", zeilen.filter((z) => z.art === "ausgabe" && !z.duplikat_id), "Ausgewählt: werden übernommen."],
-    ["dup", "Vermutlich schon erfasst", zeilen.filter((z) => z.art === "ausgabe" && z.duplikat_id), "Gleicher Betrag zu einem vorhandenen Eintrag in ±2 Tagen. Nicht ausgewählt."],
+    ["dup", "Vermutlich schon erfasst", zeilen.filter((z) => z.art === "ausgabe" && z.duplikat_id), "Gleicher Betrag wie ein vorhandener Eintrag, aber nicht am selben Tag (±2 Tage, bei PayPal, Klarna & Co. ±14) oder auf einem anderen Konto – kurz prüfen. Nicht ausgewählt."],
     ["einnahmen", "Einnahmen", zeilen.filter((z) => z.art === "einnahme"), "Von einer Einnahme-Kategorie erkannt (z. B. Gehalt, Kindergeld). Ausgewählt: werden als Einnahme übernommen; schon von Hand erfasste sind abgewählt."],
     ["weitere", "Weitere Gutschriften", zeilen.filter((z) => z.art === "gutschrift"), "Nicht erkannt – z. B. Rückzahlungen von Freunden oder Erstattungen. Nur auswählen, was wirklich eine Einnahme ist (kommt als „Sonstige Einnahmen“; antippen zum Ändern). Tipp: den Absender als Begriff bei der Einnahme-Kategorie eintragen, dann klappt es künftig automatisch."],
     ["andere", "Umbuchungen", zeilen.filter((z) => z.art === "umbuchung"), "Überweisungen zwischen eigenen Konten – zählen normalerweise nicht als Ausgabe."],
@@ -3429,7 +3429,7 @@ async function nachholenAnsicht(bankId = 0) {
       <span class="zahl nh-betrag ${z.betrag < 0 ? "gut" : ""}">${z.betrag < 0 ? "+" + geld(-z.betrag, z.waehrung) : geld(z.betrag, z.waehrung)}</span></div>`;
   };
   ansicht.innerHTML = `<div class="kopf"><button class="rund" id="zurueck" aria-label="Zurück">‹</button><h1>Durchsicht</h1></div>
-    ${zeilen.length ? `<p class="leise" style="font-size:13.5px;margin:0 4px 6px">${zeilen.length} nachgeholte Bankumsätze. Tippe auf einen Umsatz, um Bezeichnung oder Kategorie zu ändern.</p>` : '<div class="leer">Nichts offen. Altbestand holst du unter Mehr → Banken → Bank → „Altbestand nachholen“.</div>'}
+    ${zeilen.length ? `<p class="leise" style="font-size:13.5px;margin:0 4px 6px">${zeilen.length} nachgeholte Bankumsätze. Was es schon genau so gibt (gleicher Tag und Betrag), ist gar nicht erst aufgeführt. Tippe auf einen Umsatz, um Bezeichnung oder Kategorie zu ändern.</p>` : '<div class="leer">Nichts offen. Altbestand holst du unter Mehr → Banken → Bank → „Altbestand nachholen“.</div>'}
     ${gruppen.filter((g) => g[2].length).map(([key, titel, liste, info]) => `<div class="block" style="padding:12px 14px">
       <h2><span>${titel} <span class="leise">(${liste.length})</span></span><button class="knopf zweit klein" data-alle="${key}">Alle an/aus</button></h2>
       <p class="leise" style="font-size:12.5px;margin:-4px 0 6px">${info}</p>
