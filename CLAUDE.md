@@ -33,7 +33,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - `fints_sync.py` – DKB, comdirect, andere über python-fints (Jobs mit TAN/App-Freigabe, Nachholen)
 - `csv_import.py` – CSV-Exporte (Banking4, DKB, comdirect …) für „Altbestand nachholen“ aus Datei
   (`POST /api/banken/{id}/csv` → `fints_sync.csv_nachholen` → Durchsicht); Duplikate auch gegen Bank-Einträge des Kontos
-  und bei PayPal/Klarna & Co. mit ±14 Tagen. Testdaten nur erfunden, nie echte Exporte ins Repo
+  und bei PayPal/Klarna & Co. mit ±14 Tagen. Gleicher Tag und Betrag wird nur ausgelassen, wenn der Inhalt passt
+  (`fints_sync._inhalt_abgleichen`: Namen → gelernte Kategorie → `kategorisierung.gleich_pruefen`, sonst Durchsicht; `bank_nachholen.abgleich`). Testdaten nur erfunden, nie echte Exporte ins Repo
 - Mehr → Info → „Version & Änderungen“ liest `config.yaml` und `CHANGELOG.md` (im Image per Dockerfile kopiert); Changelog-Punkte als `- ` unter `## Version`.
 - `aktualisierung.py` – Updates aus der App über Core (`homeassistant.update_entity` = Store-Reload, `update.install`); der Supervisor verbietet Selbst-Updates direkt
 - `diagnose.py` – Diagnose-Datei (`POST /api/diagnose`, Mehr → Info): Einträge, Einstellungen, Protokoll (Ringpuffer);

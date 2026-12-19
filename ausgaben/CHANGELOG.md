@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.40.0
+
+- Altbestand nachholen: Gleicher Tag und gleicher Betrag reicht nicht mehr, um eine Buchung auszulassen – auch der Inhalt muss passen. Geprüft wird in drei Stufen: passende Namen (z. B. „Rossmann“ ↔ „ROSSMANN 1234“), die gelernte Kategorie des Händlers (Regel oder eigener Verlauf), erst danach gesammelt per KI.
+- Ist es laut Prüfung ein anderer Kauf (z. B. Tankstelle statt Restaurant), steht die Buchung ausgewählt unter „Neue Ausgaben“ und ist mit „≠ „Eintrag““ markiert.
+- Ohne KI oder ohne eindeutige Antwort steht sie abgewählt unter „Vermutlich schon erfasst“ – dort entscheidest du.
+- Die KI sieht dabei nur Händler und Verwendungszweck der Buchung sowie Bezeichnung und Kategorie des vorhandenen Eintrags. Die Kosten stehen unter KI-Nutzung als „Doppelte prüfen“.
+
 ## 1.39.1
 
 - Altbestand nachholen (Bank und Datei): Umsätze, die es schon genau so gibt – gleicher Tag und gleicher Betrag –, tauchen gar nicht mehr in der Durchsicht auf, sondern werden nur gezählt. Das gilt für Next-Altdaten, von Hand erfasste Einträge auf dem Konto der Bank und Buchungen, die schon per Bankabruf bzw. aus einer Datei da sind.

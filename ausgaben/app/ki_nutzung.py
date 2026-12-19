@@ -49,7 +49,7 @@ STANDARD_PREISE = {
 # Haiku 5.5: Anfragen mit mehr als 100.000 Eingabe-Tokens kosten das Fuenffache (fuer alle Tokens).
 STAFFEL = {"claude-haiku-5-5": (100_000, 5.0)}
 
-ZWECKE = {"kategorisierung": "Kategorisierung", "beleg": "Kassenbons", "test": "Tests"}
+ZWECKE = {"kategorisierung": "Kategorisierung", "beleg": "Kassenbons", "abgleich": "Doppelte prüfen", "test": "Tests"}
 
 
 _schema_da = False

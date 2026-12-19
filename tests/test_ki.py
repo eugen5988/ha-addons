@@ -92,4 +92,14 @@ ki_nutzung.preis_setzen("claude-haiku-5-5", None, None)
 pruef("Zurueck auf Listenpreis", ki_nutzung.preis("claude-haiku-5-5")[2] == "standard")
 try: ki_nutzung.preis_setzen("x", -1, 1); pruef("Negativer Preis abgelehnt", False)
 except ValueError: pruef("Negativer Preis abgelehnt", True)
+
+# Abgleich gleicher Tag/Betrag: Antwort je Paar, eigener Zweck, Fehler → leer (Mensch entscheidet)
+paar = [{"nr": 0, "buchung": {"haendler": "Shell", "zweck": ""}, "eintrag": {"bezeichnung": "Restaurant", "kategorie": "Essen"}},
+        {"nr": 1, "buchung": {"haendler": "PayPal", "zweck": ""}, "eintrag": {"bezeichnung": "Geschenk", "kategorie": "Geschenke"}}]
+PLAN.append(A(200, {"content": [{"type": "text", "text": '```json\n[{"nr": 0, "gleich": false}, {"nr": 1, "gleich": true}]\n```'}],
+                    "usage": {"input_tokens": 300, "output_tokens": 20}}))
+pruef("Abgleich: anders/gleich je Paar", kategorisierung.gleich_pruefen(paar) == {0: False, 1: True})
+pruef("Abgleich eigener Zweck", db.q1("SELECT zweck FROM ki_nutzung ORDER BY id DESC")["zweck"] == "abgleich")
+PLAN.append(A(529, {"error": {"message": "overloaded"}}))
+pruef("Abgleich-Fehler → keine Entscheidung", kategorisierung.gleich_pruefen(paar) == {})
 print("ALLE TESTS OK")
