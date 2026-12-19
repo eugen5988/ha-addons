@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.39.0
+
+- Altbestand aus Datei: Unter Mehr → Banken → Bank → „Altbestand nachholen“ (bzw. „Einnahmen nachholen“) gibt es „Ältere Umsätze aus Datei“. Damit lassen sich CSV-Exporte einlesen – aus Banking4 oder direkt von der Bank (DKB, comdirect u. a.) –, wenn die Bank per FinTS nicht weit genug zurückliefert.
+- Nichts wird direkt übernommen: Die Umsätze landen in der Durchsicht. Schon erfasste Ausgaben (z. B. aus Next) sind abgewählt – gleicher Betrag ±2 Tage, bei PayPal, Klarna, Amazon und Apple ±14 Tage –, ebenso Umsätze, die schon per Bankabruf da sind. „Umbuchung“ aus Banking4 wird übernommen, dieselbe Datei zweimal einzulesen erzeugt nichts doppelt.
+
 ## 1.38.2
 
 - Einträge: Nach einem App-Wechsel steht die Liste wieder exakt an derselben Stelle, auch wenn vorher per „Weitere laden“ weiter unten gelesen wurde. Bisher wurde nur der erste Teil neu geladen und die Liste sprang nach oben. Kommen in der Zwischenzeit oben neue Einträge dazu, bleibt der zuletzt gelesene Eintrag trotzdem an seinem Platz.
