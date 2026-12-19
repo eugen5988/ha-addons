@@ -3299,8 +3299,10 @@ function nachholenStarten(b, nurEinnahmen = false) {
     <div class="segment" id="nh-art" style="margin:0 0 10px"><button data-n="0" class="${nurEinnahmen ? "" : "aktiv"}">Alles</button><button data-n="1" class="${nurEinnahmen ? "aktiv" : ""}">Nur Einnahmen</button></div>
     <p style="font-size:14.5px" id="nh-text">${text(nurEinnahmen)}</p>
     <div class="zwei"><label class="feld"><span>Von</span><input type="date" id="nh-von" value="${esc(von)}"></label><label class="feld"><span>Bis</span><input type="date" id="nh-bis" value="${esc(bis)}"></label></div>
-    <p class="leise" style="font-size:13px">Wie weit die Bank zurückliefert, entscheidet sie selbst. Für Umsätze älter als 90 Tage ist meist eine zusätzliche Freigabe nötig.</p>`);
+    <p class="leise" style="font-size:13px">Wie weit die Bank zurückliefert, entscheidet sie selbst. Für Umsätze älter als 90 Tage ist meist eine zusätzliche Freigabe nötig.</p>
+    <div class="mehr-liste" style="margin-top:6px"><button id="nh-datei"><span class="ic">📄</span>Ältere Umsätze aus Datei<span class="rechts">Banking4, CSV ›</span></button></div>`);
   let nur = nurEinnahmen;
+  $("#nh-datei").onclick = () => csvNachholen(b, nur);
   $$("#nh-art button").forEach((x) => (x.onclick = () => {
     nur = x.dataset.n === "1";
     $$("#nh-art button").forEach((y) => y.classList.toggle("aktiv", y === x));
@@ -3310,6 +3312,50 @@ function nachholenStarten(b, nurEinnahmen = false) {
   $("#nh-ok").onclick = () => {
     if (!$("#nh-von").value) { toast("Startdatum fehlt"); return; }
     auftragStarten(b.id, { art: "nachholen", von: $("#nh-von").value, bis: $("#nh-bis").value, nur_einnahmen: nur }, () => nachholenAnsicht(b.id), b.pin_gespeichert);
+  };
+}
+
+// Altbestand aus einer CSV-Datei (Banking4 oder Bank-Export) – für Zeiträume, die die Bank per FinTS nicht mehr liefert
+function csvNachholen(b, nurEinnahmen = false) {
+  const konten = (b.konten || []).filter((k) => k.aktiv !== false);
+  const text = (nur) => nur
+    ? "Aus der Datei kommen nur Gutschriften in die Durchsicht: erkannte Einnahmen sind vorgewählt, weitere kannst du dazunehmen."
+    : "Alle Umsätze der Datei kommen in die Durchsicht, nichts wird direkt übernommen. Ausgaben, die du schon hast (z. B. aus Next), sind abgewählt: gleicher Betrag ±2 Tage, bei PayPal, Klarna, Amazon und Apple ±14 Tage.";
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Aus Datei nachholen</h3><button class="fett" id="cn-ok">Einlesen</button></div>
+    <div id="cn-form">
+    <div class="segment" id="cn-art" style="margin:0 0 10px"><button data-n="0" class="${nurEinnahmen ? "" : "aktiv"}">Alles</button><button data-n="1" class="${nurEinnahmen ? "aktiv" : ""}">Nur Einnahmen</button></div>
+    <p style="font-size:14.5px" id="cn-text">${text(nurEinnahmen)}</p>
+    <label class="feld"><span>CSV-Datei (Banking4-Export oder Umsatz-Export der Bank)</span><input type="file" id="cn-datei" accept=".csv,text/csv,text/comma-separated-values,text/plain"></label>
+    ${konten.length > 1 ? `<label class="feld"><span>Konto der Datei bei ${esc(b.name)}</span><select id="cn-konto">${konten.map((k) => `<option value="${esc(k.schluessel)}">${esc(k.name || k.iban || k.schluessel)}</option>`).join("")}</select></label>` : ""}
+    <div class="zwei"><label class="feld"><span>Von (leer = alles)</span><input type="date" id="cn-von"></label><label class="feld"><span>Bis (leer = alles)</span><input type="date" id="cn-bis"></label></div>
+    <p class="leise" style="font-size:13px">Banking4: Kontoumsätze markieren → Ablage → Exportieren → CSV. Die Datei wird nur auf deinem Home-Assistant-Server gelesen; für unbekannte Händler fragt die KI-Kategorisierung wie beim Bankabruf nach Händlername und Betrag.</p>
+    </div><div id="cn-ergebnis"></div>`);
+  let nur = nurEinnahmen;
+  $$("#cn-art button").forEach((x) => (x.onclick = () => {
+    nur = x.dataset.n === "1";
+    $$("#cn-art button").forEach((y) => y.classList.toggle("aktiv", y === x));
+    $("#cn-text").textContent = text(nur);
+  }));
+  $("#cn-ok").onclick = async () => {
+    const datei = $("#cn-datei").files[0];
+    if (!datei) { toast("Bitte eine CSV-Datei wählen"); return; }
+    const fd = new FormData();
+    fd.append("datei", datei);
+    fd.append("konto", $("#cn-konto")?.value || konten[0]?.schluessel || "");
+    fd.append("nur_einnahmen", nur ? "1" : "");
+    fd.append("von", $("#cn-von").value); fd.append("bis", $("#cn-bis").value);
+    const knopf = $("#cn-ok"); knopf.disabled = true; knopf.textContent = "Lese …";
+    $("#cn-ergebnis").innerHTML = '<div class="leer">Lese die Datei und ordne unbekannte Händler ein – bei vielen Umsätzen kann das ein paar Minuten dauern.</div>';
+    try {
+      const r = await api(`banken/${b.id}/csv`, { method: "POST", body: fd, zeitlimit: 600000 });
+      $("#cn-form").hidden = true; knopf.hidden = true;
+      $("#cn-ergebnis").innerHTML = `<div class="hinweis ok"><span>${esc(r.text)}</span></div>
+        <div class="knopfreihe"><button class="knopf" id="cn-weiter">${r.neu ? "Jetzt durchsehen" : "Fertig"}</button></div>`;
+      $("#cn-weiter").onclick = async () => { sheetSchliessen(); await metaLaden(); if (r.neu) nachholenAnsicht(b.id); };
+    } catch (err) {
+      knopf.disabled = false; knopf.textContent = "Einlesen";
+      $("#cn-ergebnis").innerHTML = `<div class="hinweis"><span>${esc(err.message)}</span></div>`;
+    }
   };
 }
 

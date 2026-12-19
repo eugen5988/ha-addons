@@ -22,7 +22,7 @@ import threading
 import time
 from datetime import date, datetime, timedelta
 
-from . import db, kategorisierung, waehrung
+from . import csv_import, db, kategorisierung, waehrung
 
 log = logging.getLogger("ausgaben.fints")
 
@@ -609,12 +609,20 @@ def _art(u, eigene, begriffe):
     return "ausgabe"
 
 
-def _duplikat(betrag, datum, ausschliessen_ref=None):
-    von = (date.fromisoformat(datum) - timedelta(days=DUPLIKAT_TAGE)).isoformat()
-    bis = (date.fromisoformat(datum) + timedelta(days=DUPLIKAT_TAGE + 1)).isoformat()
+# Zahlungsdienste, die erst Tage oder Wochen nach dem Kauf abbuchen: von Hand erfasster Kauf und Abbuchung liegen
+# weiter auseinander – beim Datei-Import großzügiger nach Duplikaten suchen
+SPAETE_ABBUCHUNG = re.compile(r"paypal|klarna|amazon|amzn|ratepay|riverty|afterpay|apple\.com", re.I)
+DUPLIKAT_TAGE_SPAET = 14
+
+
+def _duplikat(betrag, datum, ausschliessen_ref=None, tage=DUPLIKAT_TAGE, bank_konto=None):
+    """Vorhandener Eintrag mit gleichem Betrag in ±tage. bank_konto: auch Bank-Einträge dieses Kontos prüfen
+    (Datei-Import: dieselben Umsätze kamen evtl. schon per FinTS, mit anderer Referenz)."""
+    von = (date.fromisoformat(datum) - timedelta(days=tage)).isoformat()
+    bis = (date.fromisoformat(datum) + timedelta(days=tage + 1)).isoformat()
     r = db.q1("SELECT id FROM eintraege WHERE ABS(betrag - ?) < 0.005 AND datum >= ? AND datum < ? "
-              "AND quelle <> 'bank' ORDER BY ABS(julianday(datum) - julianday(?)) LIMIT 1",
-              (betrag, von, bis, datum))
+              "AND (quelle <> 'bank' OR konto_id = ?) ORDER BY ABS(julianday(datum) - julianday(?)) LIMIT 1",
+              (betrag, von, bis, bank_konto if bank_konto is not None else -1, datum))
     return r["id"] if r else None
 
 
@@ -685,7 +693,7 @@ def _sonstige_einnahmen():
             or db.q1("SELECT id, name FROM kategorien WHERE einnahme=1 AND archiviert=0 ORDER BY sortierung DESC, id DESC"))
 
 
-def _nachholen_speichern(bank, roh, job=None, nur_einnahmen=False):
+def _nachholen_speichern(bank, roh, job=None, nur_einnahmen=False, aus_datei=False):
     """nur_einnahmen: nur Gutschriften zur Durchsicht – erkannte als Einnahme (vorgewählt), übrige als
     „weitere Gutschrift“ (nicht vorgewählt, Kategorie Sonstige Einnahmen); Ausgaben und Umbuchungen auslassen."""
     _referenzen(bank, roh)
@@ -712,7 +720,7 @@ def _nachholen_speichern(bank, roh, job=None, nur_einnahmen=False):
                     vorhanden_n += 1
                 continue
             db.x("DELETE FROM bank_nachholen WHERE id=?", (frueher["id"],))  # früher verworfen: neu anbieten
-        u["art"] = _art(u, eigene, begriffe)
+        u["art"] = u.get("art_vorgabe") or _art(u, eigene, begriffe)
         if nur_einnahmen and u["art"] in ("ausgabe", "umbuchung"):
             ausgelassen += 1
             continue
@@ -727,7 +735,14 @@ def _nachholen_speichern(bank, roh, job=None, nur_einnahmen=False):
             u.update(kategorie_id=sonstige["id"], bezeichnung=(u["gegenpartei"] or sonstige["name"])[:120],
                      kategorisiert_durch="regel", ki_sicherheit=0.3)
         # schon erfasst? (gleicher Betrag ±2 Tage) – bei Einnahmen z. B. von Hand eingetragen
-        u["duplikat_id"] = _duplikat(u["betrag"], u["datum"]) if u["art"] in ("ausgabe", "einnahme", "gutschrift") else None
+        if u["art"] not in ("ausgabe", "einnahme", "gutschrift"):
+            u["duplikat_id"] = None
+        elif aus_datei:
+            spaet = SPAETE_ABBUCHUNG.search(f"{u['gegenpartei']} {u['zweck']}")
+            u["duplikat_id"] = _duplikat(u["betrag"], u["datum"], tage=DUPLIKAT_TAGE_SPAET if spaet else DUPLIKAT_TAGE,
+                                         bank_konto=bank.get("konto_id"))
+        else:
+            u["duplikat_id"] = _duplikat(u["betrag"], u["datum"])
         u["haendler_roh"] = _haendler(u)
         neu.append(u)
     einordnen = [u for u in neu if u["art"] == "ausgabe" and not u["duplikat_id"]]
@@ -752,6 +767,28 @@ def _nachholen_speichern(bank, roh, job=None, nur_einnahmen=False):
     zaehl["schon_vorhanden"] = vorhanden_n
     zaehl["umgestellt"] = umgestellt
     return {"gelesen": len(roh), "neu": len(neu), "duplikate": sum(1 for u in neu if u["duplikat_id"]), **zaehl}
+
+
+def csv_nachholen(bank_id, inhalt, konto="", nur_einnahmen=False, von=None, bis=None):
+    """Umsätze aus einer CSV-Datei (z. B. Banking4) in die Durchsicht „Altbestand nachholen“ dieser Bank legen."""
+    bank = bank_laden(bank_id)
+    umsaetze, info = csv_import.lesen(inhalt)
+    roh = [dict(u, konto=konto or "datei") for u in umsaetze
+           if (not von or u["datum"] >= von) and (not bis or u["datum"] <= bis)]
+    if not roh:
+        raise ValueError("Im gewählten Zeitraum stehen keine Umsätze in der Datei")
+    erg = _nachholen_speichern(bank, roh, nur_einnahmen=nur_einnahmen, aus_datei=True)
+    erg["datei"] = info
+    teile = (f"Datei ({info['format']}): {info['zeilen']:,} Umsätze vom {_tag_de(info['von'])} bis "
+             f"{_tag_de(info['bis'])}".replace(",", "."))
+    if len(roh) != info["zeilen"]:
+        teile += f", davon {len(roh):,} im gewählten Zeitraum".replace(",", ".")
+    erg["text"] = f"{teile}. " + _ergebnis_text("nachholen", erg).replace("Die Bank lieferte", "Die Datei enthielt")
+    return erg
+
+
+def _tag_de(iso):
+    return date.fromisoformat(iso).strftime("%d.%m.%Y")
 
 
 def _ergebnis_text(art, e):

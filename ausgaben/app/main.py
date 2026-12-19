@@ -795,6 +795,28 @@ def _bank_oder_404(bank_id):
         raise HTTPException(404, "Bank nicht gefunden")
 
 
+@app.post("/api/banken/{bank_id}/csv")
+async def bank_csv(bank_id: int, datei: UploadFile = File(...), konto: str = Form(""), nur_einnahmen: str = Form(""),
+                   von: str = Form(""), bis: str = Form("")):
+    """Altbestand aus einer CSV-Datei (z. B. Banking4-Export) zur Durchsicht – wenn die Bank per FinTS nicht weit
+    genug zurückliefert. Nichts wird direkt übernommen."""
+    _bank_oder_404(bank_id)
+    inhalt = await datei.read()
+    if len(inhalt) > 30_000_000:
+        raise HTTPException(413, "Datei zu groß (höchstens 30 MB)")
+    for tag in (von, bis):
+        if tag:
+            try:
+                date.fromisoformat(tag[:10])
+            except ValueError:
+                raise HTTPException(422, "Datum ungültig")
+    try:
+        return await asyncio.to_thread(fints_sync.csv_nachholen, bank_id, inhalt, konto,
+                                       nur_einnahmen in ("1", "true", "on"), von[:10] or None, bis[:10] or None)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
 @app.get("/api/banken")
 def banken():
     return {"banken": fints_sync.alle_banken(), "vorlagen": fints_sync.VORLAGEN,
