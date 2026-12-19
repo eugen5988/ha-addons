@@ -83,16 +83,16 @@ with TestClient(app) as c:
     bank_id, _ = db.x("INSERT INTO banken(name, blz, url, login, pin, konten, konto_id) VALUES (?,?,?,?,?,?,?)",
                       ("Testbank", "12345678", "https://fints.example", "1", "", json.dumps([{"schluessel": "DE00", "name": "Giro", "aktiv": True}]), giro))
 
-    def eintrag(datum, betrag, quelle="manuell", konto=None, ref=None):
+    def eintrag(datum, betrag, quelle="manuell", konto=None, ref=None, bez="vorhanden", kat=None):
         eid, _ = db.x("INSERT INTO eintraege(datum, betrag, waehrung, betrag_eur, kategorie_id, bezeichnung, quelle, quelle_ref, konto_id) "
-                      "VALUES (?, ?, 'EUR', ?, ?, 'vorhanden', ?, ?, ?)", (datum + "T10:00:00", betrag, betrag, andere, quelle, ref, konto))
+                      "VALUES (?, ?, 'EUR', ?, ?, ?, ?, ?, ?)", (datum + "T10:00:00", betrag, betrag, kat or andere, bez, quelle, ref, konto))
         return eid
 
     # vorhandene Einträge
     eintrag("2026-07-14", 353.16, konto=bar)                # von Hand, einen Tag früher, Bargeld-Konto
     eintrag("2026-07-05", 14.99, konto=bar)                 # PayPal-Kauf 9 Tage vor der Abbuchung
     eintrag("2026-06-29", 1234.5, "bank", giro, "bank7:alt")  # schon per Bankabruf da (gleiches Konto)
-    next_id = eintrag("2021-02-10", 19.9, "next")            # aus Next: genau gleicher Tag und Betrag
+    next_id = eintrag("2021-02-10", 19.9, "next", bez="Muster Versand")  # aus Next: gleicher Tag, Betrag und Name
     eintrag("2026-07-01", 50.0, konto=bar)                  # gleicher Tag/Betrag, aber Umbuchung → bleibt Umbuchung
 
     def hochladen(daten, **form):
@@ -119,7 +119,7 @@ with TestClient(app) as c:
     pruef("Dieselbe Datei nochmal: nichts doppelt", r2["neu"] == 0)
 
     # Zwei gleiche Käufe am selben Tag, nur einer von Hand erfasst → einer fällt weg, der andere ist neu
-    eintrag("2025-03-12", 3.5, konto=giro)
+    eintrag("2025-03-12", 3.5, konto=giro, bez="Bäckerei")
     zwei = ("Chevron;SplitIcon;CategoryIcon;EntryDate;PayeePayerName;Purpose;Category;Value;EntryBalance;FlagIcon;NotesIcon\r\n"
             ";Einzelbuchung;;12.03.2025;Bäckerei;Kaffee;;-3,50;1,00;Unerledigt;\r\n"
             ";Einzelbuchung;;12.03.2025;Bäckerei;Kaffee;;-3,50;1,00;Unerledigt;\r\n").encode("cp1252")
@@ -144,6 +144,34 @@ with TestClient(app) as c:
     pruef("Bankabruf nach Datei-Import: Kindergeld nicht doppelt", e["neu"] == 0 and e["schon_erfasst"] == 1)
     lauf = fints_sync._laufend_speichern(bank, [dict(x) for x in fints], date(2026, 1, 1))
     pruef("Laufender Abruf nach Datei-Import: nicht doppelt", lauf["neu"] == 0 and lauf["schon_aus_datei"] == 1)
+
+    # Gleicher Tag und Betrag, aber inhaltlich verschieden: Namen → gelernte Kategorie → KI
+    from app import kategorisierung
+    tanken = next(k["id"] for k in kats.values() if not k["einnahme"] and k["id"] != andere)
+    db.x("INSERT INTO regeln(muster, kategorie_id, bezeichnung) VALUES ('aral', ?, 'Tanken')", (tanken,))
+    eintrag("2025-05-02", 61.2, "next", bez="Tanken", kat=tanken)       # gelernte Kategorie passt → weg, ohne KI
+    eintrag("2025-05-03", 42.0, "next", bez="Restaurant Adria")         # KI: anderer Kauf
+    eintrag("2025-05-04", 17.5, "next", bez="Geschenk Oma")             # KI: derselbe Kauf
+    eintrag("2025-05-05", 9.99, "next", bez="Kino")                     # KI antwortet nicht → ungeprüft
+    gefragt = []
+
+    def ki(paare):
+        gefragt.extend(p["buchung"]["haendler"] for p in paare)
+        return {p["nr"]: p["buchung"]["haendler"] != "Shell Station" for p in paare if p["buchung"]["haendler"] != "Unbekannt"}
+    kategorisierung.gleich_pruefen = ki
+    inhalt = ("Chevron;SplitIcon;CategoryIcon;EntryDate;PayeePayerName;Purpose;Category;Value;EntryBalance;FlagIcon;NotesIcon\r\n"
+              ";Einzelbuchung;;02.05.2025;ARAL Station 123;Kartenzahlung;;-61,20;1,00;Unerledigt;\r\n"
+              ";Einzelbuchung;;03.05.2025;Shell Station;Kartenzahlung;;-42,00;1,00;Unerledigt;\r\n"
+              ";Einzelbuchung;;04.05.2025;Amazon Payments;Bestellung;;-17,50;1,00;Unerledigt;\r\n"
+              ";Einzelbuchung;;05.05.2025;Unbekannt;;;-9,99;1,00;Unerledigt;\r\n").encode("cp1252")
+    r7 = hochladen(inhalt).json()
+    z = {x["betrag"]: x for x in c.get(f"/api/nachholen?bank_id={bank_id}", headers=H).json() if x["datum"].startswith("2025-05")}
+    pruef("Gelernte Kategorie passt → ausgelassen, ohne KI", 61.2 not in z and "ARAL Station 123" not in gefragt)
+    pruef("KI: anderer Kauf → angeboten, als neu markiert", z[42.0]["abgleich"] == "anders" and z[42.0]["duplikat_id"])
+    pruef("KI: derselbe Kauf → ausgelassen", 17.5 not in z)
+    pruef("Ohne KI-Antwort → angeboten, ungeprüft", z[9.99]["abgleich"] == "unklar")
+    pruef("Ergebnis zählt richtig", r7["schon_erfasst"] == 2 and r7["anders"] == 1 and r7["duplikate"] == 1)
+    pruef("Ergebnistext nennt anderen Kauf", "anderer Kauf" in r7["text"])
 
     r5 = hochladen(DKB, nur_einnahmen="1").json()
     pruef("Nur Einnahmen: nur das Gehalt", r5["neu"] == 1 and r5["einnahme"] == 1 and r5["ausgelassen"] == 1)

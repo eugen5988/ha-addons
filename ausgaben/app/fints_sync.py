@@ -91,6 +91,9 @@ nach_abruf = None     # Rueckruf aus main.py: nach_abruf(liste_neuer_eintrag_ids
 
 def schema_anlegen():
     db.verbindung().executescript(SCHEMA)
+    spalten = {r["name"] for r in db.q("PRAGMA table_info(bank_nachholen)")}
+    if "abgleich" not in spalten:  # 'anders' = gleicher Tag/Betrag, aber anderer Kauf; 'unklar' = ungeprüft
+        db.x("ALTER TABLE bank_nachholen ADD COLUMN abgleich TEXT")
 
 
 def _client_klasse():
@@ -644,11 +647,65 @@ def _gleiche_buchung(betrag, datum, bank_konto, aus_datei=False, ausser=(), nur_
     bank = _andere_quelle(aus_datei)
     bedingung = bank if nur_bank else f"(quelle = 'next' OR (COALESCE(quelle, 'manuell') = 'manuell' AND konto_id = ?) OR {bank})"
     args = (betrag, datum) + ((bank_konto,) if nur_bank else (bank_konto, bank_konto))
-    for r in db.q(f"SELECT id FROM eintraege WHERE ABS(betrag - ?) < 0.005 AND substr(datum, 1, 10) = ? AND {bedingung} "
-                  "ORDER BY id", args):
+    for r in db.q("SELECT e.id, e.quelle, e.bezeichnung, e.haendler_roh, e.kategorie_id, k.name kategorie FROM eintraege e "
+                  "LEFT JOIN kategorien k ON k.id=e.kategorie_id "
+                  f"WHERE ABS(e.betrag - ?) < 0.005 AND substr(e.datum, 1, 10) = ? AND {bedingung.replace('quelle', 'e.quelle').replace('konto_id', 'e.konto_id')} "
+                  "ORDER BY e.id", args):
         if r["id"] not in ausser:
-            return r["id"]
+            return r
     return None
+
+
+# Wörter, die nichts über den Kauf verraten
+_FUELLWOERTER = {"gmbh", "einkauf", "kauf", "zahlung", "rechnung", "kartenzahlung", "girokartenumsatz", "lastschrift",
+                 "ueberweisung", "dauerauftrag", "online", "shop", "bestellung", "danke", "euro", "fuer", "vielen",
+                 "germany", "deutschland", "filiale", "markt", "debitk", "visa", "mastercard", "payment", "payments",
+                 "europe", "sarl", "zahlungsempfaenger", "verwendungszweck", "kundennummer", "referenz", "mandat"}
+
+
+def _woerter(text):
+    return {w for w in kategorisierung.normalisiere(text).split() if len(w) >= 4 and w not in _FUELLWOERTER}
+
+
+def _namen_passen(u, e):
+    """„Rossmann“ ↔ „ROSSMANN 1234 SAGT DANKE“, „Lidl“ ↔ „LIDL DIENSTL“."""
+    a, b = _woerter(f"{u['gegenpartei']} {u['zweck']}"), _woerter(f"{e['bezeichnung'] or ''} {e['haendler_roh'] or ''}")
+    if a & b:
+        return True
+    lang = " ".join(a)
+    return any(len(w) >= 5 and w in lang for w in b)
+
+
+def _inhalt_abgleichen(paare, job=None):
+    """Gleicher Tag und Betrag – aber derselbe Kauf? → je Paar 'gleich', 'anders' oder 'unklar'.
+    Erst ohne KI (Namen, gelernte Kategorie des Händlers), nur der Rest geht gesammelt an Claude."""
+    urteile, offen = ["unklar"] * len(paare), []
+    vorhersage = kategorisierung.vorhersager() if paare else None
+    for i, (u, e) in enumerate(paare):
+        if _namen_passen(u, e):
+            urteile[i] = "gleich"
+            continue
+        if u["art"] in ("einnahme", "gutschrift"):
+            k = kategorisierung.einnahme_kategorie(u["gegenpartei"], u["zweck"], u["buchungstext"])
+            kat = k["id"] if k else None
+        else:
+            kat = vorhersage(_haendler(u))
+        if kat and kat == e["kategorie_id"]:
+            urteile[i] = "gleich"
+            continue
+        offen.append(i)
+    for start in range(0, len(offen), 40):
+        teil = offen[start:start + 40]
+        if job:
+            job.meldung = f"Prüfe gleiche Beträge per KI ({start + len(teil)} von {len(offen)}) …"
+        antworten = kategorisierung.gleich_pruefen([
+            {"nr": nr, "buchung": {"haendler": paare[i][0]["gegenpartei"][:80], "zweck": paare[i][0]["zweck"][:120]},
+             "eintrag": {"bezeichnung": (paare[i][1]["bezeichnung"] or "")[:80], "kategorie": paare[i][1]["kategorie"] or ""}}
+            for nr, i in enumerate(teil)])
+        for nr, i in enumerate(teil):
+            if nr in antworten:
+                urteile[i] = "gleich" if antworten[nr] else "anders"
+    return urteile
 
 
 def _haendler(u):
@@ -681,7 +738,7 @@ def _laufend_speichern(bank, roh, von):
         if art == "einnahme":
             g = _gleiche_buchung(round(-u["betrag_konto"], 2), u["datum"], bank["konto_id"], ausser=benutzt, nur_bank=True)
             if g:
-                benutzt.add(g); aus_datei_da += 1
+                benutzt.add(g["id"]); aus_datei_da += 1
                 continue
             k = kategorisierung.einnahme_kategorie(u["gegenpartei"], u["zweck"], u["buchungstext"])
             einnahmen.append({"datum": u["datum"] + "T00:00:00", "betrag": round(-u["betrag_konto"], 2),
@@ -695,7 +752,7 @@ def _laufend_speichern(bank, roh, von):
         betrag = round(-u["betrag_konto"], 2)
         g = _gleiche_buchung(betrag, u["datum"], bank["konto_id"], ausser=benutzt, nur_bank=True)
         if g:  # schon aus einer Datei (z. B. Banking4) eingelesen
-            benutzt.add(g); aus_datei_da += 1
+            benutzt.add(g["id"]); aus_datei_da += 1
             continue
         neue.append({"datum": u["datum"] + "T00:00:00", "betrag": betrag, "waehrung": u["waehrung"],
                      "haendler_roh": _haendler(u), "notiz": u["zweck"][:160], "quelle_ref": u["ref"],
@@ -775,23 +832,36 @@ def _nachholen_speichern(bank, roh, job=None, nur_einnahmen=False, aus_datei=Fal
         u["duplikat_id"] = None
         u["haendler_roh"] = _haendler(u)
         neu.append(u)
-    # 1. exakt gleicher Tag und Betrag: gibt es schon → gar nicht erst anbieten
+    # 1. exakt gleicher Tag und Betrag: gibt es schon → gar nicht erst anbieten – sofern es inhaltlich passt
     vergleichbar = ("ausgabe", "einnahme", "gutschrift")
-    schon_erfasst = 0
+    paare = []
     for u in [u for u in neu if u["art"] in vergleichbar]:
         g = _gleiche_buchung(u["betrag"], u["datum"], bank.get("konto_id"), aus_datei, benutzt)
-        if g:
-            benutzt.add(g); u["schon_erfasst"] = g; schon_erfasst += 1
+        if not g:
+            continue
+        benutzt.add(g["id"])
+        if g["quelle"] == "bank":  # dieselbe Buchung desselben Kontos aus der anderen Quelle (Datei ↔ Bankabruf)
+            u["schon_erfasst"] = g["id"]
+        else:
+            paare.append((u, g))
+    for (u, g), urteil in zip(paare, _inhalt_abgleichen(paare, job)):
+        if urteil == "gleich":
+            u["schon_erfasst"] = g["id"]
+        else:  # anderer Kauf (ausgewählt) bzw. ungeprüft (abgewählt) – beides in der Durchsicht, mit Verweis
+            u["duplikat_id"], u["abgleich"] = g["id"], urteil
+            if urteil == "anders":
+                benutzt.discard(g["id"])
+    schon_erfasst = sum(1 for u in neu if u.get("schon_erfasst"))
     neu = [u for u in neu if not u.get("schon_erfasst")]
     # 2. gleicher Betrag in der Nähe: „vermutlich schon erfasst“ (abgewählt), jeder Eintrag nur einmal
     for u in neu:
-        if u["art"] in vergleichbar:
+        if u["art"] in vergleichbar and not u.get("abgleich"):
             spaet = SPAETE_ABBUCHUNG.search(f"{u['gegenpartei']} {u['zweck']}")
             u["duplikat_id"] = _duplikat(u["betrag"], u["datum"], tage=DUPLIKAT_TAGE_SPAET if spaet else DUPLIKAT_TAGE,
                                          bank_konto=bank.get("konto_id"), aus_datei=aus_datei, ausser=benutzt)
             if u["duplikat_id"]:
                 benutzt.add(u["duplikat_id"])
-    einordnen = [u for u in neu if u["art"] == "ausgabe" and not u["duplikat_id"]]
+    einordnen = [u for u in neu if u["art"] == "ausgabe" and (not u["duplikat_id"] or u.get("abgleich") == "anders")]
     if job:
         job.meldung = f"Ordne {len(einordnen)} Umsätze ein …"
     if einordnen:
@@ -800,10 +870,11 @@ def _nachholen_speichern(bank, roh, job=None, nur_einnahmen=False, aus_datei=Fal
     for u in neu:
         db.x("INSERT OR IGNORE INTO bank_nachholen(bank_id, ref, konto, datum, betrag, waehrung, gegenpartei, zweck, "
              "buchungstext, iban_gegen, art, duplikat_id, kategorie_id, bezeichnung, ki_sicherheit, "
-             "kategorisiert_durch, status, erstellt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'offen',?)",
+             "kategorisiert_durch, status, erstellt, abgleich) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'offen',?,?)",
              (bank["id"], u["ref"], u["konto"], u["datum"], u["betrag"], u["waehrung"], u["gegenpartei"], u["zweck"],
               u["buchungstext"], u["iban_gegen"], u["art"], u["duplikat_id"], u.get("kategorie_id"),
-              u.get("bezeichnung") or u["haendler_roh"], u.get("ki_sicherheit"), u.get("kategorisiert_durch"), jetzt))
+              u.get("bezeichnung") or u["haendler_roh"], u.get("ki_sicherheit"), u.get("kategorisiert_durch"), jetzt,
+              u.get("abgleich")))
     zaehl = {a: sum(1 for u in neu if u["art"] == a) for a in ("ausgabe", "umbuchung", "einnahme")}
     zaehl["gutschrift"] = gutschriften
     zaehl["weitere_gutschriften"] = sum(1 for u in neu if u["art"] == "gutschrift")
@@ -813,7 +884,9 @@ def _nachholen_speichern(bank, roh, job=None, nur_einnahmen=False, aus_datei=Fal
     zaehl["schon_vorhanden"] = vorhanden_n
     zaehl["umgestellt"] = umgestellt
     zaehl["schon_erfasst"] = schon_erfasst
-    return {"gelesen": len(roh), "neu": len(neu), "duplikate": sum(1 for u in neu if u["duplikat_id"]), **zaehl}
+    zaehl["anders"] = sum(1 for u in neu if u.get("abgleich") == "anders")
+    return {"gelesen": len(roh), "neu": len(neu),
+            "duplikate": sum(1 for u in neu if u["duplikat_id"] and u.get("abgleich") != "anders"), **zaehl}
 
 
 def csv_nachholen(bank_id, inhalt, konto="", nur_einnahmen=False, von=None, bis=None):
@@ -856,6 +929,9 @@ def _ergebnis_text(art, e):
              f"{e['gutschrift']} sonstige Gutschriften ausgelassen)")
         if e.get("schon_erfasst"):
             t = f"{e['schon_erfasst']} gibt es schon genau so (gleicher Tag und Betrag) – ausgelassen. " + t
+        if e.get("anders"):
+            t += (f". {e['anders']} mit gleichem Tag und Betrag wie ein vorhandener Eintrag sind laut Prüfung ein "
+                  "anderer Kauf – ausgewählt")
         return t
     return (f"{e['neu']} neue Einträge übernommen, davon {e.get('einnahmen', 0)} Einnahmen "
             f"({e['umbuchungen']} Umbuchungen und {e['gutschriften']} sonstige Gutschriften ausgelassen)")

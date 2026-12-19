@@ -307,6 +307,63 @@ def frage_claude(eintraege, zweck="kategorisierung"):
     return ergebnis
 
 
+def vorhersager():
+    """Kategorie eines Händlers ohne KI – aus gelernter Regel oder eigenem Verlauf. None bei unbekannten oder
+    mehrdeutigen Händlern (PayPal & Co.). Liefert eine Funktion, damit der Verlauf nur einmal geladen wird."""
+    verlauf = Verlauf()
+
+    def vorhersage(haendler_roh):
+        if not haendler_roh or ist_mehrdeutig(haendler_roh):
+            return None
+        n = normalisiere(haendler_roh)
+        for muster in (n, n.split()[0] if n else ""):
+            r = muster and db.q1("SELECT kategorie_id FROM regeln WHERE muster=? AND COALESCE(mehrdeutig,0)=0", (muster,))
+            if r:
+                return r["kategorie_id"]
+        v = verlauf.vorschlag(haendler_roh)
+        return v["kategorie_id"] if v and v["sicherheit"] >= 0.6 else None
+    return vorhersage
+
+
+GLEICH_SYSTEM = (
+    "Du prüfst für ein Haushaltsbuch, ob eine Bankbuchung und ein schon vorhandener Eintrag derselbe Kauf sind. "
+    "Datum und Betrag sind bei jedem Paar bereits gleich. Antworte nur mit JSON: [{\"nr\": 0, \"gleich\": true}, ...]. "
+    "gleich=false nur, wenn Händler oder Verwendungszweck der Buchung klar nicht zum Eintrag passen "
+    "(z. B. Tankstelle und Restaurant, Apotheke und Baumarkt, Versicherung und Supermarkt). "
+    "Verrät die Buchung nichts über den Zweck (z. B. PayPal, Klarna, Amazon, Kartenzahlung ohne Namen) oder bist "
+    "du unsicher: gleich=true.")
+
+
+def gleich_pruefen(paare):
+    """paare: [{nr, buchung: {haendler, zweck}, eintrag: {bezeichnung, kategorie}}] → {nr: True/False}.
+    Ohne KI oder bei Fehlern: {} (dann entscheidet der Mensch in der Durchsicht)."""
+    opt = optionen()
+    if not (opt.get("ki_aktiv") and opt.get("anthropic_api_key")) or not paare:
+        return {}
+    modell = opt.get("claude_modell") or "claude-haiku-5-5"
+    usage = None
+    try:
+        r = httpx.post(
+            "https://api.anthropic.com/v1/messages",
+            headers={"x-api-key": opt["anthropic_api_key"], "anthropic-version": "2023-06-01",
+                     "content-type": "application/json"},
+            json={"model": modell, "max_tokens": 1500, "system": GLEICH_SYSTEM,
+                  "messages": [{"role": "user", "content": json.dumps(paare, ensure_ascii=False)}]},
+            timeout=60,
+        )
+        r.raise_for_status()
+        usage = r.json().get("usage")
+        text = "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text")
+        text = re.sub(r"```(json)?", "", text).strip()
+        daten = json.loads(text[text.find("["): text.rfind("]") + 1])
+    except Exception as e:  # noqa: BLE001 - ohne Antwort entscheidet der Mensch
+        log.warning("Abgleich per KI fehlgeschlagen: %s", e)
+        ki_nutzung.erfassen("abgleich", modell, usage, len(paare), ok=False, meldung=str(e)[:200])
+        return {}
+    ki_nutzung.erfassen("abgleich", modell, usage, len(paare))
+    return {d.get("nr"): bool(d.get("gleich")) for d in daten if isinstance(d, dict) and isinstance(d.get("gleich"), bool)}
+
+
 def kategorisiere(neue):
     """neue: Liste von dicts (haendler_roh, betrag, waehrung, datum, typ). Ergaenzt die Felder
     kategorie_id, bezeichnung, pruefen, ki_sicherheit, kategorisiert_durch in-place."""

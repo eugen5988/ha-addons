@@ -3320,7 +3320,7 @@ function csvNachholen(b, nurEinnahmen = false) {
   const konten = (b.konten || []).filter((k) => k.aktiv !== false);
   const text = (nur) => nur
     ? "Aus der Datei kommen nur Gutschriften in die Durchsicht: erkannte Einnahmen sind vorgewählt, weitere kannst du dazunehmen."
-    : "Alle Umsätze der Datei kommen in die Durchsicht, nichts wird direkt übernommen. Was es schon genau so gibt (gleicher Tag und Betrag, z. B. aus Next), lässt der Import ganz weg. Ähnliche (gleicher Betrag ±2 Tage, bei PayPal, Klarna, Amazon und Apple ±14 Tage) stehen abgewählt unter „Vermutlich schon erfasst“.";
+    : "Alle Umsätze der Datei kommen in die Durchsicht, nichts wird direkt übernommen. Was es schon gibt (gleicher Tag und Betrag, z. B. aus Next, und inhaltlich passend – geprüft über Namen, deine Kategorien und bei Bedarf die KI), lässt der Import ganz weg. Ähnliche (gleicher Betrag ±2 Tage, bei PayPal, Klarna, Amazon und Apple ±14 Tage) stehen abgewählt unter „Vermutlich schon erfasst“.";
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Aus Datei nachholen</h3><button class="fett" id="cn-ok">Einlesen</button></div>
     <div id="cn-form">
     <div class="segment" id="cn-art" style="margin:0 0 10px"><button data-n="0" class="${nurEinnahmen ? "" : "aktiv"}">Alles</button><button data-n="1" class="${nurEinnahmen ? "aktiv" : ""}">Nur Einnahmen</button></div>
@@ -3411,10 +3411,12 @@ function auftragStarten(id, body, danach, pinGespeichert = true) {
 async function nachholenAnsicht(bankId = 0) {
   const zeilen = await api("nachholen?" + qs({ bank_id: bankId || "" }));
   const N = (S.nach = { zeilen, auswahl: new Set(), aend: {}, bankId, offen: S.nach?.offen || {} });
-  for (const z of zeilen) if ((z.art === "ausgabe" || z.art === "einnahme") && !z.duplikat_id) N.auswahl.add(z.id);
+  // „anders“: gleicher Tag und Betrag wie ein vorhandener Eintrag, laut Prüfung aber ein anderer Kauf → wie neu
+  const wieNeu = (z) => !z.duplikat_id || z.abgleich === "anders";
+  for (const z of zeilen) if ((z.art === "ausgabe" || z.art === "einnahme") && wieNeu(z)) N.auswahl.add(z.id);
   const gruppen = [
-    ["neu", "Neue Ausgaben", zeilen.filter((z) => z.art === "ausgabe" && !z.duplikat_id), "Ausgewählt: werden übernommen."],
-    ["dup", "Vermutlich schon erfasst", zeilen.filter((z) => z.art === "ausgabe" && z.duplikat_id), "Gleicher Betrag wie ein vorhandener Eintrag, aber nicht am selben Tag (±2 Tage, bei PayPal, Klarna & Co. ±14) oder auf einem anderen Konto – kurz prüfen. Nicht ausgewählt."],
+    ["neu", "Neue Ausgaben", zeilen.filter((z) => z.art === "ausgabe" && wieNeu(z)), "Ausgewählt: werden übernommen. Mit „≠“ markiert: gleicher Tag und Betrag wie ein vorhandener Eintrag, inhaltlich aber ein anderer Kauf."],
+    ["dup", "Vermutlich schon erfasst", zeilen.filter((z) => z.art === "ausgabe" && !wieNeu(z)), "Gleicher Betrag wie ein vorhandener Eintrag, aber nicht am selben Tag (±2 Tage, bei PayPal, Klarna & Co. ±14), auf einem anderen Konto oder ohne Prüfung des Inhalts – kurz prüfen. Nicht ausgewählt."],
     ["einnahmen", "Einnahmen", zeilen.filter((z) => z.art === "einnahme"), "Von einer Einnahme-Kategorie erkannt (z. B. Gehalt, Kindergeld). Ausgewählt: werden als Einnahme übernommen; schon von Hand erfasste sind abgewählt."],
     ["weitere", "Weitere Gutschriften", zeilen.filter((z) => z.art === "gutschrift"), "Nicht erkannt – z. B. Rückzahlungen von Freunden oder Erstattungen. Nur auswählen, was wirklich eine Einnahme ist (kommt als „Sonstige Einnahmen“; antippen zum Ändern). Tipp: den Absender als Begriff bei der Einnahme-Kategorie eintragen, dann klappt es künftig automatisch."],
     ["andere", "Umbuchungen", zeilen.filter((z) => z.art === "umbuchung"), "Überweisungen zwischen eigenen Konten – zählen normalerweise nicht als Ausgabe."],
@@ -3425,11 +3427,11 @@ async function nachholenAnsicht(bankId = 0) {
     return `<div class="nh-zeile" data-id="${z.id}">
       <input type="checkbox" data-cb="${z.id}" ${N.auswahl.has(z.id) ? "checked" : ""} aria-label="Auswählen">
       <button class="nh-text" data-ed="${z.id}"><span class="titel">${esc(bez || z.gegenpartei || "Bankumsatz")}</span>
-        <small class="leise">${ausIso(z.datum).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "2-digit" })} · ${k ? esc(k.icon + " " + k.name) : '<span style="color:var(--pruefen)">Kategorie wählen</span>'}${z.duplikat_id ? ` · wie „${esc(z.dup_bezeichnung || "")}“ (${ausIso(z.dup_datum).toLocaleDateString("de-DE")})` : ""}</small></button>
+        <small class="leise">${ausIso(z.datum).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "2-digit" })} · ${k ? esc(k.icon + " " + k.name) : '<span style="color:var(--pruefen)">Kategorie wählen</span>'}${z.duplikat_id ? ` · ${z.abgleich === "anders" ? "≠" : "wie"} „${esc(z.dup_bezeichnung || "")}“ (${ausIso(z.dup_datum).toLocaleDateString("de-DE")})` : ""}</small></button>
       <span class="zahl nh-betrag ${z.betrag < 0 ? "gut" : ""}">${z.betrag < 0 ? "+" + geld(-z.betrag, z.waehrung) : geld(z.betrag, z.waehrung)}</span></div>`;
   };
   ansicht.innerHTML = `<div class="kopf"><button class="rund" id="zurueck" aria-label="Zurück">‹</button><h1>Durchsicht</h1></div>
-    ${zeilen.length ? `<p class="leise" style="font-size:13.5px;margin:0 4px 6px">${zeilen.length} nachgeholte Bankumsätze. Was es schon genau so gibt (gleicher Tag und Betrag), ist gar nicht erst aufgeführt. Tippe auf einen Umsatz, um Bezeichnung oder Kategorie zu ändern.</p>` : '<div class="leer">Nichts offen. Altbestand holst du unter Mehr → Banken → Bank → „Altbestand nachholen“.</div>'}
+    ${zeilen.length ? `<p class="leise" style="font-size:13.5px;margin:0 4px 6px">${zeilen.length} nachgeholte Bankumsätze. Was es schon genau so gibt (gleicher Tag, Betrag und passender Inhalt), ist gar nicht erst aufgeführt. Tippe auf einen Umsatz, um Bezeichnung oder Kategorie zu ändern.</p>` : '<div class="leer">Nichts offen. Altbestand holst du unter Mehr → Banken → Bank → „Altbestand nachholen“.</div>'}
     ${gruppen.filter((g) => g[2].length).map(([key, titel, liste, info]) => `<div class="block" style="padding:12px 14px">
       <h2><span>${titel} <span class="leise">(${liste.length})</span></span><button class="knopf zweit klein" data-alle="${key}">Alle an/aus</button></h2>
       <p class="leise" style="font-size:12.5px;margin:-4px 0 6px">${info}</p>
