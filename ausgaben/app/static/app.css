@@ -228,6 +228,22 @@ button { cursor: pointer; }
 .abschnitt { font-size: 13px; color: var(--leise); margin: 22px 4px 6px; }
 .status-punkt { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
 
+/* ---------- Markieren (Auswählen) ---------- */
+#liste .wisch .eintrag { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+body.markieren #liste .eintrag { grid-template-columns: 24px 38px 1fr auto; }
+body.markieren #liste .eintrag::before { content: ""; width: 22px; height: 22px; border-radius: 50%; box-sizing: border-box;
+  border: 1.5px solid var(--leise); transition: background .15s, border-color .15s; }
+body.markieren #liste .eintrag.gewaehlt::before { background: var(--akzent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 12.5 4 4 8-9' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat; border-color: var(--akzent); }
+body.markieren #liste .eintrag.gewaehlt { background: color-mix(in srgb, var(--akzent) 9%, var(--flaeche)); }
+body.markieren .tabs { visibility: hidden; }
+.auswahl-leiste { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; display: flex; align-items: center; gap: 6px;
+  padding: 10px 14px calc(var(--unten-leiste) + 8px); background: color-mix(in srgb, var(--grund) 92%, transparent);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-top: 1px solid var(--linie); }
+.auswahl-leiste button { border: 0; background: none; color: var(--akzent); font: inherit; font-size: 15px; font-weight: 600; padding: 8px 6px; }
+.auswahl-leiste button.gefahr { color: #D93A2F; }
+.auswahl-leiste button:disabled { opacity: .35; }
+.auswahl-leiste .aw-zahl { flex: 1; text-align: center; font-size: 13px; color: var(--leise); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 /* ---------- Bottom-Navigation ---------- */
 .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; justify-content: center;
   align-items: flex-end; gap: 4px; padding: 6px 10px var(--unten-leiste);

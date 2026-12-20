@@ -1,0 +1,53 @@
+"""Markieren in der Einträge-Liste: mehrere löschen (mit Rückgängig), alle Treffer eines Filters außer einzelnen,
+Kategorie für die Auswahl, TR-/Bank-Umsätze bleiben gelöscht. Alle Daten erfunden."""
+import json
+import os
+import sys
+import tempfile
+
+T = tempfile.mkdtemp(prefix="ausgaben_test_")
+json.dump({"ki_aktiv": False, "pytr_verzeichnis": T, "zugriffs_token": "test"}, open(T + "/opt.json", "w"))
+os.environ.update(AUSGABEN_DB=T + "/t.db", AUSGABEN_OPTIONEN=T + "/opt.json", AUSGABEN_TLS=T + "/tls")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ausgaben"))
+from fastapi.testclient import TestClient  # noqa: E402
+from app import db  # noqa: E402
+from app.main import app  # noqa: E402
+
+
+def pruef(name, bed):
+    print(("OK   " if bed else "FEHL ") + name)
+    assert bed, name
+
+
+with TestClient(app) as c:
+    H = {"X-Ausgaben-Token": "test"}
+    kats = db.q("SELECT id FROM kategorien WHERE einnahme=0 ORDER BY id")
+    a, b = kats[0]["id"], kats[1]["id"]
+    ids = []
+    for i in range(8):
+        eid, _ = db.x("INSERT INTO eintraege(datum, betrag, waehrung, betrag_eur, kategorie_id, bezeichnung, pruefen, quelle, quelle_ref, notiz) "
+                      "VALUES (?, ?, 'EUR', ?, ?, ?, ?, ?, ?, ?)",
+                      (f"2024-01-0{i + 1}T10:00:00", 10 + i, 10 + i, a, f"Laden {i}", int(i < 5),
+                       "bank" if i == 0 else "manuell", "bank:x1" if i == 0 else None, "Notiz" if i == 2 else None))
+        ids.append(eid)
+    anzahl = lambda: db.q1("SELECT COUNT(*) n FROM eintraege")["n"]
+
+    r = c.post("/api/eintraege/loeschen", headers=H, json={"ids": ids[:3]}).json()
+    pruef("Drei markierte gelöscht", r["anzahl"] == 3 and anzahl() == 5)
+    pruef("Bank-Umsatz gemerkt", db.einstellung("geloescht:bank:x1"))
+    w = c.post("/api/eintraege/wiederherstellen", headers=H, json={"eintraege": r["papierkorb"]}).json()
+    e2 = db.q1("SELECT * FROM eintraege WHERE id=?", (ids[2],))
+    pruef("Rückgängig: gleiche IDs und Inhalte", w["anzahl"] == 3 and anzahl() == 8 and e2["notiz"] == "Notiz" and e2["pruefen"] == 1)
+    pruef("Rückgängig: Bank-Merker entfernt", not db.einstellung("geloescht:bank:x1"))
+
+    pruef("Alle ohne Filter abgelehnt", c.post("/api/eintraege/loeschen", headers=H, json={"filter": {}}).status_code == 422 and anzahl() == 8)
+    r = c.post("/api/eintraege/loeschen", headers=H, json={"filter": {"pruefen": 1}, "ausser": [ids[1]]}).json()
+    rest = {x["id"] for x in db.q("SELECT id FROM eintraege")}
+    pruef("Alle „zu prüfen“ außer einem gelöscht", r["anzahl"] == 4 and rest == {ids[1], *ids[5:]})
+
+    r = c.post("/api/eintraege/kategorie", headers=H, json={"ids": [ids[5], ids[6]], "kategorie_id": b}).json()
+    pruef("Kategorie für Auswahl", r["anzahl"] == 2 and db.q1("SELECT kategorie_id k FROM eintraege WHERE id=?", (ids[7],))["k"] == a)
+    c.post("/api/eintraege/kategorie", headers=H, json={"vorher": r["vorher"]})
+    pruef("Kategorie rückgängig", db.q1("SELECT COUNT(*) n FROM eintraege WHERE kategorie_id=?", (b,))["n"] == 0)
+
+print("Alle Markieren-Tests bestanden")
