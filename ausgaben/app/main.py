@@ -13,7 +13,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import aktualisierung, anteile, auswertung, beleg, db, diagnose, tls, export, fints_sync, kategorisierung, ki_nutzung, next_import, tr_sync, waehrung
+from . import aktualisierung, anteile, auswertung, beleg, db, diagnose, tls, export, fints_sync, kategorisierung, ki_nutzung, logos, next_import, tr_sync, waehrung
 from .einstellungen import optionen
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -103,6 +103,8 @@ async def lebenszyklus(_app):
     db.verbindung()
     fints_sync.schema_anlegen()
     ki_nutzung.schema_anlegen()
+    logos.schema_anlegen()
+    logos.im_hintergrund()
     fints_sync.nach_abruf = _nach_bankabruf
     tr_sync.nach_abruf = _nach_bankabruf
     tr_sync.migrieren()
@@ -598,7 +600,9 @@ def konto_anlegen(d: dict = Body(...)):
     name = (d.get("name") or "").strip()
     if not name:
         raise HTTPException(422, "Name fehlt")
-    kid, _ = db.x("INSERT INTO konten(name, typ, icon) VALUES (?, 'manuell', ?)", (name, d.get("icon") or "💳"))
+    kid, _ = db.x("INSERT INTO konten(name, typ, icon, webseite) VALUES (?, 'manuell', ?, ?)",
+                  (name, d.get("icon") or "💳", (d.get("webseite") or "").strip() or None))
+    logos.im_hintergrund()
     return db.q1("SELECT * FROM konten WHERE id=?", (kid,))
 
 
@@ -607,9 +611,16 @@ def konto_aendern(kid: int, d: dict = Body(...)):
     alt = db.q1("SELECT * FROM konten WHERE id=?", (kid,))
     if not alt:
         raise HTTPException(404, "Konto nicht gefunden")
-    neu = {**alt, **{k: d[k] for k in ("name", "icon", "archiviert") if k in d}}
-    db.x("UPDATE konten SET name=?, icon=?, archiviert=? WHERE id=?",
-         (neu["name"], neu["icon"], int(bool(neu["archiviert"])), kid))
+    neu = {**alt, **{k: d[k] for k in ("name", "icon", "archiviert", "webseite") if k in d}}
+    webseite = (neu.get("webseite") or "").strip() or None
+    if webseite and not logos.adresse({**neu, "webseite": webseite}):
+        raise HTTPException(422, "Webseite nicht erkannt – z. B. sparkasse-musterstadt.de")
+    db.x("UPDATE konten SET name=?, icon=?, archiviert=?, webseite=? WHERE id=?",
+         (neu["name"], neu["icon"], int(bool(neu["archiviert"])), webseite, kid))
+    if webseite != alt.get("webseite") or d.get("logo_neu"):
+        if webseite != alt.get("webseite"):
+            db.x("UPDATE konten SET logo_stand=NULL WHERE id=?", (kid,))
+        logos.aktualisieren(erzwingen=bool(d.get("logo_neu")), nur_id=kid)  # direkt, damit die Antwort das Logo schon hat
     return db.q1("SELECT * FROM konten WHERE id=?", (kid,))
 
 
@@ -840,6 +851,7 @@ def banken_einstellungen(d: dict = Body(...)):
 def bank_anlegen(d: dict = Body(...)):
     try:
         b = fints_sync.bank_anlegen(d)
+        logos.im_hintergrund()
     except ValueError as e:
         raise HTTPException(422, str(e))
     return fints_sync.bank_oeffentlich(b)

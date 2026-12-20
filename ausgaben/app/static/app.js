@@ -832,7 +832,7 @@ async function eintraegeAnsicht() {
         <button class="chip ${s.pruefen ? "aktiv" : ""}" id="f-pruefen">Zu prüfen</button>
         <button class="chip ${s.offen ? "aktiv" : ""}" id="f-offen">Noch offen</button>
         <button class="chip ${s.von || s.bis ? "aktiv" : ""}" id="f-zeit">${s.von || s.bis ? esc(zeitText(s.von, s.bis)) : "Zeitraum"}</button>
-        <select class="chip ${s.konto ? "aktiv" : ""}" id="f-konto"><option value="">Alle Konten</option>${S.meta.konten.map((k) => `<option value="${k.id}" ${String(k.id) === String(s.konto) ? "selected" : ""}>${esc(k.name)}</option>`).join("")}</select>
+        ${(() => { const k = S.meta.konten.find((x) => String(x.id) === String(s.konto)); return `<button class="chip ${k ? "aktiv" : ""}" id="f-konto">${k ? `${kontoSymbol(k, "chip-logo")} ${esc(k.name)}` : "Alle Konten"} ▾</button>`; })()}
       </div>
       <div class="summenzeile"><span id="anzahl"></span><span id="summe" class="zahl"></span></div>
       <button class="massen-knopf" id="massen" hidden></button>
@@ -852,7 +852,7 @@ async function eintraegeAnsicht() {
   });
   $("#f-pruefen").onclick = () => { s.pruefen = !s.pruefen; eintraegeAnsicht(); };
   $("#f-offen").onclick = () => { s.offen = !s.offen; eintraegeAnsicht(); };
-  $("#f-konto").onchange = (ev) => { s.konto = ev.target.value; eintraegeAnsicht(); };
+  $("#f-konto").onclick = () => kontoFilterWaehlen();
   $("#f-zeit").onclick = () => zeitraumWaehlen();
   $("#f-sort").onclick = () => sortierungWaehlen();
   $("#f-reset")?.addEventListener("click", () => { Object.assign(s, { q: "", kategorie: "", konto: "", pruefen: false, offen: false, von: "", bis: "" }); eintraegeAnsicht(); });
@@ -873,6 +873,17 @@ function sortierungWaehlen() {
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Sortieren</h3><span style="width:60px"></span></div>
     <div class="mehr-liste">${SORTIERUNGEN.map(([wert, text]) => `<button data-s="${wert}" class="${wert === s.sortierung ? "gewaehlt" : ""}">${text}<span class="rechts haken">${wert === s.sortierung ? "✓" : ""}</span></button>`).join("")}</div>`);
   $$("#sheet [data-s]").forEach((b) => (b.onclick = () => { s.sortierung = b.dataset.s; sheetSchliessen(); eintraegeAnsicht(); }));
+}
+// Logo des Kontos (von der Webseite der Bank, siehe logos.py), sonst das Emoji
+function kontoSymbol(k, klasse = "ic") {
+  return k.logo ? `<span class="${klasse} konto-logo"><img src="${k.logo}" alt=""></span>` : `<span class="${klasse}">${esc(k.icon || "💳")}</span>`;
+}
+function kontoFilterWaehlen() {
+  const s = S.suche;
+  const zeile = (wert, sym, name) => `<button data-k="${wert}" class="${String(wert) === String(s.konto || "") ? "gewaehlt" : ""}">${sym}<span style="flex:1;min-width:0">${name}</span><span class="rechts haken">${String(wert) === String(s.konto || "") ? "✓" : ""}</span></button>`;
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Konto</h3><span style="width:60px"></span></div>
+    <div class="mehr-liste">${zeile("", '<span class="ic">🗂️</span>', "Alle Konten")}${S.meta.konten.map((k) => zeile(k.id, kontoSymbol(k), esc(k.name))).join("")}</div>`);
+  $$("#sheet [data-k]").forEach((b) => (b.onclick = () => { s.konto = b.dataset.k; sheetSchliessen(); eintraegeAnsicht(); }));
 }
 function kategorieFilterWaehlen() {
   const s = S.suche;
@@ -2676,18 +2687,31 @@ function kategorieBearbeiten(k, zurueck = kategorienVerwalten, vorgabe = {}) {
   };
 }
 function kontenVerwalten() {
-  unterseite("Konten", `<div class="mehr-liste">${S.meta.konten.map((k) => `<button data-k="${k.id}" style="${k.archiviert ? "opacity:.5" : ""}"><span class="ic">${esc(k.icon)}</span>${esc(k.name)}<span class="rechts">${(k.typ || "").startsWith("auto") ? "automatisch" : "manuell"}</span></button>`).join("")}</div>
+  unterseite("Konten", `<div class="mehr-liste">${S.meta.konten.map((k) => `<button data-k="${k.id}" style="${k.archiviert ? "opacity:.5" : ""}">${kontoSymbol(k)}${esc(k.name)}<span class="rechts">${(k.typ || "").startsWith("auto") ? "automatisch" : "manuell"}</span></button>`).join("")}</div>
+    <p class="leise" style="font-size:12.5px;margin:6px 4px 14px">Logos kommen von der Webseite der Bank. Bei Sparkassen, Volksbanken oder eigenen Konten die Webseite im Konto eintragen.</p>
     <div class="zwei" style="grid-template-columns:70px 1fr auto;align-items:end"><label class="feld"><span>Symbol</span><input id="kicon" value="💳" style="text-align:center"></label>
       <label class="feld"><span>Neues Konto</span><input id="kname" placeholder="z. B. Sparkasse, Amex"></label><button class="knopf" id="kneu" style="margin-bottom:12px">Anlegen</button></div>`);
   $("#kneu").onclick = async () => { try { await api("konten", { method: "POST", body: { name: $("#kname").value, icon: $("#kicon").value } }); await metaLaden(); kontenVerwalten(); } catch (e) { toast(e.message); } };
-  $$("[data-k]").forEach((b) => (b.onclick = async () => {
-    const k = S.meta.konten.find((x) => x.id === +b.dataset.k);
-    const name = prompt("Name des Kontos", k.name);
-    if (name === null) return;
-    const archiv = name === "" ? !k.archiviert : k.archiviert;
-    await api(`konten/${k.id}`, { method: "PUT", body: { name: name || k.name, archiviert: archiv } });
-    await metaLaden(); kontenVerwalten();
-  }));
+  $$("[data-k]").forEach((b) => (b.onclick = () => kontoBearbeiten(S.meta.konten.find((x) => x.id === +b.dataset.k))));
+}
+function kontoBearbeiten(k) {
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Konto</h3><button class="fett" id="ok">Sichern</button></div>
+    <div class="zwei" style="grid-template-columns:80px 1fr"><label class="feld"><span>Symbol</span><input id="kb-icon" value="${esc(k.icon || "")}" style="text-align:center;font-size:22px"></label>
+      <label class="feld"><span>Name</span><input id="kb-name" value="${esc(k.name)}"></label></div>
+    <label class="feld"><span>Webseite der Bank (für das Logo)</span><input id="kb-web" value="${esc(k.webseite || "")}" placeholder="${(k.typ || "").startsWith("auto") ? "automatisch" : "z. B. sparkasse-musterstadt.de"}" autocapitalize="off" autocorrect="off" inputmode="url"></label>
+    <div class="zeile-logo" style="display:flex;align-items:center;gap:12px;margin:0 4px 12px"><span class="kb-logo">${kontoSymbol(k)}</span><span class="leise" style="font-size:13px;flex:1">${k.logo ? "Logo geladen" : "Noch kein Logo – dann steht das Symbol da."}</span><button class="knopf zweit klein" id="kb-neu" style="width:auto">Logo neu laden</button></div>
+    <label style="display:flex;gap:8px;align-items:center;margin:10px 2px"><input type="checkbox" id="kb-archiv" ${k.archiviert ? "checked" : ""}> Archiviert</label>`);
+  const sichern = async (logoNeu) => {
+    try {
+      await api(`konten/${k.id}`, { method: "PUT", body: { name: $("#kb-name").value.trim() || k.name, icon: $("#kb-icon").value.trim() || k.icon, webseite: $("#kb-web").value.trim(), archiviert: $("#kb-archiv").checked, logo_neu: logoNeu }, zeitlimit: 60000 });
+      await metaLaden();
+      const neu = S.meta.konten.find((x) => x.id === k.id);
+      kontenVerwalten();
+      if (logoNeu) { toast(neu.logo ? "Logo geladen" : "Kein Logo gefunden"); kontoBearbeiten(neu); } else sheetSchliessen();
+    } catch (e) { toast(e.message); }
+  };
+  $("#ok").onclick = () => sichern(false);
+  $("#kb-neu").onclick = (ev) => { ev.currentTarget.disabled = true; ev.currentTarget.textContent = "Lädt …"; sichern(true); };
 }
 async function anteileAnsicht() {
   const r = await api("anteile");

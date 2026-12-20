@@ -35,6 +35,9 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   (`POST /api/banken/{id}/csv` → `fints_sync.csv_nachholen` → Durchsicht); Duplikate auch gegen Bank-Einträge des Kontos
   und bei PayPal/Klarna & Co. mit ±14 Tagen. Gleicher Tag und Betrag wird nur ausgelassen, wenn der Inhalt passt
   (`fints_sync._inhalt_abgleichen`: Namen → gelernte Kategorie → `kategorisierung.gleich_pruefen`, sonst Durchsicht; `bank_nachholen.abgleich`). Testdaten nur erfunden, nie echte Exporte ins Repo
+- `logos.py` – Konto-Logos: Symbol der Bank-Webseite (`konten.webseite`, sonst Trade Republic bzw. FinTS-Server-Domain),
+  nur https, kein SVG, mit Pillow auf 64×64 PNG, als data-URL in `konten.logo` (kommt mit `/api/meta`, auch offline);
+  `kontoSymbol(k)` in `app.js` zeigt Logo oder Emoji
 - Mehr → Info → „Version & Änderungen“ liest `config.yaml` und `CHANGELOG.md` (im Image per Dockerfile kopiert); Changelog-Punkte als `- ` unter `## Version`.
 - `aktualisierung.py` – Updates aus der App über Core (`homeassistant.update_entity` = Store-Reload, `update.install`); der Supervisor verbietet Selbst-Updates direkt
 - `diagnose.py` – Diagnose-Datei (`POST /api/diagnose`, Mehr → Info): Einträge, Einstellungen, Protokoll (Ringpuffer);
@@ -84,6 +87,7 @@ python tests/test_ausblenden.py
 python tests/test_einnahmen.py
 python tests/test_diagnose.py
 python tests/test_csv_import.py
+python tests/test_logos.py
 python tests/test_whatsapp_archiv.py
 ```
 

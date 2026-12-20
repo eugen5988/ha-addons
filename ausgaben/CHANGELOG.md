@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.41.0
+
+- Konten zeigen das Logo ihrer Bank: Trade Republic, DKB, comdirect & Co. bekommen automatisch das Symbol ihrer Webseite. Konten ohne Logo (Bargeld, Kreditkarte …) behalten ihr Emoji.
+- Der Konto-Filter unter „Einträge“ ist jetzt eine Auswahlliste mit Logos; der aktive Filter zeigt das Logo im Knopf.
+- Mehr → Konten: Tippen öffnet das Konto mit Name, Symbol, „Webseite der Bank (für das Logo)“, „Logo neu laden“ und Archivieren. Bei Sparkassen und Volksbanken die Webseite eintragen – deren Bankserver gehört einem Rechenzentrum, nicht der Bank.
+- Logos werden einmal geladen (nur über https, kein SVG), auf 64×64 Pixel verkleinert und gespeichert – sie gehen auch offline.
+
 ## 1.40.0
 
 - Altbestand nachholen: Gleicher Tag und gleicher Betrag reicht nicht mehr, um eine Buchung auszulassen – auch der Inhalt muss passen. Geprüft wird in drei Stufen: passende Namen (z. B. „Rossmann“ ↔ „ROSSMANN 1234“), die gelernte Kategorie des Händlers (Regel oder eigener Verlauf), erst danach gesammelt per KI.

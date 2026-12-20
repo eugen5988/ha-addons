@@ -124,7 +124,7 @@ def erstellen(client=None, jahre=None, notizen=True, version=""):
         "einstellungen": einst,
         "add_on_optionen": add_on,
         "kategorien": db.q("SELECT * FROM kategorien ORDER BY sortierung, id"),
-        "konten": db.q("SELECT * FROM konten ORDER BY id"),
+        "konten": [{**k, "logo": bool(k.get("logo"))} for k in db.q("SELECT * FROM konten ORDER BY id")],
         "regeln": db.q("SELECT * FROM regeln ORDER BY id"),
         "anteil_regeln": db.q("SELECT * FROM anteil_regeln ORDER BY id"),
         "banken": banken,
