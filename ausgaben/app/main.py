@@ -559,7 +559,7 @@ def _auswahl_ids(d):
     if d.get("ids") is not None:
         return [int(i) for i in d["ids"]]
     f = {k: v for k, v in (d.get("filter") or {}).items() if v not in ("", None, False)}
-    if not any(f.get(k) for k in ("q", "kategorie", "konto", "von", "bis", "pruefen", "offen")):
+    if not any(f.get(k) for k in ("q", "kategorie", "konto", "von", "bis", "pruefen", "offen", "herkunft")):
         raise HTTPException(422, "Ohne Suche oder Filter würden alle Einträge getroffen – bitte erst filtern")
     where, args = auswertung.filter_sql(f)
     ausser = {int(i) for i in d.get("ausser") or []}

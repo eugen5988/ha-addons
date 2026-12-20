@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.44.0
+
+- Neuer Filter „Herkunft“ bei den Einträgen: Von Hand, CSV-Import, Bankabruf, Trade Republic oder Altdaten (Next).
+- „CSV-Import“ zeigt nur Einträge aus „Altbestand nachholen“ per Datei (z. B. Banking4) – zusammen mit „Auswählen → Alle“ lässt sich ein Import so auch komplett wieder entfernen.
+- Der Filter gilt auch für Export, Kategorie-Änderung und offline.
+
 ## 1.43.0
 
 - Einträge markieren: „Auswählen“ oben bei den Einträgen (oder einen Eintrag lang drücken) – dann Einträge antippen. Unten erscheinen „Alle“, „Kategorie“ und „Löschen“.

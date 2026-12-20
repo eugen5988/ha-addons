@@ -202,7 +202,7 @@ function leisteZeigen() {
 function wartendeAktualisieren() {
   if (S.tab === "eintraege" && $("#liste")) {
     const s = S.suche;
-    if (!s.q && !s.kategorie && !s.konto && !s.pruefen && !s.offen && !s.von && !s.bis) wartendeEinbauen($("#liste"));
+    if (!s.q && !s.kategorie && !s.konto && !s.herkunft && !s.pruefen && !s.offen && !s.von && !s.bis) wartendeEinbauen($("#liste"));
   } else if (S.tab === "uebersicht" && $("#letzte")) wartendeEinbauen($("#letzte"));
 }
 function inWarteschlange(x) {
@@ -848,6 +848,7 @@ async function eintraegeAnsicht() {
         <button class="chip ${s.offen ? "aktiv" : ""}" id="f-offen">Noch offen</button>
         <button class="chip ${s.von || s.bis ? "aktiv" : ""}" id="f-zeit">${s.von || s.bis ? esc(zeitText(s.von, s.bis)) : "Zeitraum"}</button>
         ${(() => { const k = S.meta.konten.find((x) => String(x.id) === String(s.konto)); return `<button class="chip ${k ? "aktiv" : ""}" id="f-konto">${k ? `${kontoSymbol(k, "chip-logo")} ${esc(k.name)}` : "Alle Konten"} ▾</button>`; })()}
+        <button class="chip ${s.herkunft ? "aktiv" : ""}" id="f-herkunft">${s.herkunft ? esc(HERKUNFT.find((h) => h[0] === s.herkunft)?.[1] || "Herkunft") : "Herkunft"} ▾</button>
       </div>
       <div class="summenzeile"><span id="anzahl"></span><span id="summe" class="zahl"></span></div>
       <button class="massen-knopf" id="massen" hidden></button>
@@ -868,9 +869,10 @@ async function eintraegeAnsicht() {
   $("#f-pruefen").onclick = () => { s.pruefen = !s.pruefen; eintraegeAnsicht(); };
   $("#f-offen").onclick = () => { s.offen = !s.offen; eintraegeAnsicht(); };
   $("#f-konto").onclick = () => kontoFilterWaehlen();
+  $("#f-herkunft").onclick = () => herkunftWaehlen();
   $("#f-zeit").onclick = () => zeitraumWaehlen();
   $("#f-sort").onclick = () => sortierungWaehlen();
-  $("#f-reset")?.addEventListener("click", () => { Object.assign(s, { q: "", kategorie: "", konto: "", pruefen: false, offen: false, von: "", bis: "" }); eintraegeAnsicht(); });
+  $("#f-reset")?.addEventListener("click", () => { Object.assign(s, { q: "", kategorie: "", konto: "", herkunft: "", pruefen: false, offen: false, von: "", bis: "" }); eintraegeAnsicht(); });
   $("#f-kat").onclick = () => kategorieFilterWaehlen();
   $("#export")?.addEventListener("click", () => exportSheet({ ...s }));
   $("#waehlen").onclick = () => (S.auswahl ? auswahlBeenden() : auswahlStarten());
@@ -882,7 +884,7 @@ async function eintraegeAnsicht() {
 const SORTIERUNGEN = [["", "Neueste zuerst"], ["alt", "Älteste zuerst"], ["betrag", "Höchster Betrag zuerst"]];
 function filterAktiv() {
   const s = S.suche;
-  return !!(s.q || s.kategorie || s.konto || s.pruefen || s.offen || s.von || s.bis);
+  return !!(s.q || s.kategorie || s.konto || s.herkunft || s.pruefen || s.offen || s.von || s.bis);
 }
 function sortierungWaehlen() {
   const s = S.suche;
@@ -893,6 +895,20 @@ function sortierungWaehlen() {
 // Logo des Kontos (von der Webseite der Bank, siehe logos.py), sonst das Emoji
 function kontoSymbol(k, klasse = "ic") {
   return k.logo ? `<span class="${klasse} konto-logo"><img src="${k.logo}" alt=""></span>` : `<span class="${klasse}">${esc(k.icon || "💳")}</span>`;
+}
+// Woher Einträge stammen – gleiche Schlüssel wie auswertung.HERKUNFT
+const HERKUNFT = [["", "Alle Herkünfte", "🗂️"], ["hand", "Von Hand", "✍️"], ["csv", "CSV-Import", "📄"], ["bank", "Bankabruf", "🏦"],
+  ["tr", "Trade Republic", "📈"], ["next", "Altdaten (Next)", "🗄️"]];
+function herkunftPasst(e, h) {
+  const q = e.quelle || "manuell", datei = (e.quelle_ref || "").startsWith("datei");
+  return !h || (h === "hand" ? !["next", "tr", "bank"].includes(q) : h === "csv" ? q === "bank" && datei : h === "bank" ? q === "bank" && !datei : q === h);
+}
+function herkunftWaehlen() {
+  const s = S.suche, akt = s.herkunft || "";
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Herkunft</h3><span style="width:60px"></span></div>
+    <div class="mehr-liste">${HERKUNFT.map(([w, name, ic]) => `<button data-h="${w}" class="${w === akt ? "gewaehlt" : ""}"><span class="ic">${ic}</span><span style="flex:1">${name}</span><span class="rechts haken">${w === akt ? "✓" : ""}</span></button>`).join("")}</div>
+    <p class="leise" style="font-size:12.5px;margin:8px 4px">„CSV-Import“ sind Einträge aus „Altbestand nachholen“ per Datei (z. B. Banking4), „Bankabruf“ die direkt von der Bank geholten.</p>`);
+  $$("#sheet [data-h]").forEach((b) => (b.onclick = () => { s.herkunft = b.dataset.h; sheetSchliessen(); eintraegeAnsicht(); }));
 }
 function kontoFilterWaehlen() {
   const s = S.suche;
@@ -993,6 +1009,7 @@ function offlineFiltern(liste, s) {
   const l = liste.filter((e) => {
     if (kats && !kats.includes(String(e.kategorie_id))) return false;
     if (s.konto && String(e.konto_id) !== String(s.konto)) return false;
+    if (!herkunftPasst(e, s.herkunft)) return false;
     if (s.pruefen && !e.pruefen) return false;
     if (s.offen && !e.offen) return false;
     const tag = (e.datum || "").slice(0, 10);
@@ -1027,7 +1044,7 @@ async function listeLaden() {
   const s = S.suche;
   let r;
   try {
-    r = await api("eintraege?" + qs({ q: s.q, kategorie: s.kategorie, konto: s.konto, pruefen: s.pruefen ? 1 : "", offen: s.offen ? 1 : "", von: s.von, bis: s.bis, sortierung: s.sortierung, limit: 150, offset: S.liste.offset, einnahmen: S.meta.einstellungen.einnahmen_eintraege === false ? 0 : "" }));
+    r = await api("eintraege?" + qs({ q: s.q, kategorie: s.kategorie, konto: s.konto, herkunft: s.herkunft, pruefen: s.pruefen ? 1 : "", offen: s.offen ? 1 : "", von: s.von, bis: s.bis, sortierung: s.sortierung, limit: 150, offset: S.liste.offset, einnahmen: S.meta.einstellungen.einnahmen_eintraege === false ? 0 : "" }));
   } catch (e) {
     if (!e.offline) throw e;
     r = await offlineListe(s, S.liste.offset);
@@ -1047,7 +1064,7 @@ async function listeLaden() {
   listeKlicks($("#liste"), S.liste.eintraege);
   S.liste.anzahl = r.anzahl; S.liste.offline = !!r.offline;
   if (S.auswahl) auswahlZeigen();
-  const gefiltert = !!(s.q || s.kategorie || s.konto || s.pruefen || s.offen || s.von || s.bis);
+  const gefiltert = !!(s.q || s.kategorie || s.konto || s.herkunft || s.pruefen || s.offen || s.von || s.bis);
   if (!gefiltert) wartendeEinbauen($("#liste"));
   $("#mehr-laden").hidden = S.liste.fertig;
   const massen = $("#massen");
@@ -1061,7 +1078,7 @@ async function listeLaden() {
 // S.auswahl = { ids: Set, alle: bool, ausser: Set } – bei „alle“ zählen alle Treffer der Liste, auch nicht geladene
 function listenFilter() {
   const s = S.suche;
-  return { q: s.q, kategorie: s.kategorie, konto: s.konto, pruefen: s.pruefen ? 1 : "", offen: s.offen ? 1 : "", von: s.von, bis: s.bis,
+  return { q: s.q, kategorie: s.kategorie, konto: s.konto, herkunft: s.herkunft, pruefen: s.pruefen ? 1 : "", offen: s.offen ? 1 : "", von: s.von, bis: s.bis,
     einnahmen: S.meta.einstellungen.einnahmen_eintraege === false ? 0 : "" };
 }
 function auswahlStarten(id) {
@@ -1164,7 +1181,7 @@ function auswahlKategorie() {
 // Alle Treffer der aktuellen Suche bzw. Filter in eine andere Kategorie verschieben (mit Rückgängig)
 function massenKategorie(anzahl) {
   const s = S.suche;
-  const filter = { q: s.q, kategorie: s.kategorie, konto: s.konto, pruefen: s.pruefen ? 1 : "", offen: s.offen ? 1 : "", von: s.von, bis: s.bis,
+  const filter = { q: s.q, kategorie: s.kategorie, konto: s.konto, herkunft: s.herkunft, pruefen: s.pruefen ? 1 : "", offen: s.offen ? 1 : "", von: s.von, bis: s.bis,
     einnahmen: S.meta.einstellungen.einnahmen_eintraege === false ? 0 : "" };
   const text = anzahl === 1 ? "1 Eintrag" : `${anzahl.toLocaleString("de-DE")} Einträge`;
   const ausfuehren = (kid) => {
@@ -3101,7 +3118,7 @@ function exportSheet(filter) {
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Schließen</button><h3>Export</h3><span style="width:60px"></span></div>
     <div class="zwei"><label class="feld"><span>Von</span><input type="date" id="evon" value="${esc(filter.von || `${heute.getFullYear()}-01-01`)}"></label>
     <label class="feld"><span>Bis</span><input type="date" id="ebis" value="${esc(filter.bis || isoTag(heute))}"></label></div>
-    ${filter.q || filter.kategorie || filter.konto ? `<p class="leise" style="font-size:13px">Aktive Filter aus der Suche werden übernommen.</p>` : ""}
+    ${filter.q || filter.kategorie || filter.konto || filter.herkunft ? `<p class="leise" style="font-size:13px">Aktive Filter aus der Suche werden übernommen.</p>` : ""}
     <div class="knopfreihe"><button class="knopf" id="xlsx">Excel (.xlsx)</button><button class="knopf zweit" id="csv">CSV</button></div>
     <div class="knopfreihe"><button class="knopf zweit" id="ablage">Excel im Ordner /share/ausgaben ablegen</button></div>
     <p class="leise" style="font-size:13px">Falls der Download in der Home-Assistant-App nicht startet: Datei im Share-Ordner ablegen und per Samba oder Cyberduck abholen.</p>`);
