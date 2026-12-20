@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.42.0
+
+- Suche nach Datum: „22.02.2023“ zeigt diesen Tag, „22.02.2023 - 25.02.2023“ (oder „bis“) einen Zeitraum, „02.2023“ den ganzen Monat. Kurze Jahre wie „1.3.23“ gehen auch.
+- Text in Anführungszeichen sucht nur in der Bezeichnung: „"Wez"“ findet Einträge, deren Titel „Wez“ enthält – nicht Händlertext, Notiz oder Kategorie.
+- Beides lässt sich mit Wörtern und Beträgen kombinieren, z. B. „02.2023 "Wez" 12,50“. Funktioniert auch offline.
+
 ## 1.41.0
 
 - Konten zeigen das Logo ihrer Bank: Trade Republic, DKB, comdirect & Co. bekommen automatisch das Symbol ihrer Webseite. Konten ohne Logo (Bargeld, Kreditkarte …) behalten ihr Emoji.

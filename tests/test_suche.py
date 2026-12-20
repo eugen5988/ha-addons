@@ -1,0 +1,45 @@
+"""Suche in den Einträgen: Datum, Zeitraum, Monat, „Titel“ in Anführungszeichen, Wörter und Beträge. Daten erfunden."""
+import json
+import os
+import sys
+import tempfile
+
+T = tempfile.mkdtemp(prefix="ausgaben_test_")
+json.dump({"ki_aktiv": False, "pytr_verzeichnis": T, "zugriffs_token": "test"}, open(T + "/opt.json", "w"))
+os.environ.update(AUSGABEN_DB=T + "/t.db", AUSGABEN_OPTIONEN=T + "/opt.json", AUSGABEN_TLS=T + "/tls")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ausgaben"))
+from fastapi.testclient import TestClient  # noqa: E402
+from app import auswertung, db  # noqa: E402
+from app.main import app  # noqa: E402
+
+
+def pruef(name, bed):
+    print(("OK   " if bed else "FEHL ") + name)
+    assert bed, name
+
+
+z = auswertung.suche_zerlegen
+pruef("Einzelnes Datum", z("22.02.2023")[:2] == ("2023-02-22", "2023-02-22"))
+pruef("Zeitraum mit Titel", z('22.02.2023 - 25.02.2023 "Wez"') == ("2023-02-22", "2023-02-25", ["Wez"], []))
+pruef("Zeitraum mit „bis“ und kurzem Jahr", z("1.3.23 bis 5.3.23")[:2] == ("2023-03-01", "2023-03-05"))
+pruef("Monat", z("02.2023 Wez") == ("2023-02-01", "2023-02-28", [], ["Wez"]))
+pruef("Deutsche Anführungszeichen", z("„Muster Laden“ 12,99")[2:] == (["Muster Laden"], ["12,99"]))
+pruef("Betrag bleibt Betrag", z("12.50") == (None, None, [], ["12.50"]))
+pruef("Ungültiges Datum bleibt Text", z("31.02.2023")[:2] == (None, None))
+
+with TestClient(app) as c:
+    H = {"X-Ausgaben-Token": "test"}
+    kat = db.q1("SELECT id FROM kategorien WHERE einnahme=0")["id"]
+    for d, b, n in [("2023-02-21", 5, "Wez"), ("2023-02-22", 12.5, "Wez"), ("2023-02-24", 8, "Bäcker Wezel"),
+                    ("2023-02-25", 3, "Wez"), ("2023-02-26", 4, "Wez"), ("2023-03-01", 7, "Kiosk")]:
+        db.x("INSERT INTO eintraege(datum, betrag, waehrung, betrag_eur, kategorie_id, bezeichnung, haendler_roh) "
+             "VALUES (?, ?, 'EUR', ?, ?, ?, 'WEZ MARKT')", (d + "T10:00:00", b, b, kat, n))
+    liste = lambda q: [(e["datum"][:10], e["bezeichnung"]) for e in c.get("/api/eintraege", params={"q": q}, headers=H).json()["eintraege"]]
+    pruef("API: Datum", liste("22.02.2023") == [("2023-02-22", "Wez")])
+    pruef("API: Zeitraum + Titel", sorted(liste('22.02.2023 - 25.02.2023 "Wez"')) ==
+          [("2023-02-22", "Wez"), ("2023-02-24", "Bäcker Wezel"), ("2023-02-25", "Wez")])
+    pruef("API: Titel nur in der Bezeichnung", liste('"Kiosk"') == [("2023-03-01", "Kiosk")] and liste('"MARKT"') == [])
+    pruef("API: Monat", len(liste("02.2023")) == 5)
+    pruef("API: Datum + Betrag", liste("02.2023 12,50") == [("2023-02-22", "Wez")])
+
+print("Alle Such-Tests bestanden")

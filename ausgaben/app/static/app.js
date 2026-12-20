@@ -823,7 +823,7 @@ async function eintraegeAnsicht() {
     <div class="kopf"><h1>Einträge</h1><button class="knopf zweit klein" id="export">Exportieren</button></div>
     <div class="suche">
       <div class="suchfeld"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--leise)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="q" type="search" placeholder="Suchen: Bezeichnung, Händler, Betrag" value="${esc(s.q)}" enterkeyhint="search">
+        <input id="q" type="search" placeholder="Suchen: Name, Betrag, Datum, „Titel“" value="${esc(s.q)}" enterkeyhint="search">
         <button type="button" class="such-weg" id="q-weg" aria-label="Suche löschen" ${s.q ? "" : "hidden"}>✕</button></div>
       <div class="chips">
         <button class="chip ${s.sortierung ? "aktiv" : ""}" id="f-sort">↕ ${esc(SORTIERUNGEN.find((x) => x[0] === s.sortierung)[1])}</button>
@@ -940,8 +940,38 @@ async function offlineBestandAuffrischen(erzwingen = false) {
 }
 let bestandTimer = null;
 function bestandBald() { clearTimeout(bestandTimer); bestandTimer = setTimeout(() => offlineBestandAuffrischen(true), 5000); }
+// Gleiche Regeln wie auswertung.suche_zerlegen: Datum/Zeitraum/Monat, „Titel“ in Anführungszeichen, Rest Wörter
+function sucheZerlegen(q) {
+  const DAT = String.raw`(?:\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})|\d{1,2}[./]\d{4}|\d{4}-\d{2}(?:-\d{2})?)`;
+  const ZR = new RegExp(String.raw`(?<![\w.])${DAT}(?:\s*(?:-|–|—|bis)\s*${DAT})?(?![\w.])`, "gi");
+  const PH = /["„“”«»]([^"„“”«»]+)["„“”«»]/g;
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const spanne = (t) => {
+    t = t.replace("/", ".");
+    let j, m, tag;
+    if (t.includes("-")) [j, m, tag] = t.split("-").map(Number);
+    else { const x = t.split(".").map(Number); if (x.length === 3) [tag, m, j] = x; else [m, j] = x; if (j < 100) j += 2000; }
+    if (tag) { const d = new Date(j, m - 1, tag); return d.getMonth() === m - 1 && d.getDate() === tag ? [iso(d), iso(d)] : null; }
+    if (m < 1 || m > 12) return null;
+    return [iso(new Date(j, m - 1, 1)), iso(new Date(j, m, 0))];
+  };
+  q = String(q || "");
+  const titel = [...q.matchAll(PH)].map((x) => x[1].trim().toLowerCase()).filter(Boolean);
+  q = q.replace(PH, " ");
+  let von = null, bis = null, rest = q;
+  for (const m of q.matchAll(ZR)) {
+    const teile = /^\d{4}-\d{2}(-\d{2})?$/.test(m[0]) ? [m[0]] : m[0].split(/\s*(?:-|–|—|bis)\s*(?=\d)/i);
+    const sp = teile.map(spanne);
+    if (sp.includes(null)) continue;
+    let a = sp[0][0], b = sp[sp.length - 1][1];
+    if (a > b) { a = sp[sp.length - 1][0]; b = sp[0][1]; }
+    von = von && von < a ? von : a; bis = bis && bis > b ? bis : b;
+    rest = rest.replace(m[0], " ");
+  }
+  return { von, bis, titel, worte: rest.toLowerCase().split(/\s+/).filter(Boolean) };
+}
 function offlineFiltern(liste, s) {
-  const worte = (s.q || "").toLowerCase().split(/\s+/).filter(Boolean);
+  const such = sucheZerlegen(s.q), worte = such.worte;
   const kats = s.kategorie ? String(s.kategorie).split(",") : null;
   const von = (s.von || "").slice(0, 10), bis = (s.bis || "").slice(0, 10);
   const l = liste.filter((e) => {
@@ -952,6 +982,9 @@ function offlineFiltern(liste, s) {
     const tag = (e.datum || "").slice(0, 10);
     if (von && tag < von) return false;
     if (bis && tag > bis) return false;
+    if (such.von && tag < such.von) return false;
+    if (such.bis && tag > such.bis) return false;
+    if (such.titel.some((t) => !(e.bezeichnung || "").toLowerCase().includes(t))) return false;
     if (worte.length) {
       const text = [e.bezeichnung, e.notiz, e.haendler_roh, e.kategorie].join(" ").toLowerCase();
       for (const w of worte) {
