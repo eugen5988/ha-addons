@@ -42,4 +42,17 @@ with TestClient(app) as c:
     pruef("API: Monat", len(liste("02.2023")) == 5)
     pruef("API: Datum + Betrag", liste("02.2023 12,50") == [("2023-02-22", "Wez")])
 
+    # Filter Herkunft: CSV-Import (Bank mit Referenz „datei…“) getrennt vom Bankabruf
+    for quelle, ref, n in [("bank", "datei:abc", "Aus Datei"), ("bank", "bank:xyz", "Vom Abruf"), ("tr", "tr:1", "TR-Kauf"),
+                           ("next", None, "Alt"), (None, None, "Handeintrag")]:
+        db.x("INSERT INTO eintraege(datum, betrag, waehrung, betrag_eur, kategorie_id, bezeichnung, quelle, quelle_ref) "
+             "VALUES ('2024-05-01T10:00:00', 1, 'EUR', 1, ?, ?, ?, ?)", (kat, n, quelle, ref))
+    her = lambda h: {e["bezeichnung"] for e in c.get("/api/eintraege", params={"herkunft": h, "von": "2024-05-01"}, headers=H).json()["eintraege"]}
+    pruef("Herkunft CSV-Import", her("csv") == {"Aus Datei"})
+    pruef("Herkunft Bankabruf", her("bank") == {"Vom Abruf"})
+    pruef("Herkunft TR / Next / von Hand", her("tr") == {"TR-Kauf"} and her("next") == {"Alt"} and her("hand") == {"Handeintrag"})
+    ids = [e["id"] for e in c.get("/api/eintraege", params={"herkunft": "csv"}, headers=H).json()["eintraege"]]
+    r = c.post("/api/eintraege/loeschen", headers=H, json={"filter": {"herkunft": "csv"}}).json()
+    pruef("Alle CSV-Importe markieren und löschen", r["anzahl"] == len(ids) == 1 and not her("csv"))
+
 print("Alle Such-Tests bestanden")

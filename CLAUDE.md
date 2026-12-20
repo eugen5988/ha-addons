@@ -47,6 +47,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   `POST /api/eintraege/kategorie` (Filter wie die Liste, Rückgängig per `vorher`)
 - Suche: `auswertung.suche_zerlegen` (Datum/Zeitraum/Monat, „Titel“ nur in der Bezeichnung, Rest Wörter/Betrag);
   gleiche Regeln offline in `sucheZerlegen` (`app.js`) – beide gleich halten
+- Filter „Herkunft“: `auswertung.HERKUNFT` (hand/csv/bank/tr/next; CSV = `quelle='bank'` mit `quelle_ref LIKE 'datei%'`),
+  offline `herkunftPasst` in `app.js` – beide gleich halten
 - Markieren: `S.auswahl` + `auswahlStarten/auswahlZeigen` in `app.js` (Leiste `#auswahl-leiste`, `body.markieren`);
   `POST /api/eintraege/loeschen` (`ids` oder `filter`+`ausser`, Antwort `papierkorb`) und `/api/eintraege/wiederherstellen`
 - `next_import.py`, `export.py`, `auswertung.py`, `waehrung.py`, `einstellungen.py`

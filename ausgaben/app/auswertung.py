@@ -71,6 +71,16 @@ def suche_zerlegen(q):
     return (von.isoformat() if von else None, bis.isoformat() if bis else None, titel, rest.split())
 
 
+# Woher ein Eintrag stammt (Filter „Herkunft“); CSV-Importe sind Bank-Einträge mit Referenz „datei…“
+HERKUNFT = {
+    "hand": "(COALESCE(e.quelle, 'manuell') NOT IN ('next', 'tr', 'bank'))",
+    "next": "e.quelle = 'next'",
+    "tr": "e.quelle = 'tr'",
+    "bank": "(e.quelle = 'bank' AND COALESCE(e.quelle_ref, '') NOT LIKE 'datei%')",
+    "csv": "(e.quelle = 'bank' AND e.quelle_ref LIKE 'datei%')",
+}
+
+
 def filter_sql(p):
     """Baut WHERE-Klausel aus Filterparametern (dict). auswertung=1: ausgeblendete Kategorien weglassen,
     außer eine Kategorie ist ausdrücklich gewählt."""
@@ -88,6 +98,8 @@ def filter_sql(p):
         w.append(f"e.kategorie_id IN ({','.join('?' * len(ids))})"); a += ids
     if p.get("konto"):
         w.append("e.konto_id = ?"); a.append(int(p["konto"]))
+    if p.get("herkunft") in HERKUNFT:
+        w.append(HERKUNFT[p["herkunft"]])
     if p.get("pruefen") in ("1", 1, True, "true"):
         w.append("e.pruefen = 1")
     if p.get("offen") in ("1", 1, True, "true"):
