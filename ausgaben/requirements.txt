@@ -7,3 +7,4 @@ xlrd==2.0.1
 pytr
 fints==5.0.1
 cryptography>=43
+pillow>=11.0
