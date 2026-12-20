@@ -47,6 +47,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   `POST /api/eintraege/kategorie` (Filter wie die Liste, Rückgängig per `vorher`)
 - Suche: `auswertung.suche_zerlegen` (Datum/Zeitraum/Monat, „Titel“ nur in der Bezeichnung, Rest Wörter/Betrag);
   gleiche Regeln offline in `sucheZerlegen` (`app.js`) – beide gleich halten
+- Markieren: `S.auswahl` + `auswahlStarten/auswahlZeigen` in `app.js` (Leiste `#auswahl-leiste`, `body.markieren`);
+  `POST /api/eintraege/loeschen` (`ids` oder `filter`+`ausser`, Antwort `papierkorb`) und `/api/eintraege/wiederherstellen`
 - `next_import.py`, `export.py`, `auswertung.py`, `waehrung.py`, `einstellungen.py`
 - `static/` – Web-App ohne Build-Schritt (`index.html`, `app.js`, `app.css`, Symbole)
 - Drück-Feedback wie in iOS: `druckFeedback()` in `app.js` setzt `.gedrueckt`/`.losgelassen` auf Knöpfe; das Aussehen je
@@ -91,6 +93,7 @@ python tests/test_diagnose.py
 python tests/test_csv_import.py
 python tests/test_logos.py
 python tests/test_suche.py
+python tests/test_markieren.py
 python tests/test_whatsapp_archiv.py
 ```
 

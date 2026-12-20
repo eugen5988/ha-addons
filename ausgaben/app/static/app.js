@@ -709,6 +709,9 @@ function wartendeEinbauen(container) {
 }
 function listeKlicks(container, eintraege) {
   $$(".eintrag", container).forEach((b) => (b.onclick = () => {
+    const w0 = b.closest(".wisch");
+    if (w0?.dataset.lang) { delete w0.dataset.lang; return; } // Klick nach langem Drücken (Markieren gestartet)
+    if (S.auswahl && container.id === "liste") { auswahlUmschalten(+b.dataset.id); return; }
     const w = b.closest(".wisch");
     if (w && (w.dataset.gewischt || w.classList.contains("offen"))) { wischSchliessen(w); return; }
     erfassen(eintraege.find((e) => e.id === +b.dataset.id));
@@ -735,11 +738,21 @@ function wischSchliessen(w) {
 function wischenAktivieren(container) {
   $$(".wisch", container).forEach((w) => {
     const zeile = w.querySelector(".eintrag");
-    let x0 = 0, y0 = 0, dx = 0, richtung = null, basis = 0;
+    let x0 = 0, y0 = 0, dx = 0, richtung = null, basis = 0, langTimer = null;
     zeile.addEventListener("touchstart", (ev) => {
+      if (S.auswahl) { richtung = "aus"; return; } // beim Markieren kein Wischen
       const t = ev.touches[0];
       x0 = t.clientX; y0 = t.clientY; dx = 0;
       richtung = t.clientX <= ZURUECK_RAND && zurueckKnopf() ? "rand" : null; // Zurück-Geste vom Rand hat Vorrang
+      // Lang drücken in der Einträge-Liste startet das Markieren (wie in iOS)
+      clearTimeout(langTimer);
+      delete w.dataset.lang;
+      if (container.id === "liste" && !richtung && !w.classList.contains("offen")) langTimer = setTimeout(() => {
+        if (richtung) return;
+        richtung = "lang"; w.dataset.lang = "1";
+        navigator.vibrate?.(10);
+        auswahlStarten(+zeile.dataset.id);
+      }, 500);
       basis = w.classList.contains("offen") ? -WISCH_BREITE : 0;
       if (wischOffen && wischOffen !== w) wischSchliessen(wischOffen);
       zeile.style.transition = "none";
@@ -750,6 +763,7 @@ function wischenAktivieren(container) {
       const t = ev.touches[0], mx = t.clientX - x0, my = t.clientY - y0;
       if (!richtung) {
         if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+        clearTimeout(langTimer);
         richtung = Math.abs(mx) > Math.abs(my) ? "h" : "v";
       }
       if (richtung !== "h") return;
@@ -761,6 +775,7 @@ function wischenAktivieren(container) {
       w.classList.toggle("voll", dx < -w.offsetWidth * 0.6);
     }, { passive: false });
     const ende = () => {
+      clearTimeout(langTimer);
       zeile.style.transition = "";
       w.querySelector(".wisch-loeschen").style.transition = "";
       const o = w.querySelector(".wisch-offen"); if (o) o.style.transition = "";
@@ -820,7 +835,7 @@ async function eintraegeAnsicht() {
   const aktKat = s.kategorie ? S.meta.kategorien.find((k) => String(k.id) === String(s.kategorie)) : null;
 
   ansicht.innerHTML = `
-    <div class="kopf"><h1>Einträge</h1><button class="knopf zweit klein" id="export">Exportieren</button></div>
+    <div class="kopf"><h1>Einträge</h1><span style="display:flex;gap:8px"><button class="knopf zweit klein" id="waehlen">${S.auswahl ? "Fertig" : "Auswählen"}</button>${S.auswahl ? "" : '<button class="knopf zweit klein" id="export">Exportieren</button>'}</span></div>
     <div class="suche">
       <div class="suchfeld"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--leise)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input id="q" type="search" placeholder="Suchen: Name, Betrag, Datum, „Titel“" value="${esc(s.q)}" enterkeyhint="search">
@@ -857,7 +872,8 @@ async function eintraegeAnsicht() {
   $("#f-sort").onclick = () => sortierungWaehlen();
   $("#f-reset")?.addEventListener("click", () => { Object.assign(s, { q: "", kategorie: "", konto: "", pruefen: false, offen: false, von: "", bis: "" }); eintraegeAnsicht(); });
   $("#f-kat").onclick = () => kategorieFilterWaehlen();
-  $("#export").onclick = () => exportSheet({ ...s });
+  $("#export")?.addEventListener("click", () => exportSheet({ ...s }));
+  $("#waehlen").onclick = () => (S.auswahl ? auswahlBeenden() : auswahlStarten());
   $("#mehr-laden").onclick = () => listeLaden();
   (s.offen ? $("#f-offen") : null)?.scrollIntoView({ inline: "center", block: "nearest" });
   const mindestens = S.listeMindestens || 0; S.listeMindestens = 0;
@@ -1029,15 +1045,121 @@ async function listeLaden() {
     + (r.summe < 0 ? `<span class="gut">+${geld(-r.summe)}</span>` : geld(r.summe)); // nur Einnahmen/Erstattungen gefiltert
   $("#liste").innerHTML = eintragsListe(S.liste.eintraege, s.sortierung !== "betrag");
   listeKlicks($("#liste"), S.liste.eintraege);
+  S.liste.anzahl = r.anzahl; S.liste.offline = !!r.offline;
+  if (S.auswahl) auswahlZeigen();
   const gefiltert = !!(s.q || s.kategorie || s.konto || s.pruefen || s.offen || s.von || s.bis);
   if (!gefiltert) wartendeEinbauen($("#liste"));
   $("#mehr-laden").hidden = S.liste.fertig;
   const massen = $("#massen");
   if (massen) {
-    massen.hidden = !gefiltert || !r.anzahl || !!r.offline;
+    massen.hidden = !gefiltert || !r.anzahl || !!r.offline || !!S.auswahl;
     massen.textContent = `Kategorie für ${r.anzahl === 1 ? "diesen Eintrag" : `alle ${r.anzahl.toLocaleString("de-DE")} Einträge`} ändern …`;
     massen.onclick = () => massenKategorie(r.anzahl);
   }
+}
+// ---- Markieren (wie „Auswählen“ in iOS): einzelne Einträge oder alle Treffer, dann löschen oder Kategorie ändern
+// S.auswahl = { ids: Set, alle: bool, ausser: Set } – bei „alle“ zählen alle Treffer der Liste, auch nicht geladene
+function listenFilter() {
+  const s = S.suche;
+  return { q: s.q, kategorie: s.kategorie, konto: s.konto, pruefen: s.pruefen ? 1 : "", offen: s.offen ? 1 : "", von: s.von, bis: s.bis,
+    einnahmen: S.meta.einstellungen.einnahmen_eintraege === false ? 0 : "" };
+}
+function auswahlStarten(id) {
+  S.auswahl = { ids: new Set(id ? [id] : []), alle: false, ausser: new Set() };
+  document.body.classList.add("markieren");
+  if (wischOffen) wischSchliessen(wischOffen);
+  $("#waehlen").textContent = "Fertig"; $("#export")?.remove(); const m = $("#massen"); if (m) m.hidden = true;
+  auswahlZeigen();
+}
+function auswahlBeenden(neu = true) {
+  S.auswahl = null;
+  document.body.classList.remove("markieren");
+  $("#auswahl-leiste")?.remove();
+  $$("#liste .eintrag.gewaehlt").forEach((b) => b.classList.remove("gewaehlt"));
+  if (neu && S.tab === "eintraege") { S.listeMindestens = S.liste.eintraege.length; eintraegeAnsicht(); }
+}
+const istGewaehlt = (id) => (S.auswahl.alle ? !S.auswahl.ausser.has(id) : S.auswahl.ids.has(id));
+function auswahlAnzahl() {
+  const a = S.auswahl;
+  return a.alle ? Math.max(0, (S.liste.anzahl || 0) - a.ausser.size) : a.ids.size;
+}
+function auswahlUmschalten(id) {
+  const a = S.auswahl, menge = a.alle ? a.ausser : a.ids;
+  menge.has(id) ? menge.delete(id) : menge.add(id);
+  auswahlZeigen();
+}
+function auswahlZeigen() {
+  const a = S.auswahl;
+  if (!a) return;
+  $$("#liste .eintrag[data-id]").forEach((b) => b.classList.toggle("gewaehlt", istGewaehlt(+b.dataset.id)));
+  let leiste = $("#auswahl-leiste");
+  if (!leiste) {
+    leiste = document.createElement("div");
+    leiste.id = "auswahl-leiste";
+    leiste.className = "auswahl-leiste";
+    document.body.appendChild(leiste);
+  }
+  const n = auswahlAnzahl(), gesamt = S.liste.anzahl || 0;
+  // „Alle“ über die geladenen hinaus nur online und mit Filter (Schutz vor „alles löschen“)
+  const alleMoeglich = !S.liste.offline && filterAktiv();
+  const alleGewaehlt = n && n === (alleMoeglich ? gesamt : S.liste.eintraege.length);
+  leiste.innerHTML = `<button id="aw-alle">${alleGewaehlt ? "Keine" : alleMoeglich ? `Alle ${gesamt.toLocaleString("de-DE")}` : "Alle geladenen"}</button>
+    <span class="aw-zahl">${n ? `${n.toLocaleString("de-DE")} ausgewählt` : "Einträge antippen"}</span>
+    <button id="aw-kat" ${n && !S.liste.offline ? "" : "disabled"}>Kategorie</button>
+    <button id="aw-weg" class="gefahr" ${n && !S.liste.offline ? "" : "disabled"}>Löschen</button>`;
+  $("#aw-alle").onclick = () => {
+    if (alleGewaehlt) Object.assign(a, { alle: false, ids: new Set(), ausser: new Set() });
+    else if (alleMoeglich) Object.assign(a, { alle: true, ids: new Set(), ausser: new Set() });
+    else a.ids = new Set(S.liste.eintraege.map((e) => e.id));
+    auswahlZeigen();
+  };
+  $("#aw-weg").onclick = () => auswahlLoeschen();
+  $("#aw-kat").onclick = () => auswahlKategorie();
+}
+function auswahlKoerper() {
+  const a = S.auswahl;
+  return a.alle ? { filter: listenFilter(), ausser: [...a.ausser] } : { ids: [...a.ids] };
+}
+const anzahlText = (n) => (n === 1 ? "1 Eintrag" : `${n.toLocaleString("de-DE")} Einträge`);
+function nachMassenaenderung() { metaLaden().then(() => { S._zweiJahre = S._zehnJahre = null; }); bestandBald(); }
+function auswahlLoeschen() {
+  const n = auswahlAnzahl();
+  const bank = (S.auswahl.alle ? S.liste.eintraege.filter((e) => istGewaehlt(e.id)) : S.liste.eintraege.filter((e) => S.auswahl.ids.has(e.id))).some((e) => e.quelle === "tr" || e.quelle === "bank");
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Löschen</h3><span style="width:60px"></span></div>
+    <p style="font-size:15px;margin:4px 4px 10px">${anzahlText(n)} löschen?</p>
+    ${bank ? '<p class="leise" style="font-size:13px;margin:0 4px 12px">Umsätze von Trade Republic und Banken werden gemerkt und beim nächsten Abruf nicht wieder angelegt.</p>' : ""}
+    <div class="knopfreihe"><button class="knopf" id="aw-ok" style="background:#D93A2F;color:#fff">${anzahlText(n)} löschen</button></div>`);
+  $("#aw-ok").onclick = async (ev) => {
+    ev.currentTarget.disabled = true;
+    try {
+      const r = await api("eintraege/loeschen", { method: "POST", body: auswahlKoerper(), zeitlimit: 60000 });
+      sheetSchliessen(); auswahlBeenden(false);
+      S.listeMindestens = S.liste.eintraege.length; await eintraegeAnsicht(); nachMassenaenderung();
+      toast(`${anzahlText(r.anzahl)} gelöscht`, r.anzahl ? { label: "Rückgängig", fn: async () => {
+        try {
+          await api("eintraege/wiederherstellen", { method: "POST", body: { eintraege: r.papierkorb }, zeitlimit: 60000 });
+          S.listeMindestens = S.liste.eintraege.length; await eintraegeAnsicht(); nachMassenaenderung(); toast("Wiederhergestellt");
+        } catch (err) { toast(err.message); }
+      } } : null);
+    } catch (err) { toast(err.message); ev.currentTarget.disabled = false; }
+  };
+}
+function auswahlKategorie() {
+  const n = auswahlAnzahl(), koerper = auswahlKoerper();
+  const ausfuehren = async (kid) => {
+    const k = kat(+kid);
+    if (!k) return;
+    try {
+      const r = await api("eintraege/kategorie", { method: "POST", body: { ...koerper, kategorie_id: k.id }, zeitlimit: 60000 });
+      sheetSchliessen(); auswahlBeenden(false);
+      S.listeMindestens = S.liste.eintraege.length; await eintraegeAnsicht(); nachMassenaenderung();
+      toast(`${anzahlText(r.anzahl)} nach „${k.name}“ verschoben`, r.anzahl ? { label: "Rückgängig", fn: async () => {
+        try { await api("eintraege/kategorie", { method: "POST", body: { vorher: r.vorher } }); S.listeMindestens = S.liste.eintraege.length; await eintraegeAnsicht(); nachMassenaenderung(); toast("Rückgängig gemacht"); }
+        catch (err) { toast(err.message); }
+      } } : null);
+    } catch (err) { toast(err.message); }
+  };
+  kategorieAuswahl(null, ausfuehren, false, { titel: `${anzahlText(n)} verschieben`, ziel: true, neu: () => kategorieBearbeiten(null, (k) => k && ausfuehren(k.id)) });
 }
 // Alle Treffer der aktuellen Suche bzw. Filter in eine andere Kategorie verschieben (mit Rückgängig)
 function massenKategorie(anzahl) {
@@ -3742,6 +3864,7 @@ const ANSICHTEN = { uebersicht, eintraege: eintraegeAnsicht, verlauf: verlaufAns
 const OHNE_DATEN = "Offline und noch keine gespeicherten Daten auf diesem Gerät. Öffne die App einmal mit Verbindung.";
 let ansichtNr = 0; // jede neue Ansicht zaehlt hoch; Fehler veralteter Ansichten werden nicht mehr angezeigt
 function tabWechseln(tab, neuBeginnen = false) {
+  if (S.auswahl) auswahlBeenden(false);
   if (neuBeginnen) { SEITEN.stapel.length = 0; SEITEN.aktuell = null; } // Tippen auf die Tab-Leiste: neu anfangen
   const y = tab === "mehr" ? null : seitenwechsel("tab:" + tab); // „Mehr“ regelt das selbst (mehrAnsicht)
   if (tab === "mehr" && neuBeginnen) SEITEN.aktuell = null;

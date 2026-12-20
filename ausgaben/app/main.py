@@ -554,6 +554,64 @@ def kategorien_reihenfolge(d: dict = Body(...)):
     return {"anzahl": len(ids)}
 
 
+def _auswahl_ids(d):
+    """Markierte Einträge: {"ids": [...]} oder alle Treffer der Liste {"filter": {...}, "ausser": [...]}."""
+    if d.get("ids") is not None:
+        return [int(i) for i in d["ids"]]
+    f = {k: v for k, v in (d.get("filter") or {}).items() if v not in ("", None, False)}
+    if not any(f.get(k) for k in ("q", "kategorie", "konto", "von", "bis", "pruefen", "offen")):
+        raise HTTPException(422, "Ohne Suche oder Filter würden alle Einträge getroffen – bitte erst filtern")
+    where, args = auswertung.filter_sql(f)
+    ausser = {int(i) for i in d.get("ausser") or []}
+    return [r["id"] for r in db.q(f"SELECT e.id FROM eintraege e LEFT JOIN kategorien k ON k.id=e.kategorie_id "
+                                  f"WHERE {where}", args) if r["id"] not in ausser]
+
+
+def _in_bloecken(ids, n=500):
+    for i in range(0, len(ids), n):
+        yield ids[i:i + n]
+
+
+@app.post("/api/eintraege/loeschen")
+def eintraege_loeschen(d: dict = Body(...)):
+    """Mehrere Einträge löschen. Antwort enthält die gelöschten Zeilen („papierkorb“) für Rückgängig.
+    TR- und Bank-Umsätze werden gemerkt, damit der nächste Abruf sie nicht wieder anlegt."""
+    ids = _auswahl_ids(d)
+    zeilen = []
+    for block in _in_bloecken(ids):
+        zeilen += db.q(f"SELECT * FROM eintraege WHERE id IN ({','.join('?' * len(block))})", block)
+    jetzt = db.jetzt_iso()
+    merken = [(f"geloescht:{e['quelle_ref']}", jetzt) for e in zeilen if e["quelle_ref"] and e["quelle"] in ("tr", "bank")]
+
+    def ausfuehren(c):
+        c.executemany("INSERT OR REPLACE INTO einstellungen(schluessel, wert) VALUES (?, ?)", merken)
+        c.executemany("DELETE FROM eintraege WHERE id=?", [(e["id"],) for e in zeilen])
+    db.transaktion(ausfuehren)
+    sensoren_aktualisieren()
+    log.info("%d Einträge gelöscht (Mehrfachauswahl)", len(zeilen))
+    return {"anzahl": len(zeilen), "papierkorb": zeilen}
+
+
+@app.post("/api/eintraege/wiederherstellen")
+def eintraege_wiederherstellen(d: dict = Body(...)):
+    """Rückgängig für /api/eintraege/loeschen: dieselben Zeilen mit denselben IDs wieder einfügen."""
+    spalten = {r["name"] for r in db.q("PRAGMA table_info(eintraege)")}
+    zeilen = [{k: v for k, v in e.items() if k in spalten} for e in d.get("eintraege") or [] if isinstance(e, dict) and e.get("id")]
+
+    def ausfuehren(c):
+        n = 0
+        for e in zeilen:
+            namen = list(e)
+            n += c.execute(f"INSERT OR IGNORE INTO eintraege({','.join(namen)}) VALUES ({','.join('?' * len(namen))})",
+                           [e[k] for k in namen]).rowcount
+            if e.get("quelle_ref"):
+                c.execute("DELETE FROM einstellungen WHERE schluessel=?", (f"geloescht:{e['quelle_ref']}",))
+        return n
+    n = db.transaktion(ausfuehren)
+    sensoren_aktualisieren()
+    return {"anzahl": n}
+
+
 @app.post("/api/eintraege/kategorie")
 def eintraege_kategorie_setzen(d: dict = Body(...)):
     """Massenänderung: alle Einträge, die der Filter der Liste trifft, in eine Kategorie verschieben.
@@ -564,15 +622,13 @@ def eintraege_kategorie_setzen(d: dict = Body(...)):
         db.transaktion(lambda c: c.executemany("UPDATE eintraege SET kategorie_id=? WHERE id=?", zeilen))
         sensoren_aktualisieren()
         return {"anzahl": len(zeilen)}
-    f = {k: v for k, v in (d.get("filter") or {}).items() if v not in ("", None, False)}
-    if not any(f.get(k) for k in ("q", "kategorie", "konto", "von", "bis", "pruefen", "offen")):
-        raise HTTPException(422, "Ohne Suche oder Filter würden alle Einträge geändert – bitte erst filtern")
     ziel = db.q1("SELECT id FROM kategorien WHERE id=?", (int(d.get("kategorie_id") or 0),))
     if not ziel:
         raise HTTPException(404, "Kategorie nicht gefunden")
-    where, args = auswertung.filter_sql(f)
-    vorher = db.q(f"SELECT e.id, e.kategorie_id FROM eintraege e LEFT JOIN kategorien k ON k.id=e.kategorie_id "
-                  f"WHERE {where}", args)
+    ids = _auswahl_ids(d)
+    vorher = []
+    for block in _in_bloecken(ids):
+        vorher += db.q(f"SELECT id, kategorie_id FROM eintraege WHERE id IN ({','.join('?' * len(block))})", block)
     ids = [(ziel["id"], v["id"]) for v in vorher if v["kategorie_id"] != ziel["id"]]
     db.transaktion(lambda c: c.executemany("UPDATE eintraege SET kategorie_id=? WHERE id=?", ids))
     sensoren_aktualisieren()

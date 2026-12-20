@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.43.0
+
+- Einträge markieren: „Auswählen“ oben bei den Einträgen (oder einen Eintrag lang drücken) – dann Einträge antippen. Unten erscheinen „Alle“, „Kategorie“ und „Löschen“.
+- „Alle“ markiert alle Treffer der aktuellen Suche bzw. Filter, auch die noch nicht geladenen; einzelne lassen sich danach wieder abwählen. Ohne Filter gilt „Alle geladenen“ – so wird nie versehentlich alles gelöscht.
+- Löschen mehrerer Einträge mit „Rückgängig“; gelöschte Umsätze von Trade Republic und Banken kommen beim nächsten Abruf nicht wieder.
+
 ## 1.42.0
 
 - Suche nach Datum: „22.02.2023“ zeigt diesen Tag, „22.02.2023 - 25.02.2023“ (oder „bis“) einen Zeitraum, „02.2023“ den ganzen Monat. Kurze Jahre wie „1.3.23“ gehen auch.
