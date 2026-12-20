@@ -1,6 +1,7 @@
 """Summen, Zeitreihen, Kategorien-Auswertung und die Sensoren fuer Home Assistant."""
 import logging
 import os
+import re
 from datetime import date, timedelta
 
 import httpx
@@ -18,6 +19,56 @@ OHNE_AUSGEBLENDETE = ("(e.kategorie_id IS NULL OR e.kategorie_id NOT IN "
                       "(SELECT id FROM kategorien WHERE ausblenden=1 OR einnahme=1))")
 OHNE_EINNAHMEN = "(e.kategorie_id IS NULL OR e.kategorie_id NOT IN (SELECT id FROM kategorien WHERE einnahme=1))"
 NUR_EINNAHMEN = "e.kategorie_id IN (SELECT id FROM kategorien WHERE einnahme=1)"
+
+
+_DATUM = r"(?:\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})|\d{1,2}[./]\d{4}|\d{4}-\d{2}(?:-\d{2})?)"
+_ZEITRAUM = re.compile(rf"(?<![\w.]){_DATUM}(?:\s*(?:-|–|—|bis)\s*{_DATUM})?(?![\w.])", re.I)
+_PHRASE = re.compile(r'["„“”«»]([^"„“”«»]+)["„“”«»]')
+
+
+def _tag_spanne(text):
+    """'22.02.2023' → (2023-02-22, 2023-02-22); '02.2023' / '2023-02' → ganzer Monat; None wenn ungültig."""
+    text = text.replace("/", ".")
+    try:
+        if "-" in text:
+            teile = [int(x) for x in text.split("-")]
+            if len(teile) == 3:
+                d = date(*teile)
+                return d, d
+            j, m = teile
+        else:
+            teile = [int(x) for x in text.split(".")]
+            if len(teile) == 3:
+                t, m, j = teile
+                d = date(j + 2000 if j < 100 else j, m, t)
+                return d, d
+            m, j = teile
+        anfang = date(j, m, 1)
+        ende = (anfang.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+        return anfang, ende
+    except (ValueError, TypeError):
+        return None
+
+
+def suche_zerlegen(q):
+    """Suchtext → (von, bis, titel, worte). Datum „22.02.2023“, Zeitraum „22.02.2023 - 25.02.2023“ (auch „bis“),
+    Monat „02.2023“; Text in Anführungszeichen sucht nur in der Bezeichnung; der Rest wie bisher (Wörter, Betrag)."""
+    q = str(q or "")
+    titel = [t.strip() for t in _PHRASE.findall(q) if t.strip()]
+    q = _PHRASE.sub(" ", q)
+    von = bis = None
+    rest = q
+    for m in _ZEITRAUM.finditer(q):
+        teile = re.split(r"\s*(?:-|–|—|bis)\s*(?=\d)", m.group(0), flags=re.I) if not re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", m.group(0)) else [m.group(0)]
+        spannen = [_tag_spanne(t) for t in teile]
+        if None in spannen:
+            continue
+        a, b = spannen[0][0], spannen[-1][1]
+        if a > b:
+            a, b = spannen[-1][0], spannen[0][1]
+        von, bis = min(von or a, a), max(bis or b, b)
+        rest = rest.replace(m.group(0), " ", 1)
+    return (von.isoformat() if von else None, bis.isoformat() if bis else None, titel, rest.split())
 
 
 def filter_sql(p):
@@ -43,8 +94,15 @@ def filter_sql(p):
         w.append("e.offen = 1")
     if p.get("ohne_kategorie") in ("1", 1, True, "true"):
         w.append("e.kategorie_id IS NULL")
-    if p.get("q"):
-        for wort in str(p["q"]).split():
+    q_von, q_bis, titel, worte = suche_zerlegen(p.get("q"))
+    if q_von:
+        w.append("e.datum >= ?"); a.append(q_von)
+    if q_bis:
+        w.append("e.datum < date(?, '+1 day')"); a.append(q_bis)
+    for t in titel:
+        w.append("e.bezeichnung LIKE ?"); a.append(f"%{t}%")
+    if worte:
+        for wort in worte:
             muster = f"%{wort}%"
             teil = "(e.bezeichnung LIKE ? OR e.notiz LIKE ? OR e.haendler_roh LIKE ? OR k.name LIKE ?"
             werte = [muster] * 4
