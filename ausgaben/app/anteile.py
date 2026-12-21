@@ -266,6 +266,10 @@ def ha_regel_setzen(e, entitaeten):
         raise ValueError("Bitte mindestens einen Wert aus Home Assistant wählen")
     summe, _ = ha_lesen(entitaeten)  # Fehler (nicht erreichbar, kein Zahlenwert) gleich melden
     name = e.get("bezeichnung") or e.get("haendler_roh") or muster
+    # ersetzt jede Regel, die bisher für diesen Eintrag galt (z. B. ein fester Betrag unter kürzerem Muster)
+    for r in alle_regeln():
+        if r["muster"] != muster and _passt(r["muster"], muster):
+            db.x("DELETE FROM anteil_regeln WHERE id=?", (r["id"],))
     db.x("INSERT INTO anteil_regeln(muster, name, art, wert, geaendert, ha_entitaeten, ab) VALUES (?,?,?,?,?,?,?) "
          "ON CONFLICT(muster) DO UPDATE SET art=excluded.art, wert=excluded.wert, name=excluded.name, "
          "geaendert=excluded.geaendert, ha_entitaeten=excluded.ha_entitaeten, ab=excluded.ab",
