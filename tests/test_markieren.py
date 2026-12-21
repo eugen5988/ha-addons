@@ -50,4 +50,16 @@ with TestClient(app) as c:
     c.post("/api/eintraege/kategorie", headers=H, json={"vorher": r["vorher"]})
     pruef("Kategorie rückgängig", db.q1("SELECT COUNT(*) n FROM eintraege WHERE kategorie_id=?", (b,))["n"] == 0)
 
+    # Name für mehrere ändern, mit Regel für künftige Einträge und Rückgängig
+    db.x("UPDATE eintraege SET haendler_roh='TIBBER DEUTSCHLAND GMBH' WHERE id IN (?, ?)", (ids[5], ids[6]))
+    db.x("UPDATE eintraege SET haendler_roh='PayPal Europe S.a.r.l.' WHERE id=?", (ids[7],))
+    pruef("Leerer Name abgelehnt", c.post("/api/eintraege/bezeichnung", headers=H, json={"ids": [ids[5]], "bezeichnung": " "}).status_code == 422)
+    r = c.post("/api/eintraege/bezeichnung", headers=H, json={"ids": ids[5:8], "bezeichnung": "Strom Auto", "merken": True}).json()
+    namen = {x["bezeichnung"] for x in db.q("SELECT bezeichnung FROM eintraege WHERE id IN (?,?,?)", tuple(ids[5:8]))}
+    pruef("Drei umbenannt", r["anzahl"] == 3 and namen == {"Strom Auto"})
+    regel = db.q1("SELECT bezeichnung FROM regeln WHERE muster=?", (__import__("app.kategorisierung", fromlist=["x"]).normalisiere("TIBBER DEUTSCHLAND GMBH"),))
+    pruef("Regel gelernt, PayPal nicht", r["gelernt"] == 1 and regel and regel["bezeichnung"] == "Strom Auto")
+    c.post("/api/eintraege/bezeichnung", headers=H, json={"vorher": r["vorher"]})
+    pruef("Name rückgängig", db.q1("SELECT bezeichnung FROM eintraege WHERE id=?", (ids[5],))["bezeichnung"] == "Laden 5")
+
 print("Alle Markieren-Tests bestanden")

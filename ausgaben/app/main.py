@@ -635,6 +635,34 @@ def eintraege_kategorie_setzen(d: dict = Body(...)):
     return {"anzahl": len(ids), "vorher": [[v["id"], v["kategorie_id"]] for v in vorher if v["kategorie_id"] != ziel["id"]]}
 
 
+@app.post("/api/eintraege/bezeichnung")
+def eintraege_bezeichnung_setzen(d: dict = Body(...)):
+    """Massenänderung des Namens: {"ids"|"filter"+"ausser", "bezeichnung", "merken"} → {"anzahl", "vorher", "gelernt"}.
+    „merken“: künftige Einträge derselben Händler bekommen den Namen auch (Regel wie bei einer Korrektur, nicht bei
+    PayPal & Co.). {"vorher": [[id, alter_name], ...]} macht es rückgängig (die Namen, nicht die Regeln)."""
+    if d.get("vorher") is not None:
+        zeilen = [(name, int(i)) for i, name in d["vorher"]]
+        db.transaktion(lambda c: c.executemany("UPDATE eintraege SET bezeichnung=? WHERE id=?", zeilen))
+        return {"anzahl": len(zeilen)}
+    name = (d.get("bezeichnung") or "").strip()[:120]
+    if not name:
+        raise HTTPException(422, "Bitte einen Namen eingeben")
+    zeilen = []
+    for block in _in_bloecken(_auswahl_ids(d)):
+        zeilen += db.q(f"SELECT id, bezeichnung, haendler_roh, kategorie_id FROM eintraege WHERE id IN ({','.join('?' * len(block))})", block)
+    aendern = [z for z in zeilen if z["bezeichnung"] != name]
+    db.transaktion(lambda c: c.executemany("UPDATE eintraege SET bezeichnung=? WHERE id=?", [(name, z["id"]) for z in aendern]))
+    gelernt = set()
+    if d.get("merken"):
+        for z in zeilen:
+            muster = kategorisierung.normalisiere(z["haendler_roh"] or "")
+            if muster and muster not in gelernt and not kategorisierung.ist_mehrdeutig(z["haendler_roh"]) and z["kategorie_id"]:
+                kategorisierung.lerne_aus_korrektur({**z, "bezeichnung": name})
+                gelernt.add(muster)
+    log.info("%d Einträge umbenannt in „%s“", len(aendern), name)
+    return {"anzahl": len(aendern), "vorher": [[z["id"], z["bezeichnung"]] for z in aendern], "gelernt": len(gelernt)}
+
+
 @app.post("/api/kategorien/{kid}/zusammenfuehren")
 def kategorie_zusammenfuehren(kid: int, d: dict = Body(...)):
     ziel = int(d["ziel"])

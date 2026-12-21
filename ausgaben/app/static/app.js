@@ -1120,10 +1120,12 @@ function auswahlZeigen() {
   // „Alle“ über die geladenen hinaus nur online und mit Filter (Schutz vor „alles löschen“)
   const alleMoeglich = !S.liste.offline && filterAktiv();
   const alleGewaehlt = n && n === (alleMoeglich ? gesamt : S.liste.eintraege.length);
-  leiste.innerHTML = `<button id="aw-alle">${alleGewaehlt ? "Keine" : alleMoeglich ? `Alle ${gesamt.toLocaleString("de-DE")}` : "Alle geladenen"}</button>
-    <span class="aw-zahl">${n ? `${n.toLocaleString("de-DE")} ausgewählt` : "Einträge antippen"}</span>
-    <button id="aw-kat" ${n && !S.liste.offline ? "" : "disabled"}>Kategorie</button>
-    <button id="aw-weg" class="gefahr" ${n && !S.liste.offline ? "" : "disabled"}>Löschen</button>`;
+  const aus = n && !S.liste.offline ? "" : "disabled";
+  leiste.innerHTML = `<div class="aw-zahl">${n ? `${n.toLocaleString("de-DE")} ausgewählt` : "Einträge antippen"}</div>
+    <div class="aw-reihe"><button id="aw-alle">${alleGewaehlt ? "Keine" : alleMoeglich ? `Alle ${gesamt.toLocaleString("de-DE")}` : "Alle geladenen"}</button>
+    <span style="flex:1"></span><button id="aw-name" ${aus}>Name</button><button id="aw-kat" ${aus}>Kategorie</button>
+    <button id="aw-weg" class="gefahr" ${aus}>Löschen</button></div>`;
+  $("#aw-name").onclick = () => auswahlName();
   $("#aw-alle").onclick = () => {
     if (alleGewaehlt) Object.assign(a, { alle: false, ids: new Set(), ausser: new Set() });
     else if (alleMoeglich) Object.assign(a, { alle: true, ids: new Set(), ausser: new Set() });
@@ -1160,6 +1162,34 @@ function auswahlLoeschen() {
       } } : null);
     } catch (err) { toast(err.message); ev.currentTarget.disabled = false; }
   };
+}
+function auswahlName() {
+  const n = auswahlAnzahl(), koerper = auswahlKoerper();
+  const geladen = S.liste.eintraege.filter((e) => istGewaehlt(e.id));
+  const namen = [...new Set(geladen.map((e) => e.bezeichnung).filter(Boolean))];
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Name ändern</h3><button class="fett" id="aw-ok">Sichern</button></div>
+    <label class="feld"><span>Neuer Name für ${anzahlText(n)}</span><input id="aw-neu" value="${esc(namen.length === 1 ? namen[0] : "")}" maxlength="120" enterkeyhint="done"></label>
+    ${namen.length > 1 ? `<div class="chips" style="margin:-4px 0 12px;flex-wrap:wrap">${namen.slice(0, 6).map((x) => `<button class="chip" data-n="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}
+    <label style="display:flex;gap:8px;align-items:flex-start;margin:6px 2px 4px;font-size:14px"><input type="checkbox" id="aw-merken" checked style="margin-top:3px">
+      <span>Künftige Einträge dieser Händler auch so nennen<br><span class="leise" style="font-size:12.5px">Nicht bei PayPal, Klarna & Co. – dort ist der Händler unklar.</span></span></label>`);
+  const feld = $("#aw-neu");
+  $$("#sheet [data-n]").forEach((b) => (b.onclick = () => { feld.value = b.dataset.n; feld.focus(); }));
+  setTimeout(() => { feld.focus(); feld.select(); }, 250);
+  const sichern = async () => {
+    const name = feld.value.trim();
+    if (!name) { toast("Bitte einen Namen eingeben"); return; }
+    try {
+      const r = await api("eintraege/bezeichnung", { method: "POST", body: { ...koerper, bezeichnung: name, merken: $("#aw-merken").checked }, zeitlimit: 60000 });
+      sheetSchliessen(); auswahlBeenden(false);
+      S.listeMindestens = S.liste.eintraege.length; await eintraegeAnsicht(); nachMassenaenderung();
+      toast(`${anzahlText(r.anzahl)} heißen jetzt „${name}“`, r.anzahl ? { label: "Rückgängig", fn: async () => {
+        try { await api("eintraege/bezeichnung", { method: "POST", body: { vorher: r.vorher } }); S.listeMindestens = S.liste.eintraege.length; await eintraegeAnsicht(); nachMassenaenderung(); toast("Rückgängig gemacht"); }
+        catch (err) { toast(err.message); }
+      } } : null);
+    } catch (err) { toast(err.message); }
+  };
+  $("#aw-ok").onclick = sichern;
+  feld.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); sichern(); } };
 }
 function auswahlKategorie() {
   const n = auswahlAnzahl(), koerper = auswahlKoerper();

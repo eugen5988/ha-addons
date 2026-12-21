@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.45.0
+
+- Markieren: neuer Knopf „Name“ – alle ausgewählten Einträge bekommen auf einmal denselben Namen (z. B. alle „Tibber …“ einheitlich). Vorhandene Namen der Auswahl stehen zum Antippen bereit.
+- Optional „Künftige Einträge dieser Händler auch so nennen“: neue Umsätze desselben Händlers bekommen den Namen automatisch (nicht bei PayPal, Klarna & Co.).
+- Mit „Rückgängig“. Die Leiste unten zeigt die Anzahl jetzt darüber, damit alle Knöpfe Platz haben.
+
 ## 1.44.0
 
 - Neuer Filter „Herkunft“ bei den Einträgen: Von Hand, CSV-Import, Bankabruf, Trade Republic oder Altdaten (Next).
