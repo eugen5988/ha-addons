@@ -2946,6 +2946,7 @@ async function haAnteilOeffnen(e, fertig) {
   const passt = d.monat === d.vormonat_jetzt;
   block.innerHTML = `<div class="ha-box">
     <p style="font-size:13.5px;margin:0 0 8px">Dein Anteil an „${esc(e.bezeichnung || e.haendler_roh)}“ ist die <b>Summe der gewählten Werte</b> – mit dem Stand für den <b>Vormonat der Buchung</b>. Diese Buchung: ${monatName(d.monat)}.</p>
+    <p class="leise" style="font-size:12.5px;margin:0 0 8px">Einmal einrichten genügt: Das gilt ab dieser Buchung für <b>alle künftigen</b> von „${esc(e.bezeichnung || e.haendler_roh)}“ und steht unter Mehr → Eigenanteile.</p>
     ${passt ? "" : `<p class="leise" style="font-size:12.5px;margin:0 0 8px">Home Assistant zeigt gerade den ${monatName(d.vormonat_jetzt)}. Für diese ältere Buchung gibt es keinen gespeicherten Wert – sie bleibt beim vollen Betrag, künftige werden umgerechnet.</p>`}
     <input id="ha-suche" type="search" placeholder="Suchen, z. B. vormonat" autocomplete="off" style="width:100%;margin-bottom:6px">
     <div class="ha-liste" id="ha-liste"></div>
@@ -2972,7 +2973,7 @@ async function haAnteilOeffnen(e, fertig) {
     try {
       const r = await api(`eintraege/${e.id}/anteil_ha`, { method: "POST", body: { entitaeten: liste }, zeitlimit: 30000 });
       block.hidden = true;
-      toast(liste.length ? (r.eintrag.anteil_info ? `Dein Anteil: ${haAnteilText(r.eintrag.anteil_info)}` : "Gespeichert – der Anteil folgt, sobald der Monatswert da ist") : "Anteil aus Home Assistant entfernt");
+      toast(liste.length ? (r.eintrag.anteil_info ? `Dein Anteil: ${haAnteilText(r.eintrag.anteil_info)} – gilt ab jetzt für alle künftigen Buchungen` : "Gespeichert für alle künftigen Buchungen – der Anteil folgt, sobald der Monatswert da ist") : "Anteil aus Home Assistant entfernt");
       fertig(r.eintrag);
       bestandBald();
     } catch (err) { toast(err.message); }
