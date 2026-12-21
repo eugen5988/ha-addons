@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.46.1
+
+- Interne Korrektur: Die neuen Datenbankspalten für den Anteil aus Home Assistant werden jetzt beim Öffnen der Datenbank angelegt (vorher erst beim Start – ein Test schlug fehl).
+
 ## 1.46.0
 
 - Eigenanteil aus Home Assistant: Im Eintrag unter „Mein Anteil“ → „🏠 Anteil aus Home Assistant …“ Werte aus HA wählen (z. B. die Ladekosten der eigenen Autos im Vormonat). Dein Anteil ist ihre Summe.

@@ -137,6 +137,14 @@ def _spalten_ergaenzen(c):
         c.execute("ALTER TABLE eintraege ADD COLUMN betrag_original REAL")
     if "offen" not in vorhanden:  # "Noch offen": Betrag kann sich noch ändern / Eintrag evtl. wieder weg
         c.execute("ALTER TABLE eintraege ADD COLUMN offen INTEGER DEFAULT 0")
+    if "anteil_info" not in vorhanden:  # Herkunft des Anteils, z. B. „HA 2026-11: 201.28“ (anteile.ha_anwenden)
+        c.execute("ALTER TABLE eintraege ADD COLUMN anteil_info TEXT")
+    regel_spalten = {r[1] for r in c.execute("PRAGMA table_info(anteil_regeln)")}
+    for name in ("ha_entitaeten", "ab"):  # Anteil aus Home Assistant
+        if name not in regel_spalten:
+            c.execute(f"ALTER TABLE anteil_regeln ADD COLUMN {name} TEXT")
+    c.execute("CREATE TABLE IF NOT EXISTS ha_monatswerte (muster TEXT NOT NULL, monat TEXT NOT NULL, wert REAL NOT NULL, "
+              "teile TEXT, stand TEXT, PRIMARY KEY (muster, monat))")
     if "ausblenden" not in {r[1] for r in c.execute("PRAGMA table_info(kategorien)")}:
         # In Übersicht, Verlauf, Fix & variabel und HA-Sensoren nicht mitzählen (z. B. „Privat“)
         c.execute("ALTER TABLE kategorien ADD COLUMN ausblenden INTEGER DEFAULT 0")
