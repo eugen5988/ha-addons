@@ -4,11 +4,39 @@ Je Eintrag steht in eintraege.anteil der Faktor (0..1) des eigenen Anteils; NULL
 "noch nicht geprueft", 1 heisst voller Betrag. Auswertungen rechnen mit betrag_eur * anteil.
 Regeln je Haendler (Tabelle anteil_regeln) setzen den Anteil fuer neue Eintraege automatisch,
 entweder als Bruchteil (1/6, 50 %) oder als fester Betrag (2,67).
+
+Dritte Art "ha": der eigene Anteil kommt als Betrag aus Home Assistant (Summe einer oder mehrerer Entitaeten,
+z. B. die Ladekosten der eigenen Autos im Vormonat). Die App liest die Werte regelmaessig und merkt sie sich je
+Monat (ha_monatswerte, Monat = Vormonat zum Lesezeitpunkt). Eine Buchung bekommt den Wert fuer den Monat vor
+ihrem Buchungsmonat (Tibber-Abbuchung im Dezember -> Ladekosten November). Bis der Wert da ist, bleibt der Anteil
+offen (NULL = voller Betrag). anteil_info haelt fest, woher der Anteil stammt; eine Aenderung von Hand loescht es,
+dann fasst die App den Eintrag nicht mehr an.
 """
+import json
+import logging
+import os
 import re
+from datetime import date, datetime, timedelta
 from fractions import Fraction
 
+import httpx
+
 from . import db, kategorisierung
+
+log = logging.getLogger("ausgaben.anteile")
+CORE = os.environ.get("AUSGABEN_CORE", "http://supervisor/core/api")
+ENTITAET = re.compile(r"^[a-z_]+\.[a-z0-9_]+$")
+
+
+def schema_anlegen():
+    spalten = {r["name"] for r in db.q("PRAGMA table_info(anteil_regeln)")}
+    for name in ("ha_entitaeten", "ab"):
+        if name not in spalten:
+            db.x(f"ALTER TABLE anteil_regeln ADD COLUMN {name} TEXT")
+    if "anteil_info" not in {r["name"] for r in db.q("PRAGMA table_info(eintraege)")}:
+        db.x("ALTER TABLE eintraege ADD COLUMN anteil_info TEXT")
+    db.x("CREATE TABLE IF NOT EXISTS ha_monatswerte (muster TEXT NOT NULL, monat TEXT NOT NULL, wert REAL NOT NULL, "
+         "teile TEXT, stand TEXT, PRIMARY KEY (muster, monat))")
 
 
 def lesen(text):
@@ -45,7 +73,10 @@ def faktor(art, wert, betrag):
     return min(1.0, round(wert, 2) / abs(betrag))
 
 
-def text(art, wert):
+def text(art, wert, ha_entitaeten=None):
+    if art == "ha":
+        n = len([x for x in (ha_entitaeten or "").split(",") if x])
+        return f"aus Home Assistant ({n} {'Wert' if n == 1 else 'Werte'})"
     if art == "betrag":
         return f"{wert:.2f}".replace(".", ",") + " €"
     f = Fraction(wert).limit_denominator(12)
@@ -83,8 +114,12 @@ def neue_anwenden():
     werte = []
     for e in offen:
         r = regel_fuer(e, regeln) if regeln else None
+        if r and r["art"] == "ha":
+            continue  # kommt aus Home Assistant, sobald der Monatswert da ist (ha_anwenden)
         werte.append((faktor(r["art"], r["wert"], e["betrag"]) if r else 1.0, e["id"]))
     db.transaktion(lambda c: c.executemany("UPDATE eintraege SET anteil=? WHERE id=?", werte))
+    if any(r["art"] == "ha" for r in regeln):
+        ha_anwenden()
     return sum(1 for f, _ in werte if f < 1)
 
 
@@ -101,12 +136,12 @@ def regel_setzen(e, art, wert, rueckwirkend=False):
     name = e.get("bezeichnung") or e.get("haendler_roh") or muster
     db.x("INSERT INTO anteil_regeln(muster, name, art, wert, geaendert) VALUES (?,?,?,?,?) "
          "ON CONFLICT(muster) DO UPDATE SET art=excluded.art, wert=excluded.wert, name=excluded.name, "
-         "geaendert=excluded.geaendert", (muster, name, art, wert, db.jetzt_iso()))
+         "geaendert=excluded.geaendert, ha_entitaeten=NULL, ab=NULL", (muster, name, art, wert, db.jetzt_iso()))
     sql, args = "SELECT id, betrag, haendler_roh, bezeichnung FROM eintraege", ()
     if not rueckwirkend:
         sql, args = sql + " WHERE datum >= ?", (e["datum"],)
     werte = [(faktor(art, wert, x["betrag"]), x["id"]) for x in db.q(sql, args) if _passt(muster, schluessel(x))]
-    db.transaktion(lambda c: c.executemany("UPDATE eintraege SET anteil=? WHERE id=?", werte))
+    db.transaktion(lambda c: c.executemany("UPDATE eintraege SET anteil=?, anteil_info=NULL WHERE id=?", werte))
     return muster
 
 
@@ -115,6 +150,7 @@ def regel_loeschen(rid, rueckwirkend=False):
     if not r:
         return
     db.x("DELETE FROM anteil_regeln WHERE id=?", (rid,))
+    db.x("DELETE FROM ha_monatswerte WHERE muster=?", (r["muster"],))
     if rueckwirkend:
         ids = [(x["id"],) for x in db.q("SELECT id, haendler_roh, bezeichnung FROM eintraege WHERE anteil < 1")
                if _passt(r["muster"], schluessel(x))]
@@ -122,5 +158,134 @@ def regel_loeschen(rid, rueckwirkend=False):
 
 
 def regeln_liste():
-    aus = [{**r, "text": text(r["art"], r["wert"])} for r in alle_regeln()]
+    aus = [{**r, "text": text(r["art"], r["wert"], r.get("ha_entitaeten"))} for r in alle_regeln()]
     return sorted(aus, key=lambda r: (r["name"] or r["muster"]).lower())
+
+
+# ---------------------------------------------------------------- Anteil aus Home Assistant
+
+def _core_get(pfad):
+    """GET an die Home-Assistant-API (über den Supervisor). Für Tests austauschbar."""
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        raise RuntimeError("Keine Verbindung zu Home Assistant (nur im Add-on verfügbar)")
+    r = httpx.get(f"{CORE}/{pfad}", headers={"Authorization": f"Bearer {token}"}, timeout=10)
+    r.raise_for_status()
+    return r.json()
+
+
+def _zahl(zustand):
+    try:
+        return float(str(zustand).replace(",", "."))
+    except (TypeError, ValueError):
+        return None
+
+
+def ha_auswahl():
+    """Zahlen-Entitäten aus HA zur Auswahl; Euro-Werte zuerst."""
+    aus = []
+    for z in _core_get("states"):
+        eid, wert = z.get("entity_id", ""), _zahl(z.get("state"))
+        if wert is None or eid.split(".")[0] not in ("input_number", "sensor", "number"):
+            continue
+        attr = z.get("attributes") or {}
+        einheit = attr.get("unit_of_measurement") or ""
+        euro = einheit in ("€", "EUR") or attr.get("device_class") == "monetary"
+        aus.append({"entity_id": eid, "name": attr.get("friendly_name") or eid, "wert": wert, "einheit": einheit, "euro": euro})
+    return sorted(aus, key=lambda x: (not x["euro"], x["name"].lower()))
+
+
+def ha_lesen(entitaeten):
+    """Summe der Entitäten → (summe, {entity_id: wert}). Fehler, wenn eine fehlt oder keine Zahl ist."""
+    teile = {}
+    for eid in entitaeten:
+        z = _core_get(f"states/{eid}")
+        wert = _zahl(z.get("state"))
+        if wert is None:
+            raise ValueError(f"{eid} hat gerade keinen Zahlenwert ({z.get('state')})")
+        teile[eid] = wert
+    return round(sum(teile.values()), 2), teile
+
+
+def vormonat(tag):
+    """'2026-12-21' → '2026-11'."""
+    d = date.fromisoformat(str(tag)[:10])
+    return (d.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+
+
+def ha_regeln():
+    return [r for r in alle_regeln() if r["art"] == "ha"]
+
+
+def ha_lesen_und_merken(jetzt=None):
+    """Werte aller HA-Regeln lesen und als Monatswert (Vormonat) merken; danach anwenden. Fehler nur ins Protokoll."""
+    jetzt = jetzt or datetime.now()
+    if jetzt.day == 1 and jetzt.hour == 0 and jetzt.minute < 15:
+        return 0  # Monatswechsel in HA läuft gerade – Werte erst danach lesen
+    monat = vormonat(jetzt.date())
+    geaendert = 0
+    for r in ha_regeln():
+        try:
+            summe, teile = ha_lesen([x for x in (r["ha_entitaeten"] or "").split(",") if x])
+        except Exception as e:  # noqa: BLE001
+            log.info("Anteil aus HA für %s nicht gelesen: %s", r["name"] or r["muster"], e)
+            continue
+        alt = db.q1("SELECT wert FROM ha_monatswerte WHERE muster=? AND monat=?", (r["muster"], monat))
+        if alt and abs(alt["wert"] - summe) < 0.005:
+            continue
+        db.x("INSERT INTO ha_monatswerte(muster, monat, wert, teile, stand) VALUES (?,?,?,?,?) "
+             "ON CONFLICT(muster, monat) DO UPDATE SET wert=excluded.wert, teile=excluded.teile, stand=excluded.stand",
+             (r["muster"], monat, summe, json.dumps(teile), jetzt.isoformat(timespec="seconds")))
+        geaendert += 1
+    if geaendert:
+        ha_anwenden()
+    return geaendert
+
+
+def ha_anwenden():
+    """Anteil für Einträge mit HA-Regel setzen: noch offene und bisher automatisch gesetzte (ab Regelbeginn)."""
+    werte = []
+    for r in ha_regeln():
+        monate = {m["monat"]: m["wert"] for m in db.q("SELECT monat, wert FROM ha_monatswerte WHERE muster=?", (r["muster"],))}
+        for e in db.q("SELECT id, datum, betrag, haendler_roh, bezeichnung, anteil, anteil_info FROM eintraege "
+                      "WHERE (anteil IS NULL OR anteil_info LIKE 'HA %') AND betrag > 0"):
+            if not _passt(r["muster"], schluessel(e)):
+                continue
+            if r["ab"] and e["datum"][:10] < r["ab"]:
+                if e["anteil"] is None:
+                    werte.append((1.0, None, e["id"]))  # älter als die Regel: voller Betrag wie bisher
+                continue
+            m = vormonat(e["datum"])
+            if m not in monate:
+                continue  # Wert für diesen Monat (noch) nicht bekannt
+            f = min(1.0, max(0.0, monate[m] / e["betrag"]))
+            info = f"HA {m}: {monate[m]:.2f}"
+            if e["anteil"] is None or abs(e["anteil"] - f) > 1e-9 or e["anteil_info"] != info:
+                werte.append((f, info, e["id"]))
+    if werte:
+        db.transaktion(lambda c: c.executemany("UPDATE eintraege SET anteil=?, anteil_info=? WHERE id=?", werte))
+    return len(werte)
+
+
+def ha_regel_setzen(e, entitaeten):
+    """HA-Regel für den Händler dieses Eintrags; gilt ab dessen Datum. Liest sofort den aktuellen Vormonatswert."""
+    muster = schluessel(e)
+    if not muster:
+        raise ValueError("Für diesen Eintrag lässt sich kein Händler erkennen")
+    entitaeten = [x.strip() for x in entitaeten if x and x.strip()]
+    if not entitaeten or not all(ENTITAET.match(x) for x in entitaeten):
+        raise ValueError("Bitte mindestens einen Wert aus Home Assistant wählen")
+    summe, _ = ha_lesen(entitaeten)  # Fehler (nicht erreichbar, kein Zahlenwert) gleich melden
+    name = e.get("bezeichnung") or e.get("haendler_roh") or muster
+    db.x("INSERT INTO anteil_regeln(muster, name, art, wert, geaendert, ha_entitaeten, ab) VALUES (?,?,?,?,?,?,?) "
+         "ON CONFLICT(muster) DO UPDATE SET art=excluded.art, wert=excluded.wert, name=excluded.name, "
+         "geaendert=excluded.geaendert, ha_entitaeten=excluded.ha_entitaeten, ab=excluded.ab",
+         (muster, name, "ha", 0, db.jetzt_iso(), ",".join(entitaeten), e["datum"][:10]))
+    # dieser Eintrag (und spätere) werden neu berechnet, auch wenn ihr Anteil von Hand gesetzt war
+    ids = [(x["id"],) for x in db.q("SELECT id, haendler_roh, bezeichnung FROM eintraege WHERE datum >= ?", (e["datum"][:10],))
+           if _passt(muster, schluessel(x))]
+    db.transaktion(lambda c: c.executemany("UPDATE eintraege SET anteil=NULL, anteil_info=NULL WHERE id=?", ids))
+    db.x("DELETE FROM ha_monatswerte WHERE muster=?", (muster,))
+    ha_lesen_und_merken()
+    ha_anwenden()
+    return muster, summe

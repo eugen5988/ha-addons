@@ -52,6 +52,8 @@ async def _sensor_schleife():
     while True:
         try:
             await asyncio.to_thread(anteile.neue_anwenden)
+            if anteile.ha_regeln():
+                await asyncio.to_thread(anteile.ha_lesen_und_merken)
             await asyncio.to_thread(auswertung.sensoren_senden)
             await asyncio.to_thread(waehrung.offene_kurse_nachholen)
         except Exception:  # noqa: BLE001
@@ -104,6 +106,7 @@ async def lebenszyklus(_app):
     fints_sync.schema_anlegen()
     ki_nutzung.schema_anlegen()
     logos.schema_anlegen()
+    anteile.schema_anlegen()
     logos.im_hintergrund()
     fints_sync.nach_abruf = _nach_bankabruf
     tr_sync.nach_abruf = _nach_bankabruf
@@ -260,7 +263,7 @@ def _anteil_uebernehmen(eid, anteil, d):
         anteile.neue_anwenden()
         return
     f = anteile.faktor(anteil[0], anteil[1], e["betrag"]) if anteil else 1.0
-    db.x("UPDATE eintraege SET anteil=? WHERE id=?", (f, eid))
+    db.x("UPDATE eintraege SET anteil=?, anteil_info=NULL WHERE id=?", (f, eid))  # von Hand: HA fasst ihn nicht mehr an
     if d.get("anteil_regel"):
         if anteil:
             anteile.regel_setzen(e, anteil[0], anteil[1], rueckwirkend=bool(d.get("anteil_rueckwirkend")))
@@ -273,6 +276,41 @@ def _anteil_uebernehmen(eid, anteil, d):
 @app.get("/api/anteile")
 def anteile_liste():
     return anteile.regeln_liste()
+
+
+@app.get("/api/anteile/ha")
+def anteil_ha_auswahl(eintrag: int):
+    """Für „Mein Anteil aus Home Assistant“: Zahlen-Entitäten zur Auswahl, bestehende Regel, betroffener Monat."""
+    e = _eintrag_laden(eintrag)
+    r = anteile.regel_fuer(e)
+    gewaehlt = [x for x in ((r or {}).get("ha_entitaeten") or "").split(",") if x] if r and r["art"] == "ha" else []
+    try:
+        liste = anteile.ha_auswahl()
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(503, f"Home Assistant nicht erreichbar: {ex}")
+    return {"entitaeten": liste, "gewaehlt": gewaehlt, "monat": anteile.vormonat(e["datum"]),
+            "vormonat_jetzt": anteile.vormonat(datetime.now().date()), "haendler": anteile.schluessel(e)}
+
+
+@app.post("/api/eintraege/{eid}/anteil_ha")
+def anteil_ha_setzen(eid: int, d: dict = Body(...)):
+    """Eigenanteil dieses Händlers künftig aus HA (Summe der Entitäten, Stand Vormonat); leere Liste entfernt die Regel."""
+    e = _eintrag_laden(eid)
+    if not d.get("entitaeten"):
+        r = anteile.regel_fuer(e)
+        if r and r["art"] == "ha":
+            anteile.regel_loeschen(r["id"])
+            db.x("UPDATE eintraege SET anteil=1, anteil_info=NULL WHERE id=?", (eid,))
+        sensoren_aktualisieren()
+        return {"eintrag": _eintrag_laden(eid)}
+    try:
+        _, summe = anteile.ha_regel_setzen(e, d["entitaeten"])
+    except ValueError as ex:
+        raise HTTPException(422, str(ex))
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(503, f"Home Assistant nicht erreichbar: {ex}")
+    sensoren_aktualisieren()
+    return {"eintrag": _eintrag_laden(eid), "summe": summe}
 
 
 @app.delete("/api/anteile/{rid}")

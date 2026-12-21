@@ -28,6 +28,9 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   `kategorien.begriffe` (`kategorisierung.einnahme_kategorie`); alle Ausgaben-Summen schließen sie über
   `auswertung.OHNE_AUSGEBLENDETE` aus, `/api/einnahmen` liefert sie getrennt
 - `anteile.py` – Eigenanteil je Eintrag (`eintraege.anteil`) und Regeln je Händler; Summen über `auswertung.BETRAG`
+- Anteil aus HA: `anteil_regeln.art='ha'` mit `ha_entitaeten` (Summe) und `ab`; `anteile.ha_lesen_und_merken` (Sensor-Schleife)
+  speichert je Regel den Wert als Vormonat in `ha_monatswerte`, `ha_anwenden` setzt `eintraege.anteil` + `anteil_info`
+  („HA JJJJ-MM: Wert“) für Buchungen im Folgemonat; Handänderung löscht `anteil_info`. Core-Zugriff `anteile._core_get`
 - `ki_nutzung.py` – Tokenzählung und Kostenrechnung (Listenpreise in `STANDARD_PREISE`)
 - `tr_sync.py` – Trade Republic über pytr; Zugangsdaten in der DB, Sitzung im pytr-Verzeichnis
 - `fints_sync.py` – DKB, comdirect, andere über python-fints (Jobs mit TAN/App-Freigabe, Nachholen)
@@ -97,6 +100,7 @@ python tests/test_csv_import.py
 python tests/test_logos.py
 python tests/test_suche.py
 python tests/test_markieren.py
+python tests/test_anteil_ha.py
 python tests/test_whatsapp_archiv.py
 ```
 

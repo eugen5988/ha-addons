@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.46.0
+
+- Eigenanteil aus Home Assistant: Im Eintrag unter „Mein Anteil“ → „🏠 Anteil aus Home Assistant …“ Werte aus HA wählen (z. B. die Ladekosten der eigenen Autos im Vormonat). Dein Anteil ist ihre Summe.
+- Gilt für alle künftigen Buchungen dieses Händlers: Jede Buchung bekommt den Wert für den Monat davor (Tibber-Abbuchung im Dezember → Stand November). Die App liest die Werte alle paar Minuten und merkt sie sich je Monat.
+- Ändert sich der Wert nachträglich (z. B. Grundgebühr beim späteren Monatsabschluss), zieht der Anteil nach – außer du hast ihn von Hand geändert.
+- Kommt eine Buchung, bevor der Monatswert da ist, zählt sie vorerst voll. Unter Mehr → Eigenanteile steht die Regel mit den gewählten Werten.
+
 ## 1.45.0
 
 - Markieren: neuer Knopf „Name“ – alle ausgewählten Einträge bekommen auf einmal denselben Namen (z. B. alle „Tibber …“ einheitlich). Vorhandene Namen der Auswahl stehen zum Antippen bereit.

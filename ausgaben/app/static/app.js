@@ -1351,6 +1351,10 @@ function erfassen(e = null) {
     ${checkZeile("offen", !!(e && e.offen), "<b>Noch offen</b> – Betrag kann sich noch ändern oder der Eintrag entfällt evtl.")}
     <label class="feld"><span>Mein Anteil (leer = voller Betrag)</span><input id="anteil" autocomplete="off" value="${esc(e ? anteilText(e) : "")}" placeholder="z. B. 1/6, 50 % oder 2,67"></label>
     <div class="anteil-info" id="anteil-info"></div>
+    ${!neu && e.betrag > 0 && (e.haendler_roh || e.bezeichnung) ? `<div class="ha-anteil">
+      ${e.anteil_info ? `<p class="leise" style="font-size:12.5px;margin:-2px 4px 6px">🏠 Aus Home Assistant: ${esc(haAnteilText(e.anteil_info))}</p>` : ""}
+      <button class="textknopf" id="ha-anteil-auf" type="button" style="font-size:14px;margin:0 4px 10px">🏠 Anteil aus Home Assistant …</button>
+      <div id="ha-anteil" hidden></div></div>` : ""}
     <div id="pp-block" hidden>
       <div class="knopfreihe" style="margin-top:4px"><button class="knopf zweit" id="pp-anfordern" type="button"></button></div>
       <label class="feld" id="pp-einrichten" hidden><span>Dein PayPal.me-Name (paypal.me/<b>NAME</b>)</span><input id="pp-name" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="z. B. MaxMuster" value="${esc(S.meta.einstellungen.paypal_me || "")}"></label>
@@ -1635,13 +1639,13 @@ function erfassen(e = null) {
     }, 180);
   };
 
-  const anteilStart = $("#anteil").value;
+  let anteilStart = $("#anteil").value;
   const anteilZeigen = () => {
     const t = $("#anteil").value.trim(), b = zahlLesen(betragFeld.value);
     const regel = $("#anteil-optionen");
     const name = (e && (e.bezeichnung || e.haendler_roh)) || $("#bezeichnung").value.trim();
     if (regel) {
-      regel.style.display = !t && !anteilStart ? "none" : "";
+      regel.style.display = (!t && !anteilStart) || (e?.anteil_info && t === anteilStart) ? "none" : ""; // HA-Anteil hat eigene Regel
       $("#anteil-regel-text").textContent = t
         ? `Ab jetzt für alle Einträge von „${name || "diesem Händler"}“ übernehmen`
         : `Regel für „${name || "diesem Händler"}“ entfernen`;
@@ -1665,6 +1669,7 @@ function erfassen(e = null) {
       }
     }
     $("#anteil-info").textContent = info;
+    if (e?.anteil_info && t === anteilStart) pp = null; // Anteil aus HA (z. B. Wallbox) – keine PayPal-Anforderung
     $("#pp-block").hidden = !pp;
     if (pp) {
       S.ppAnforderung = pp;
@@ -1678,6 +1683,13 @@ function erfassen(e = null) {
   betragFeld.addEventListener("input", anteilZeigen);
   $("#bezeichnung").addEventListener("input", anteilZeigen);
   anteilZeigen();
+  $("#ha-anteil-auf")?.addEventListener("click", () => haAnteilOeffnen(e, (neu) => {
+    Object.assign(e, neu);
+    $("#anteil").value = anteilStart = neu.anteil == null ? "" : anteilText(neu);
+    const p = $(".ha-anteil p"); if (p) p.remove();
+    if (neu.anteil_info) $("#ha-anteil-auf").insertAdjacentHTML("beforebegin", `<p class="leise" style="font-size:12.5px;margin:-2px 4px 6px">🏠 Aus Home Assistant: ${esc(haAnteilText(neu.anteil_info))}</p>`);
+    anteilZeigen();
+  }));
 
   $("#speichern").onclick = async () => {
     const knopf = $("#speichern");
@@ -2915,10 +2927,63 @@ function kontoBearbeiten(k) {
   $("#ok").onclick = () => sichern(false);
   $("#kb-neu").onclick = (ev) => { ev.currentTarget.disabled = true; ev.currentTarget.textContent = "Lädt …"; sichern(true); };
 }
+// ---- Eigenanteil aus Home Assistant (z. B. Ladekosten der eigenen Autos für die Tibber-Abbuchung)
+const MONATSNAMEN = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const monatName = (m) => `${MONATSNAMEN[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
+function haAnteilText(info) {
+  const m = /^HA (\d{4}-\d{2}): ([\d.]+)/.exec(info || "");
+  return m ? `${geld(+m[2])} für ${monatName(m[1])}` : info;
+}
+async function haAnteilOeffnen(e, fertig) {
+  const block = $("#ha-anteil");
+  if (!block.hidden) { block.hidden = true; return; }
+  block.hidden = false;
+  block.innerHTML = '<p class="leise" style="font-size:13px;margin:4px">Lade Werte aus Home Assistant …</p>';
+  let d;
+  try { d = await api(`anteile/ha?eintrag=${e.id}`); }
+  catch (err) { block.innerHTML = `<p class="leise" style="font-size:13px;margin:4px">${esc(err.message)}</p>`; return; }
+  const gewaehlt = new Set(d.gewaehlt);
+  const passt = d.monat === d.vormonat_jetzt;
+  block.innerHTML = `<div class="ha-box">
+    <p style="font-size:13.5px;margin:0 0 8px">Dein Anteil an „${esc(e.bezeichnung || e.haendler_roh)}“ ist die <b>Summe der gewählten Werte</b> – mit dem Stand für den <b>Vormonat der Buchung</b>. Diese Buchung: ${monatName(d.monat)}.</p>
+    ${passt ? "" : `<p class="leise" style="font-size:12.5px;margin:0 0 8px">Home Assistant zeigt gerade den ${monatName(d.vormonat_jetzt)}. Für diese ältere Buchung gibt es keinen gespeicherten Wert – sie bleibt beim vollen Betrag, künftige werden umgerechnet.</p>`}
+    <input id="ha-suche" type="search" placeholder="Suchen, z. B. vormonat" autocomplete="off" style="width:100%;margin-bottom:6px">
+    <div class="ha-liste" id="ha-liste"></div>
+    <p id="ha-summe" style="font-size:14px;margin:8px 2px"></p>
+    <div class="knopfreihe">${d.gewaehlt.length ? '<button class="knopf zweit" id="ha-weg" type="button">Entfernen</button>' : ""}<button class="knopf" id="ha-ok" type="button">Übernehmen</button></div>
+  </div>`;
+  const zeichnen = () => {
+    const q = $("#ha-suche").value.trim().toLowerCase();
+    const liste = d.entitaeten.filter((x) => gewaehlt.has(x.entity_id) || !q || (x.name + " " + x.entity_id).toLowerCase().includes(q))
+      .sort((a, b) => gewaehlt.has(b.entity_id) - gewaehlt.has(a.entity_id)).slice(0, 60);
+    $("#ha-liste").innerHTML = liste.map((x) => `<label class="ha-zeile"><input type="checkbox" value="${esc(x.entity_id)}" ${gewaehlt.has(x.entity_id) ? "checked" : ""}>
+      <span style="flex:1;min-width:0"><b>${esc(x.name)}</b><br><small class="leise">${esc(x.entity_id)}</small></span><span class="zahl">${x.euro ? geld(x.wert) : `${x.wert.toLocaleString("de-DE")} ${esc(x.einheit)}`}</span></label>`).join("")
+      || '<p class="leise" style="font-size:13px;margin:6px">Nichts gefunden.</p>';
+    $$("#ha-liste input").forEach((c) => (c.onchange = () => { c.checked ? gewaehlt.add(c.value) : gewaehlt.delete(c.value); summe(); }));
+    summe();
+  };
+  const summe = () => {
+    const w = d.entitaeten.filter((x) => gewaehlt.has(x.entity_id)).reduce((a, x) => a + x.wert, 0);
+    $("#ha-summe").innerHTML = gewaehlt.size ? `Summe jetzt: <b>${geld(w)}</b> (Stand ${monatName(d.vormonat_jetzt)}) von ${geld(e.betrag)}` : "Bitte Werte auswählen.";
+  };
+  $("#ha-suche").oninput = zeichnen;
+  zeichnen();
+  const senden = async (liste) => {
+    try {
+      const r = await api(`eintraege/${e.id}/anteil_ha`, { method: "POST", body: { entitaeten: liste }, zeitlimit: 30000 });
+      block.hidden = true;
+      toast(liste.length ? (r.eintrag.anteil_info ? `Dein Anteil: ${haAnteilText(r.eintrag.anteil_info)}` : "Gespeichert – der Anteil folgt, sobald der Monatswert da ist") : "Anteil aus Home Assistant entfernt");
+      fertig(r.eintrag);
+      bestandBald();
+    } catch (err) { toast(err.message); }
+  };
+  $("#ha-ok").onclick = () => (gewaehlt.size ? senden([...gewaehlt]) : toast("Bitte Werte auswählen"));
+  $("#ha-weg")?.addEventListener("click", () => senden([]));
+}
 async function anteileAnsicht() {
   const r = await api("anteile");
   unterseite("Eigenanteile", `<p class="leise" style="font-size:14px;margin:0 4px 8px">Für diese Händler zählt nur dein Anteil, etwa bei einem geteilten Abo. Festlegen kannst du das in einem Eintrag unter „Mein Anteil“.</p>
-    <div class="mehr-liste">${r.map((x) => `<div class="zeile"><span style="min-width:0"><b>${esc(x.name || x.muster)}</b><br><small class="leise">${x.art === "bruch" ? `Anteil ${esc(x.text)}` : `fest ${esc(x.text)}`}</small></span><button class="knopf gefahr klein rechts" data-a="${x.id}" style="width:auto">Entfernen</button></div>`).join("") || '<div class="leer">Noch keine Eigenanteile festgelegt.</div>'}</div>`);
+    <div class="mehr-liste">${r.map((x) => `<div class="zeile"><span style="min-width:0"><b>${esc(x.name || x.muster)}</b><br><small class="leise">${x.art === "bruch" ? `Anteil ${esc(x.text)}` : x.art === "ha" ? `🏠 ${esc(x.text)}: ${esc((x.ha_entitaeten || "").split(",").join(" + "))}` : `fest ${esc(x.text)}`}</small></span><button class="knopf gefahr klein rechts" data-a="${x.id}" style="width:auto">Entfernen</button></div>`).join("") || '<div class="leer">Noch keine Eigenanteile festgelegt.</div>'}</div>`);
   $$("[data-a]").forEach((b) => (b.onclick = async () => {
     const zurueck = confirm("Sollen auch die bisherigen Einträge dieses Händlers wieder mit dem vollen Betrag zählen?\n\nOK = ja, Abbrechen = nur künftige Einträge");
     await api(`anteile/${b.dataset.a}?rueckwirkend=${zurueck}`, { method: "DELETE" }); toast("Eigenanteil entfernt"); anteileAnsicht();
