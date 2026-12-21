@@ -52,6 +52,8 @@ with TestClient(app) as c:
     db.x("UPDATE eintraege SET anteil=1 WHERE id=?", (alt,))
     jetzt = eintrag(f"{monat_jetzt}-02T10:00:00", 300)   # Abbuchung in diesem Monat → Wert Vormonat
 
+    # vorher von Hand: fester Betrag unter kürzerem Muster (z. B. aus einem Eintrag ohne Händlertext)
+    db.x("INSERT INTO anteil_regeln(muster, name, art, wert) VALUES ('lastschrift', 'Strom', 'betrag', 125.33)")
     a = c.get(f"/api/anteile/ha?eintrag={jetzt}", headers=H).json()
     pruef("Auswahl: Euro-Werte zuerst, nur Zahlen", [x["entity_id"] for x in a["entitaeten"]][:2] ==
           ["input_number.auto_a_vormonat_eur", "input_number.auto_b_vormonat_eur"]
@@ -66,6 +68,7 @@ with TestClient(app) as c:
     pruef("Anteil = Summe / Betrag", abs(e["anteil"] - 150.75 / 300) < 1e-9 and r["summe"] == 150.75)
     pruef("Herkunft vermerkt", e["anteil_info"] == f"HA {vormonat}: 150.75")
     pruef("Ältere Buchung unverändert", db.q1("SELECT anteil FROM eintraege WHERE id=?", (alt,))["anteil"] == 1)
+    pruef("Fester Betrag wurde ersetzt", [x["art"] for x in c.get("/api/anteile", headers=H).json()] == ["ha"])
     pruef("Regel in der Liste", any(x["art"] == "ha" and "2 Werte" in x["text"] for x in c.get("/api/anteile", headers=H).json()))
 
     # Wert ändert sich nachträglich (z. B. Grundgebühr beim Monatsabschluss) → Anteil zieht nach
