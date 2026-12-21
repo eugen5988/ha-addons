@@ -26,3 +26,4 @@ jobs:
       - run: python tests/test_logos.py
       - run: python tests/test_suche.py
       - run: python tests/test_markieren.py
+      - run: python tests/test_anteil_ha.py
