@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.46.3
+
+- „Anteil aus Home Assistant“ sagt jetzt deutlich, dass einmal Einrichten genügt: Es gilt für alle künftigen Buchungen des Händlers.
+
 ## 1.46.2
 
 - Anteil aus Home Assistant ersetzt jetzt jede Regel, die bisher für den Händler galt – auch einen festen Betrag, der unter einem kürzeren Namen angelegt war. So bleibt unter Mehr → Eigenanteile nur eine Regel stehen.
