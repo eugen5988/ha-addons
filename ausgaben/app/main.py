@@ -106,7 +106,6 @@ async def lebenszyklus(_app):
     fints_sync.schema_anlegen()
     ki_nutzung.schema_anlegen()
     logos.schema_anlegen()
-    anteile.schema_anlegen()
     logos.im_hintergrund()
     fints_sync.nach_abruf = _nach_bankabruf
     tr_sync.nach_abruf = _nach_bankabruf

@@ -28,17 +28,6 @@ CORE = os.environ.get("AUSGABEN_CORE", "http://supervisor/core/api")
 ENTITAET = re.compile(r"^[a-z_]+\.[a-z0-9_]+$")
 
 
-def schema_anlegen():
-    spalten = {r["name"] for r in db.q("PRAGMA table_info(anteil_regeln)")}
-    for name in ("ha_entitaeten", "ab"):
-        if name not in spalten:
-            db.x(f"ALTER TABLE anteil_regeln ADD COLUMN {name} TEXT")
-    if "anteil_info" not in {r["name"] for r in db.q("PRAGMA table_info(eintraege)")}:
-        db.x("ALTER TABLE eintraege ADD COLUMN anteil_info TEXT")
-    db.x("CREATE TABLE IF NOT EXISTS ha_monatswerte (muster TEXT NOT NULL, monat TEXT NOT NULL, wert REAL NOT NULL, "
-         "teile TEXT, stand TEXT, PRIMARY KEY (muster, monat))")
-
-
 def lesen(text):
     """'1/6' -> ('bruch', 0.1667); '50 %' -> ('bruch', 0.5); '2,67' -> ('betrag', 2.67); '' -> None."""
     t = (text or "").strip().replace("€", "").replace(" ", "").replace(",", ".")
