@@ -62,4 +62,24 @@ with TestClient(app) as c:
     c.post("/api/eintraege/bezeichnung", headers=H, json={"vorher": r["vorher"]})
     pruef("Name rückgängig", db.q1("SELECT bezeichnung FROM eintraege WHERE id=?", (ids[5],))["bezeichnung"] == "Laden 5")
 
+    # Kategorien nach Häufigkeit sortieren (Ausgaben und Einnahmen je für sich), mit Rückgängig
+    alle = db.q("SELECT id, einnahme FROM kategorien WHERE archiviert=0 ORDER BY sortierung, name")
+    aus = [k["id"] for k in alle if not k["einnahme"]]
+    oft, alt = aus[-1], aus[-2]   # bisher hinten
+    for i in range(5):
+        db.x("INSERT INTO eintraege(datum, betrag, waehrung, betrag_eur, kategorie_id, bezeichnung) VALUES (date('now'), 1, 'EUR', 1, ?, 'x')", (oft,))
+    for i in range(9):
+        db.x("INSERT INTO eintraege(datum, betrag, waehrung, betrag_eur, kategorie_id, bezeichnung) VALUES ('2015-01-01', 1, 'EUR', 1, ?, 'x')", (alt,))
+    vorher = [k["id"] for k in db.q("SELECT id FROM kategorien ORDER BY archiviert, sortierung, name")]
+    r = c.post("/api/kategorien/nach_haeufigkeit", headers=H, json={"zeitraum": "12m"}).json()
+    neu = [k["id"] for k in db.q("SELECT id, einnahme FROM kategorien WHERE archiviert=0 AND einnahme=0 ORDER BY sortierung")]
+    pruef("12 Monate: häufigste vorne, Altes zählt nicht", neu[0] == oft and neu.index(alt) > 0 and r["vorher"] == vorher)
+    r = c.post("/api/kategorien/nach_haeufigkeit", headers=H, json={"zeitraum": "alle"}).json()
+    neu = [k["id"] for k in db.q("SELECT id, einnahme FROM kategorien ORDER BY archiviert, sortierung")]
+    pruef("Alle: 9 alte vor 5 neuen", neu.index(alt) < neu.index(oft))
+    ein = [k["einnahme"] for k in db.q("SELECT einnahme FROM kategorien WHERE archiviert=0 ORDER BY sortierung")]
+    pruef("Einnahmen bleiben hinter den Ausgaben", ein == sorted(ein))
+    c.post("/api/kategorien/reihenfolge", headers=H, json={"ids": vorher})
+    pruef("Rückgängig", [k["id"] for k in db.q("SELECT id FROM kategorien ORDER BY archiviert, sortierung, name")] == vorher)
+
 print("Alle Markieren-Tests bestanden")

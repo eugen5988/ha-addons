@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.47.0
+
+- Mehr → Kategorien → „Nach Häufigkeit sortieren“: Die meistbenutzten Kategorien kommen nach vorne – in der Liste und beim Erfassen. Wahlweise nach den letzten 12 Monaten oder allen Einträgen; Ausgaben und Einnahmen je für sich, archivierte bleiben hinten.
+- Einmalig mit „Rückgängig“; danach weiter per Gedrückthalten umsortierbar.
+
 ## 1.46.3
 
 - „Anteil aus Home Assistant“ sagt jetzt deutlich, dass einmal Einrichten genügt: Es gilt für alle künftigen Buchungen des Händlers.
