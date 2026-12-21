@@ -2857,14 +2857,35 @@ async function reihenfolgeSichern(ids) {
 }
 function kategorienVerwalten() {
   const m = S.meta;
-  unterseite("Kategorien", `<div class="knopfreihe" style="margin:0 0 6px"><button class="knopf" id="neu">Neue Kategorie</button></div>
+  unterseite("Kategorien", `<div class="knopfreihe" style="margin:0 0 6px"><button class="knopf zweit" id="haeufigkeit">Nach Häufigkeit sortieren</button><button class="knopf" id="neu">Neue Kategorie</button></div>
     <div id="kat-listen">${[["Ausgaben", m.kategorien.filter((k) => !k.einnahme)], ["Einnahmen", m.kategorien.filter((k) => k.einnahme)]].map(([titel, liste]) => liste.length ? `
     <div class="abschnitt">${titel}</div>
     <div class="mehr-liste">${liste.map((k) => `<button data-k="${k.id}" style="${k.archiviert ? "opacity:.5" : ""}"><span class="ic" style="${icFarbe(k.farbe)}">${esc(k.icon)}</span>${esc(k.name)}<span class="rechts">${k.anzahl.toLocaleString("de-DE")}${k.ausblenden ? ", ausgeblendet" : ""}${k.archiviert ? ", archiviert" : ""}</span></button>`).join("")}</div>` : "").join("")}</div>
     <p class="leise" style="font-size:13px;margin:10px 4px">Gedrückt halten und ziehen ändert die Reihenfolge – auch beim Erfassen. Die Beschreibung hilft der KI beim Einordnen. Archivierte Kategorien bleiben in alten Einträgen erhalten, tauchen aber nicht mehr bei der Erfassung auf.</p>`);
   $("#neu").onclick = () => kategorieBearbeiten(null);
+  $("#haeufigkeit").onclick = () => nachHaeufigkeitSortieren();
   $$("[data-k]").forEach((b) => (b.onclick = () => kategorieBearbeiten(kat(+b.dataset.k))));
   sortierbar($("#kat-listen"), ".mehr-liste > button[data-k]", reihenfolgeSichern);
+}
+// Reihenfolge einmalig nach Anzahl der Einträge setzen (danach weiter per Ziehen änderbar), mit Rückgängig
+function nachHaeufigkeitSortieren() {
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Nach Häufigkeit</h3><span style="width:60px"></span></div>
+    <p style="font-size:14px;margin:4px 4px 12px">Die Kategorien, die du am häufigsten benutzt, kommen nach vorne – in der Liste und beim Erfassen. Ausgaben und Einnahmen werden je für sich sortiert.</p>
+    <div class="mehr-liste">
+      <button data-z="12m"><span class="ic">📅</span><span style="flex:1">Letzte 12 Monate<br><small class="leise">deine aktuellen Gewohnheiten</small></span></button>
+      <button data-z="alle"><span class="ic">🗂️</span><span style="flex:1">Alle Einträge<br><small class="leise">seit Beginn, inkl. Altdaten</small></span></button>
+    </div>
+    <p class="leise" style="font-size:12.5px;margin:10px 4px">Einmalig – neue Einträge verschieben nichts. Danach kannst du weiter per Gedrückthalten umsortieren oder hier neu sortieren.</p>`);
+  $$("#sheet [data-z]").forEach((b) => (b.onclick = async () => {
+    try {
+      const r = await api("kategorien/nach_haeufigkeit", { method: "POST", body: { zeitraum: b.dataset.z } });
+      sheetSchliessen();
+      await metaLaden(); kategorienVerwalten();
+      toast(`Sortiert – vorne: ${r.reihenfolge.slice(0, 3).map((k) => k.name).join(", ")}`, { label: "Rückgängig", fn: async () => {
+        await reihenfolgeSichern(r.vorher); await metaLaden(); kategorienVerwalten(); toast("Alte Reihenfolge wiederhergestellt");
+      } });
+    } catch (err) { toast(err.offline ? "Sortieren geht nur mit Verbindung" : err.message); }
+  }));
 }
 function kategorieBearbeiten(k, zurueck = kategorienVerwalten, vorgabe = {}) {
   const neu = !k;
