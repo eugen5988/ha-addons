@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.48.0
+
+- Suche nach genauem Betrag: „22€“ (auch „22 €“, „€22“, „22,50 EUR“ oder in Anführungszeichen) findet nur Einträge mit genau diesem Betrag – nicht 122 €, 22,50 € oder eine „22“ im Text. Einnahmen mit dem Betrag werden mitgefunden.
+- Kombinierbar mit Datum, Titel und Wörtern, z. B. „12.2026 Amazon 9€“. Funktioniert auch offline.
+
 ## 1.47.1
 
 - Einträge: Bei langen Namen wird jetzt der Name gekürzt – die Marken „prüfen“ und „offen“ bleiben immer sichtbar.

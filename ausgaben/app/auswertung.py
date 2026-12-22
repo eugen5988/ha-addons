@@ -50,10 +50,17 @@ def _tag_spanne(text):
         return None
 
 
+# Betrag mit Euro-Zeichen = genaue Betragssuche: „22€“, „22 €“, „€22“, „22,50 EUR“ (auch in Anführungszeichen)
+_BETRAG = re.compile(r"(?<![\w.,])(?:€\s*(\d+(?:[.,]\d{1,2})?)|(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur\b|euro\b))", re.I)
+
+
 def suche_zerlegen(q):
-    """Suchtext → (von, bis, titel, worte). Datum „22.02.2023“, Zeitraum „22.02.2023 - 25.02.2023“ (auch „bis“),
+    """Suchtext → (von, bis, titel, worte, betraege). Betrag mit € („22€“) sucht genau diesen Betrag (ohne Vorzeichen). Datum „22.02.2023“, Zeitraum „22.02.2023 - 25.02.2023“ (auch „bis“),
     Monat „02.2023“; Text in Anführungszeichen sucht nur in der Bezeichnung; der Rest wie bisher (Wörter, Betrag)."""
     q = str(q or "")
+    q = _PHRASE.sub(lambda m: m.group(1) if _BETRAG.fullmatch(m.group(1).strip()) else m.group(0), q)  # "22€" → 22€
+    betraege = [float((m.group(1) or m.group(2)).replace(",", ".")) for m in _BETRAG.finditer(q)]
+    q = _BETRAG.sub(" ", q)
     titel = [t.strip() for t in _PHRASE.findall(q) if t.strip()]
     q = _PHRASE.sub(" ", q)
     von = bis = None
@@ -68,7 +75,7 @@ def suche_zerlegen(q):
             a, b = spannen[-1][0], spannen[0][1]
         von, bis = min(von or a, a), max(bis or b, b)
         rest = rest.replace(m.group(0), " ", 1)
-    return (von.isoformat() if von else None, bis.isoformat() if bis else None, titel, rest.split())
+    return (von.isoformat() if von else None, bis.isoformat() if bis else None, titel, rest.split(), betraege)
 
 
 # Woher ein Eintrag stammt (Filter „Herkunft“); CSV-Importe sind Bank-Einträge mit Referenz „datei…“
@@ -106,7 +113,9 @@ def filter_sql(p):
         w.append("e.offen = 1")
     if p.get("ohne_kategorie") in ("1", 1, True, "true"):
         w.append("e.kategorie_id IS NULL")
-    q_von, q_bis, titel, worte = suche_zerlegen(p.get("q"))
+    q_von, q_bis, titel, worte, betraege = suche_zerlegen(p.get("q"))
+    for b in betraege:
+        w.append("ABS(ABS(e.betrag) - ?) < 0.005"); a.append(b)
     if q_von:
         w.append("e.datum >= ?"); a.append(q_von)
     if q_bis:

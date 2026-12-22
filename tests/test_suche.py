@@ -20,11 +20,14 @@ def pruef(name, bed):
 
 z = auswertung.suche_zerlegen
 pruef("Einzelnes Datum", z("22.02.2023")[:2] == ("2023-02-22", "2023-02-22"))
-pruef("Zeitraum mit Titel", z('22.02.2023 - 25.02.2023 "Wez"') == ("2023-02-22", "2023-02-25", ["Wez"], []))
+pruef("Zeitraum mit Titel", z('22.02.2023 - 25.02.2023 "Wez"') == ("2023-02-22", "2023-02-25", ["Wez"], [], []))
 pruef("Zeitraum mit „bis“ und kurzem Jahr", z("1.3.23 bis 5.3.23")[:2] == ("2023-03-01", "2023-03-05"))
-pruef("Monat", z("02.2023 Wez") == ("2023-02-01", "2023-02-28", [], ["Wez"]))
-pruef("Deutsche Anführungszeichen", z("„Muster Laden“ 12,99")[2:] == (["Muster Laden"], ["12,99"]))
-pruef("Betrag bleibt Betrag", z("12.50") == (None, None, [], ["12.50"]))
+pruef("Monat", z("02.2023 Wez") == ("2023-02-01", "2023-02-28", [], ["Wez"], []))
+pruef("Deutsche Anführungszeichen", z("„Muster Laden“ 12,99")[2:] == (["Muster Laden"], ["12,99"], []))
+pruef("Betrag bleibt Betrag", z("12.50") == (None, None, [], ["12.50"], []))
+for q in ('22€', '"22€"', '22 €', '€22', '22,00 EUR', '„22€“'):
+    pruef(f"Genauer Betrag: {q}", z(q) == (None, None, [], [], [22.0]))
+pruef("Betrag mit Cent und Wort", z("Wez 12,50€") == (None, None, [], ["Wez"], [12.5]))
 pruef("Ungültiges Datum bleibt Text", z("31.02.2023")[:2] == (None, None))
 
 with TestClient(app) as c:
@@ -40,6 +43,8 @@ with TestClient(app) as c:
           [("2023-02-22", "Wez"), ("2023-02-24", "Bäcker Wezel"), ("2023-02-25", "Wez")])
     pruef("API: Titel nur in der Bezeichnung", liste('"Kiosk"') == [("2023-03-01", "Kiosk")] and liste('"MARKT"') == [])
     pruef("API: Monat", len(liste("02.2023")) == 5)
+    pruef("API: genauer Betrag", liste('"12,50€"') == [("2023-02-22", "Wez")] and liste("8€") == [("2023-02-24", "Bäcker Wezel")])
+    pruef("API: 5€ findet nicht 15 oder 50", [b for _, b in liste("5€")] == ["Wez"])
     pruef("API: Datum + Betrag", liste("02.2023 12,50") == [("2023-02-22", "Wez")])
 
     # Filter Herkunft: CSV-Import (Bank mit Referenz „datei…“) getrennt vom Bankabruf

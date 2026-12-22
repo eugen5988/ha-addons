@@ -838,7 +838,7 @@ async function eintraegeAnsicht() {
     <div class="kopf"><h1>Einträge</h1><span style="display:flex;gap:8px"><button class="knopf zweit klein" id="waehlen">${S.auswahl ? "Fertig" : "Auswählen"}</button>${S.auswahl ? "" : '<button class="knopf zweit klein" id="export">Exportieren</button>'}</span></div>
     <div class="suche">
       <div class="suchfeld"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--leise)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="q" type="search" placeholder="Suchen: Name, Betrag, Datum, „Titel“" value="${esc(s.q)}" enterkeyhint="search">
+        <input id="q" type="search" placeholder="Suchen: Name, 22€, Datum, „Titel“" value="${esc(s.q)}" enterkeyhint="search">
         <button type="button" class="such-weg" id="q-weg" aria-label="Suche löschen" ${s.q ? "" : "hidden"}>✕</button></div>
       <div class="chips">
         <button class="chip ${s.sortierung ? "aktiv" : ""}" id="f-sort">↕ ${esc(SORTIERUNGEN.find((x) => x[0] === s.sortierung)[1])}</button>
@@ -988,6 +988,12 @@ function sucheZerlegen(q) {
     return [iso(new Date(j, m - 1, 1)), iso(new Date(j, m, 0))];
   };
   q = String(q || "");
+  // Betrag mit Euro-Zeichen = genaue Betragssuche („22€“, „22 €“, „€22“, „22,50 EUR“, auch in Anführungszeichen)
+  const BT = /(?<![\w.,])(?:€\s*(\d+(?:[.,]\d{1,2})?)|(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur\b|euro\b))/gi;
+  const nurBetrag = (t) => new RegExp(`^${BT.source}$`, "i").test(t.trim());
+  q = q.replace(PH, (ganz, innen) => (nurBetrag(innen) ? innen : ganz));
+  const betraege = [...q.matchAll(BT)].map((m) => parseFloat((m[1] || m[2]).replace(",", ".")));
+  q = q.replace(BT, " ");
   const titel = [...q.matchAll(PH)].map((x) => x[1].trim().toLowerCase()).filter(Boolean);
   q = q.replace(PH, " ");
   let von = null, bis = null, rest = q;
@@ -1000,7 +1006,7 @@ function sucheZerlegen(q) {
     von = von && von < a ? von : a; bis = bis && bis > b ? bis : b;
     rest = rest.replace(m[0], " ");
   }
-  return { von, bis, titel, worte: rest.toLowerCase().split(/\s+/).filter(Boolean) };
+  return { von, bis, titel, betraege, worte: rest.toLowerCase().split(/\s+/).filter(Boolean) };
 }
 function offlineFiltern(liste, s) {
   const such = sucheZerlegen(s.q), worte = such.worte;
@@ -1018,6 +1024,7 @@ function offlineFiltern(liste, s) {
     if (such.von && tag < such.von) return false;
     if (such.bis && tag > such.bis) return false;
     if (such.titel.some((t) => !(e.bezeichnung || "").toLowerCase().includes(t))) return false;
+    if (such.betraege.some((b) => Math.abs(Math.abs(e.betrag || 0) - b) >= 0.005)) return false;
     if (worte.length) {
       const text = [e.bezeichnung, e.notiz, e.haendler_roh, e.kategorie].join(" ").toLowerCase();
       for (const w of worte) {
