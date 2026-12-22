@@ -1,12 +1,24 @@
 "use strict";
 /* Ausgaben – Frontend (ohne Build-Schritt, laeuft im HA-Ingress und als iPhone-Web-App) */
 
+// Suche und Filter der Einträge überstehen ein Neuladen der Seite (2 Stunden lang, danach wieder ohne Filter)
+const SUCHE_KEY = "ausgaben_suche", SUCHE_LEER = { q: "", kategorie: "", konto: "", herkunft: "", pruefen: false, offen: false, von: "", bis: "", sortierung: "" };
+function sucheLaden() {
+  try {
+    const d = JSON.parse(localStorage.getItem(SUCHE_KEY) || "null");
+    if (d && Date.now() - d.zeit < 2 * 3600 * 1000) return { ...SUCHE_LEER, ...d.suche };
+  } catch (_) { /* egal */ }
+  return { ...SUCHE_LEER };
+}
+function sucheMerken() {
+  try { localStorage.setItem(SUCHE_KEY, JSON.stringify({ zeit: Date.now(), suche: S.suche })); } catch (_) { /* egal */ }
+}
 const S = {
   meta: null,
   tab: "uebersicht",
   zeitraum: { einheit: "monat", anker: new Date() },
   bandAuswahl: null,
-  suche: { q: "", kategorie: "", konto: "", pruefen: false, offen: false, von: "", bis: "", sortierung: "" },
+  suche: sucheLaden(),
   liste: { eintraege: [], offset: 0, fertig: false, summe: 0, anzahl: 0 },
   verlauf: { einheit: "monat", kategorie: "" },
   letzteWaehrung: localStorage.getItem("ausgaben_waehrung") || "EUR",
@@ -850,6 +862,7 @@ async function wischLoeschen(w) {
 // ---------------------------------------------------------------- Eintraege + Suche
 async function eintraegeAnsicht() {
   const s = S.suche;
+  sucheMerken();
   const aktKat = s.kategorie ? S.meta.kategorien.find((k) => String(k.id) === String(s.kategorie)) : null;
 
   ansicht.innerHTML = `
@@ -978,6 +991,7 @@ function zeitText(von, bis) {
 }
 // mindestens: so viele Einträge laden wie vorher (nach App-Wechsel), damit die Position erhalten bleibt
 async function listeNeu(mindestens = 0) {
+  sucheMerken();
   S.liste = { eintraege: [], offset: 0, fertig: false }; $("#liste").innerHTML = "";
   do { await listeLaden(); } while (!S.liste.fertig && S.liste.offset < mindestens);
 }
