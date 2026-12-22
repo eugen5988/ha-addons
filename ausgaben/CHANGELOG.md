@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.49.0
+
+- Suche mit Vorschlägen: Beim Tippen erscheinen frühere Namen (mit Anzahl) und passende Kategorien unter dem Suchfeld – wie beim Erfassen. Ein Tipp auf einen Namen sucht genau diesen Titel („"ADAC Auslandsversicherung"“), ein Tipp auf eine Kategorie setzt den Kategorie-Filter. Datum, Betrag und Jahr im Suchtext bleiben dabei stehen.
+- Ein Jahr allein („2023“) sucht jetzt das ganze Jahr, „2022 - 2023“ beide Jahre.
+
 ## 1.48.0
 
 - Suche nach genauem Betrag: „22€“ (auch „22 €“, „€22“, „22,50 EUR“ oder in Anführungszeichen) findet nur Einträge mit genau diesem Betrag – nicht 122 €, 22,50 € oder eine „22“ im Text. Einnahmen mit dem Betrag werden mitgefunden.
