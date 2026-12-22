@@ -534,7 +534,8 @@ async function uebersicht() {
     <div class="zeitraum"><button class="rund" id="zurueck" aria-label="Vorheriger Zeitraum">‹</button>
       <div class="label">${esc(z.label)}</div>
       <button class="rund" id="vor" aria-label="Nächster Zeitraum" ${z.laufend ? "disabled" : ""}>›</button></div>
-    <div id="inhalt"><div class="leer">Lade …</div></div>`;
+    <div id="inhalt" ${S._uebersichtHalten ? `style="min-height:${S._uebersichtHalten}px"` : ""}><div class="leer">Lade …</div></div>`;
+  S._uebersichtHalten = null;
   $$(".segment button").forEach((b) => (b.onclick = () => { S.zeitraum.einheit = b.dataset.e; S.bandAuswahl = null; uebersicht(); }));
   $("#zurueck").onclick = () => { verschieben(-1); uebersicht(); };
   $("#vor").onclick = () => { verschieben(1); uebersicht(); };
@@ -586,6 +587,7 @@ async function uebersicht() {
     </button>`).join("");
 
   if (!$("#inhalt")) return; // inzwischen andere Ansicht (z. B. Tab gewechselt, während offline geladen wurde)
+  $("#inhalt").style.minHeight = "";
   $("#inhalt").innerHTML = `
     ${S.meta.kennzahlen.offen ? `<button class="hinweis offen" id="zum-offen"><b>${S.meta.kennzahlen.offen}</b><span>${S.meta.kennzahlen.offen === 1 ? "Eintrag ist" : "Einträge sind"} noch offen</span><span style="margin-left:auto">›</span></button>` : ""}
     ${pruefen ? `<button class="hinweis" id="zum-pruefen"><b>${pruefen}</b><span>${pruefen === 1 ? "Eintrag wartet" : "Einträge warten"} auf deine Bestätigung</span><span style="margin-left:auto">›</span></button>` : ""}
@@ -617,7 +619,14 @@ async function uebersicht() {
   }
   $("#zum-pruefen")?.addEventListener("click", () => pruefenAnsicht());
   $("#zum-offen")?.addEventListener("click", offeneAnzeigen);
-  $$(".band button").forEach((b) => (b.onclick = () => { S.bandAuswahl = S.bandAuswahl === b.dataset.k ? null : b.dataset.k; uebersicht(); }));
+  // Kategorie im Band wählen: neu zeichnen, aber an derselben Stelle bleiben (nicht nach oben springen)
+  $$(".band button").forEach((b) => (b.onclick = async () => {
+    const y = window.scrollY, hoehe = $("#inhalt")?.offsetHeight;
+    S.bandAuswahl = S.bandAuswahl === b.dataset.k ? null : b.dataset.k;
+    S._uebersichtHalten = hoehe; // Platz während des Ladens halten, sonst springt die Seite nach oben
+    await uebersicht();
+    scrollSetzen(y);
+  }));
   $$(".katzeile").forEach((b) => (b.onclick = () => {
     Object.assign(S.suche, { q: "", kategorie: b.dataset.k, konto: "", pruefen: false, offen: false, von: z.von, bis: z.bis });
     tabWechseln("eintraege");

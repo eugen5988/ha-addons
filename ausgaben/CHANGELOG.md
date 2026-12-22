@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.51.1
+
+- Übersicht: Beim Antippen einer Kategorie im farbigen Balken bleibt die Seite an ihrer Stelle, statt nach oben zu springen.
+
 ## 1.51.0
 
 - Haushaltsbilanz: Neuer Abschnitt „Einnahmen“ über Fixkosten und variablen Ausgaben – nach Kategorie gruppiert (Gehalt, Elterngeld, Kindergeld …) mit Summe, Anteil und den einzelnen Buchungen. Im Jahr je Name zusammengefasst; Tippen öffnet den Eintrag bzw. alle Buchungen.
