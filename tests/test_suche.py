@@ -64,4 +64,8 @@ with TestClient(app) as c:
     r = c.post("/api/eintraege/loeschen", headers=H, json={"filter": {"herkunft": "csv"}}).json()
     pruef("Alle CSV-Importe markieren und löschen", r["anzahl"] == len(ids) == 1 and not her("csv"))
 
+    # Sortierung „häufigste Namen“ (z. B. auf der Prüfen-Seite): Gruppen nach Anzahl, gezählt über alle Treffer
+    r = c.get("/api/eintraege", params={"sortierung": "haeufig", "von": "2023-02-01", "bis": "2023-03-31", "limit": 2}, headers=H).json()
+    pruef("Häufigste Namen zuerst, Anzahl über alle Treffer", [(e["bezeichnung"], e["gleiche"]) for e in r["eintraege"]] == [("Wez", 4), ("Wez", 4)])
+
 print("Alle Such-Tests bestanden")
