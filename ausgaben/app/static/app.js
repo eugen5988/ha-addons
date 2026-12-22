@@ -2728,12 +2728,48 @@ async function fixVariabelAnsicht() {
     ${jahr ? `<div class="block" id="fv-jahre"><h2>Jahresvergleich<span class="leise"><i class="fv-punkt fix"></i>Fix <i class="fv-punkt var"></i>Variabel</span></h2><div class="leer">Lade die letzten Jahre …</div></div>` : ""}
     <p class="leise" style="font-size:13px;margin:6px 4px">Zusammen ${geld(gesamt)}${laufend ? " bis heute" : ""}${jahr ? `, Ø ${geld(gesamt / monateImZeitraum)} pro Monat${laufend ? ` (${monateImZeitraum} ${monateImZeitraum === 1 ? "Monat" : "Monate"})` : ""}` : umlegen ? ", seltene Fixkosten als Monatsanteil" : ""}.</p>
     ${jahr ? "" : `<div class="mehr-liste">${checkZeile("fv-umlegen", f.umlegen, "Vierteljährliche und jährliche Kosten auf die Monate verteilen")}</div>`}
+    <div id="fv-ein-liste"></div>
     <div class="abschnitt">Fixkosten</div>
     <div class="block fv-block">${fixHtml || `<div class="leer">Keine Fixkosten in diesem ${jahr ? "Jahr" : "Monat"} erkannt.</div>`}</div>
     <div class="abschnitt">Variable Ausgaben</div>
     <div class="block fv-block">${varHtml || `<div class="leer">Keine variablen Ausgaben in diesem ${jahr ? "Jahr" : "Monat"}.</div>`}</div>
-    <p class="leise" style="font-size:13px;margin:16px 4px">Fixkosten sind Ausgaben, die regelmäßig mit gleicher Bezeichnung und weitgehend gleichem Betrag kommen (wie unter „Wiederkehrende Ausgaben“), dazu alle Einträge aus Kategorien mit „Immer als Fixkosten zählen“ (Mehr → Kategorien). Tippe auf eine Ausgabe, um sie zu öffnen oder anders zuzuordnen.</p>`;
+    <p class="leise" style="font-size:13px;margin:16px 4px">Einnahmen sind alle Einträge aus Einnahme-Kategorien (Mehr → Kategorien). Fixkosten sind Ausgaben, die regelmäßig mit gleicher Bezeichnung und weitgehend gleichem Betrag kommen (wie unter „Wiederkehrende Ausgaben“), dazu alle Einträge aus Kategorien mit „Immer als Fixkosten zählen“ (Mehr → Kategorien). Tippe auf eine Ausgabe, um sie zu öffnen oder anders zuzuordnen.</p>`;
   if (jahr) fvJahresvergleich(f);
+  // Einnahmen als eigener Abschnitt (gruppiert nach Kategorie, wie Fix und Variabel)
+  (async () => {
+    const ids = einnahmeIds();
+    if (!ids) return;
+    let liste = [];
+    try {
+      for (let offset = 0; offset < 10000;) {
+        const r = await api("eintraege?" + qs({ kategorie: ids, von, bis, limit: 2000, offset }));
+        liste.push(...r.eintraege); offset += r.eintraege.length;
+        if (!r.eintraege.length || offset >= r.anzahl) break;
+      }
+    } catch (_) { return; }
+    const el = $("#fv-ein-liste");
+    if (!el) return;
+    const wert = (e) => -(e.betrag_eur ?? e.betrag);
+    liste = liste.filter((e) => wert(e) > 0);
+    const gesamtEin = summe(liste, wert);
+    if (!liste.length) { el.innerHTML = ""; return; }
+    const zeilen = jahr ? zusammenfassen(liste, wert, (e) => e.kategorie_id) : liste.map((e) => ({ e, kategorie_id: e.kategorie_id, betrag: wert(e) }));
+    const gruppen = gruppieren(zeilen, (x) => x.betrag);
+    el.innerHTML = `<div class="abschnitt">Einnahmen<span class="leise" style="float:right;font-weight:600"><span class="gut-text">+${geld(gesamtEin)}</span></span></div>
+      <div class="block fv-block fv-einnahmen">${gruppen.map((g) => gruppeHtml(g, gesamtEin, g.liste.sort((a, b) => (jahr ? b.betrag - a.betrag : b.e.datum.localeCompare(a.e.datum))).map((x) => jahr ? `
+        <button class="fv-zeile" data-einsumme="${esc(x.schluessel)}">
+          <span style="min-width:0;flex:1"><span class="fv-name">${esc(x.name)}</span><small class="leise">${x.anzahl}× · Ø ${geld(x.betrag / x.anzahl)}</small></span>
+          <span class="zahl gut-text">+${geld(x.betrag)}</span></button>` : `
+        <button class="fv-zeile" data-ein="${x.e.id}">
+          <span style="min-width:0;flex:1"><span class="fv-name">${esc(x.e.bezeichnung || x.e.haendler_roh || "Ohne Bezeichnung")}</span>
+            <small class="leise">${datum(x.e.datum)}${x.e.konto ? " · " + esc(x.e.konto) : ""}</small></span>
+          <span class="zahl gut-text">+${geld(x.betrag)}</span></button>`).join(""), "ein")).join("")}</div>`;
+    $$("[data-ein]", el).forEach((b) => (b.onclick = () => { const e = liste.find((x) => x.id === +b.dataset.ein); if (e) erfassen(e); }));
+    $$("[data-einsumme]", el).forEach((b) => (b.onclick = () => {
+      const z = zeilen.find((x) => x.schluessel === b.dataset.einsumme);
+      Object.assign(S.suche, { q: `"${z.name}"`, kategorie: "", konto: "", pruefen: false, offen: false, von, bis, sortierung: "" }); tabWechseln("eintraege");
+    }));
+  })();
   // Einnahmen im Vergleich: was bleibt nach Fixkosten und variablen Ausgaben?
   const einJeMonat = new Map();
   (async () => {
