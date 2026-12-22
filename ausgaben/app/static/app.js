@@ -840,6 +840,7 @@ async function eintraegeAnsicht() {
       <div class="suchfeld"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--leise)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input id="q" type="search" placeholder="Suchen: Name, 22€, Datum, „Titel“" value="${esc(s.q)}" enterkeyhint="search">
         <button type="button" class="such-weg" id="q-weg" aria-label="Suche löschen" ${s.q ? "" : "hidden"}>✕</button></div>
+      <div id="such-vorschlaege" class="such-vorschlaege" hidden></div>
       <div class="chips">
         <button class="chip ${s.sortierung ? "aktiv" : ""}" id="f-sort">↕ ${esc(SORTIERUNGEN.find((x) => x[0] === s.sortierung)[1])}</button>
         <button class="chip ${aktKat ? "aktiv" : ""}" id="f-kat">${aktKat ? `${esc(aktKat.icon)} ${esc(aktKat.name)}` : s.kategorie && String(s.kategorie) === einnahmeIds() ? "💶 Alle Einnahmen" : "Alle Kategorien"} ▾</button>
@@ -857,7 +858,10 @@ async function eintraegeAnsicht() {
     <div id="liste"></div>
     <div style="text-align:center;margin:16px 0"><button class="knopf zweit" id="mehr-laden" hidden>Weitere laden</button></div>`;
   let timer;
-  $("#q").oninput = (ev) => { $("#q-weg").hidden = !ev.target.value; clearTimeout(timer); timer = setTimeout(() => { s.q = ev.target.value; listeNeu(); }, 250); };
+  $("#q").oninput = (ev) => { $("#q-weg").hidden = !ev.target.value; clearTimeout(timer); timer = setTimeout(() => { s.q = ev.target.value; listeNeu(); }, 250); suchVorschlaege(); };
+  $("#q").addEventListener("focus", () => suchVorschlaege());
+  $("#q").addEventListener("blur", () => setTimeout(() => { const v = $("#such-vorschlaege"); if (v) v.hidden = true; }, 150));
+  $("#q").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { $("#such-vorschlaege").hidden = true; ev.target.blur(); } });
   // ✕ löscht den Suchtext auf einmal; pointerdown statt click, damit die Tastatur offen bleibt
   $("#q-weg").addEventListener("pointerdown", (ev) => {
     ev.preventDefault();
@@ -972,14 +976,63 @@ async function offlineBestandAuffrischen(erzwingen = false) {
 }
 let bestandTimer = null;
 function bestandBald() { clearTimeout(bestandTimer); bestandTimer = setTimeout(() => offlineBestandAuffrischen(true), 5000); }
+// Vorschläge unter dem Suchfeld (wie beim Erfassen): frühere Namen → genaue Titelsuche „Name“, Kategorien → Filter.
+// Datum, Betrag und Titel in Anführungszeichen bleiben stehen, ersetzt werden nur die losen Wörter.
+let suchVTimer, suchVNr = 0;
+function suchVorschlaege() {
+  clearTimeout(suchVTimer);
+  suchVTimer = setTimeout(async () => {
+    const feld = $("#q"), box = $("#such-vorschlaege");
+    if (!feld || !box || document.activeElement !== feld) return;
+    const roh = feld.value, worte = sucheZerlegen(roh).worte.filter((w) => !/^[\d.,]+$/.test(w)); // Zahlen bleiben stehen
+    const wort = worte.join(" ");
+    if (wort.length < 2) { box.hidden = true; return; }
+    const nr = ++suchVNr;
+    let namen = [];
+    try { namen = await api("vorschlaege?" + qs({ q: wort })); } catch (_) { namen = []; }
+    if (nr !== suchVNr || feld.value !== roh) return; // weitergetippt
+    const zusammen = new Map();
+    for (const x of namen) {
+      const alt = zusammen.get(x.bezeichnung);
+      if (alt) alt.n += x.n; else zusammen.set(x.bezeichnung, { ...x });
+    }
+    const liste = [...zusammen.values()].filter((x) => x.bezeichnung.toLowerCase() !== wort).sort((a, b) => b.n - a.n).slice(0, 5);
+    const kats = S.meta.kategorien.filter((k) => !k.archiviert && k.name.toLowerCase().includes(wort)).slice(0, 2);
+    if (!liste.length && !kats.length) { box.hidden = true; return; }
+    box.innerHTML = `<div class="vorschlagsliste">${kats.map((k) => `<button type="button" data-kat="${k.id}"><span>${esc(k.icon)}</span><span>${esc(k.name)}</span><span class="rechts">Kategorie</span></button>`).join("")}${liste.map((x, i) => {
+      const k = kat(x.kategorie_id);
+      return `<button type="button" data-i="${i}"><span>${esc(k?.icon || "🔎")}</span><span>${esc(x.bezeichnung)}</span><span class="rechts">${x.n.toLocaleString("de-DE")}×</span></button>`;
+    }).join("")}</div>`;
+    box.hidden = false;
+    const ohneWorte = () => {
+      let rest = roh;
+      for (const w of worte) rest = rest.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), " ");
+      return rest.replace(/\s+/g, " ").trim();
+    };
+    const fertig = (q) => {
+      box.hidden = true; feld.value = q; feld.blur();
+      $("#q-weg").hidden = !q; S.suche.q = q; listeNeu();
+    };
+    // pointerdown, damit der Tipp vor dem Verlassen des Feldes ankommt
+    $$("button[data-i]", box).forEach((b) => b.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      fertig(`${ohneWorte()} "${liste[+b.dataset.i].bezeichnung}"`.trim());
+    }));
+    $$("button[data-kat]", box).forEach((b) => b.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      box.hidden = true; S.suche.kategorie = b.dataset.kat; S.suche.q = ohneWorte(); eintraegeAnsicht();
+    }));
+  }, 150);
+}
 // Gleiche Regeln wie auswertung.suche_zerlegen: Datum/Zeitraum/Monat, „Titel“ in Anführungszeichen, Rest Wörter
 function sucheZerlegen(q) {
-  const DAT = String.raw`(?:\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})|\d{1,2}[./]\d{4}|\d{4}-\d{2}(?:-\d{2})?)`;
+  const DAT = String.raw`(?:\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})|\d{1,2}[./]\d{4}|\d{4}-\d{2}(?:-\d{2})?|(?:19|20)\d{2})`; // … Jahr allein
   const ZR = new RegExp(String.raw`(?<![\w.])${DAT}(?:\s*(?:-|–|—|bis)\s*${DAT})?(?![\w.])`, "gi");
   const PH = /["„“”«»]([^"„“”«»]+)["„“”«»]/g;
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const spanne = (t) => {
     t = t.replace("/", ".");
+    if (/^\d{4}$/.test(t)) return [`${t}-01-01`, `${t}-12-31`];
     let j, m, tag;
     if (t.includes("-")) [j, m, tag] = t.split("-").map(Number);
     else { const x = t.split(".").map(Number); if (x.length === 3) [tag, m, j] = x; else [m, j] = x; if (j < 100) j += 2000; }

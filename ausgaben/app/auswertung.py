@@ -21,7 +21,7 @@ OHNE_EINNAHMEN = "(e.kategorie_id IS NULL OR e.kategorie_id NOT IN (SELECT id FR
 NUR_EINNAHMEN = "e.kategorie_id IN (SELECT id FROM kategorien WHERE einnahme=1)"
 
 
-_DATUM = r"(?:\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})|\d{1,2}[./]\d{4}|\d{4}-\d{2}(?:-\d{2})?)"
+_DATUM = r"(?:\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})|\d{1,2}[./]\d{4}|\d{4}-\d{2}(?:-\d{2})?|(?:19|20)\d{2})"  # … Jahr allein
 _ZEITRAUM = re.compile(rf"(?<![\w.]){_DATUM}(?:\s*(?:-|–|—|bis)\s*{_DATUM})?(?![\w.])", re.I)
 _PHRASE = re.compile(r'["„“”«»]([^"„“”«»]+)["„“”«»]')
 
@@ -29,6 +29,8 @@ _PHRASE = re.compile(r'["„“”«»]([^"„“”«»]+)["„“”«»]')
 def _tag_spanne(text):
     """'22.02.2023' → (2023-02-22, 2023-02-22); '02.2023' / '2023-02' → ganzer Monat; None wenn ungültig."""
     text = text.replace("/", ".")
+    if re.fullmatch(r"\d{4}", text):  # ganzes Jahr
+        return date(int(text), 1, 1), date(int(text), 12, 31)
     try:
         if "-" in text:
             teile = [int(x) for x in text.split("-")]

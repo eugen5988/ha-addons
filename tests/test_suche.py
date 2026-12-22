@@ -27,6 +27,10 @@ pruef("Deutsche Anführungszeichen", z("„Muster Laden“ 12,99")[2:] == (["Mus
 pruef("Betrag bleibt Betrag", z("12.50") == (None, None, [], ["12.50"], []))
 for q in ('22€', '"22€"', '22 €', '€22', '22,00 EUR', '„22€“'):
     pruef(f"Genauer Betrag: {q}", z(q) == (None, None, [], [], [22.0]))
+pruef("Jahr allein", z("2023 Wez") == ("2023-01-01", "2023-12-31", [], ["Wez"], []))
+pruef("Jahre als Zeitraum", z("2022 - 2023")[:2] == ("2022-01-01", "2023-12-31"))
+pruef("Datum bleibt Datum", z("22.02.2023")[:2] == ("2023-02-22", "2023-02-22") and z("2023-02")[:2] == ("2023-02-01", "2023-02-28"))
+pruef("Andere Zahlen bleiben Zahlen", z("1234")[3] == ["1234"] and z("2023€")[4] == [2023.0])
 pruef("Betrag mit Cent und Wort", z("Wez 12,50€") == (None, None, [], ["Wez"], [12.5]))
 pruef("Ungültiges Datum bleibt Text", z("31.02.2023")[:2] == (None, None))
 
