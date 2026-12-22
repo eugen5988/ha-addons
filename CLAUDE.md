@@ -48,7 +48,7 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   `GEHEIME_EINSTELLUNGEN` eintragen!
 - `kategorien.fix=1`: Kategorie zählt in „Fix & variabel“ immer als fix (`katFix` in `app.js`); Massenänderung über
   `POST /api/eintraege/kategorie` (Filter wie die Liste, Rückgängig per `vorher`)
-- Suche: `auswertung.suche_zerlegen` (Datum/Zeitraum/Monat, „Titel“ nur in der Bezeichnung, Rest Wörter/Betrag);
+- Suche: `auswertung.suche_zerlegen` (Datum/Zeitraum/Monat, „Titel“ nur in der Bezeichnung, „22€“ genauer Betrag, Rest Wörter/Betrag);
   gleiche Regeln offline in `sucheZerlegen` (`app.js`) – beide gleich halten
 - Filter „Herkunft“: `auswertung.HERKUNFT` (hand/csv/bank/tr/next; CSV = `quelle='bank'` mit `quelle_ref LIKE 'datei%'`),
   offline `herkunftPasst` in `app.js` – beide gleich halten
