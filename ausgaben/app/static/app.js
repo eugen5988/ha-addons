@@ -653,7 +653,7 @@ function eintragZeile(e, mitDatum = false) {
   const unter = [datumText, k ? k.name : "Ohne Kategorie", e.konto && e.konto !== "Altdaten (Next)" ? e.konto : "", e.datum.slice(11, 16) !== "00:00" ? e.datum.slice(11, 16) : ""].filter(Boolean).join(", ");
   return `<div class="wisch" data-id="${e.id}" data-offen="${e.offen ? 1 : 0}"><button class="wisch-offen" tabindex="-1"><span>${e.offen ? "Erledigt" : "Offen"}</span></button><button class="wisch-loeschen" tabindex="-1"><span>Löschen</span></button><button class="eintrag" data-id="${e.id}">
     <span class="ic" style="${icFarbe(k?.farbe || "#9AA3AE")}">${esc(k?.icon || "❔")}</span>
-    <span style="min-width:0"><span class="titel">${esc(e.bezeichnung || e.haendler_roh || "Ohne Bezeichnung")}${e.pruefen ? '<span class="marke pruefen">prüfen</span>' : ""}${e.offen ? '<span class="marke offen">offen</span>' : ""}</span>
+    <span style="min-width:0"><span class="titel"><span class="titel-text">${esc(e.bezeichnung || e.haendler_roh || "Ohne Bezeichnung")}</span>${e.pruefen ? '<span class="marke pruefen">prüfen</span>' : ""}${e.offen ? '<span class="marke offen">offen</span>' : ""}</span>
       <span class="unter">${esc(unter)}${e.notiz ? " – " + esc(e.notiz) : ""}</span></span>
     <span class="wert zahl ${gut ? "gut" : ""}">${gut ? "+" + geld(-(eigen(e) ?? 0)) : geld(eigen(e) ?? 0)}${geteilt(e) ? `<small>von ${geld(e.betrag_eur ?? e.betrag, e.betrag_eur != null ? "EUR" : e.waehrung)}</small>` : fremd ? `<small>${geld(e.betrag, e.waehrung)}</small>` : ""}${e.betrag_eur == null ? "<small>Kurs fehlt</small>" : ""}</span>
   </button></div>`;

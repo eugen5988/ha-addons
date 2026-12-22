@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.47.1
+
+- Einträge: Bei langen Namen wird jetzt der Name gekürzt – die Marken „prüfen“ und „offen“ bleiben immer sichtbar.
+
 ## 1.47.0
 
 - Mehr → Kategorien → „Nach Häufigkeit sortieren“: Die meistbenutzten Kategorien kommen nach vorne – in der Liste und beim Erfassen. Wahlweise nach den letzten 12 Monaten oder allen Einträgen; Ausgaben und Einnahmen je für sich, archivierte bleiben hinten.
