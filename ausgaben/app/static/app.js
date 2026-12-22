@@ -723,8 +723,9 @@ function listeKlicks(container, eintraege) {
 const WISCH_BREITE = 88;
 let wischOffen = null;
 const OFFEN_SCHWELLE = 90; // so weit nach rechts wischen, um „offen“ umzuschalten
+const wischInhalt = (w) => w.querySelector(".eintrag, .pruefkarte"); // Listenzeile oder Karte unter „Prüfen“
 function wischSetzen(w, x) {
-  w.querySelector(".eintrag").style.transform = x ? `translateX(${x}px)` : "";
+  wischInhalt(w).style.transform = x ? `translateX(${x}px)` : "";
   w.querySelector(".wisch-loeschen").style.width = Math.max(0, -x) + "px";
   const o = w.querySelector(".wisch-offen");
   if (o) { o.style.width = Math.max(0, x) + "px"; w.classList.toggle("bereit", x >= OFFEN_SCHWELLE); }
@@ -737,9 +738,10 @@ function wischSchliessen(w) {
 }
 function wischenAktivieren(container) {
   $$(".wisch", container).forEach((w) => {
-    const zeile = w.querySelector(".eintrag");
+    const zeile = wischInhalt(w);
+    const griff = zeile.querySelector(".oben") || zeile; // Karten nur oben wischbar: die Kategorien darunter scrollen selbst
     let x0 = 0, y0 = 0, dx = 0, richtung = null, basis = 0, langTimer = null;
-    zeile.addEventListener("touchstart", (ev) => {
+    griff.addEventListener("touchstart", (ev) => {
       if (S.auswahl) { richtung = "aus"; return; } // beim Markieren kein Wischen
       const t = ev.touches[0];
       x0 = t.clientX; y0 = t.clientY; dx = 0;
@@ -759,7 +761,7 @@ function wischenAktivieren(container) {
       w.querySelector(".wisch-loeschen").style.transition = "none";
       const o = w.querySelector(".wisch-offen"); if (o) o.style.transition = "none";
     }, { passive: true });
-    zeile.addEventListener("touchmove", (ev) => {
+    griff.addEventListener("touchmove", (ev) => {
       const t = ev.touches[0], mx = t.clientX - x0, my = t.clientY - y0;
       if (!richtung) {
         if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
@@ -788,8 +790,8 @@ function wischenAktivieren(container) {
       else if (dx < -WISCH_BREITE / 2) { wischSetzen(w, -WISCH_BREITE); w.classList.add("offen"); wischOffen = w; }
       else wischSchliessen(w);
     };
-    zeile.addEventListener("touchend", ende);
-    zeile.addEventListener("touchcancel", ende);
+    griff.addEventListener("touchend", ende);
+    griff.addEventListener("touchcancel", ende);
     w.querySelector(".wisch-loeschen").onclick = (ev) => { ev.stopPropagation(); wischLoeschen(w); };
   });
 }
@@ -826,6 +828,13 @@ async function wischLoeschen(w) {
   requestAnimationFrame(() => w.classList.add("weg"));
   wischOffen = null;
   toast("Eintrag gelöscht");
+  if (w.classList.contains("wisch-karte")) { // Prüfen: nur die Karte entfernen, Liste und Position bleiben
+    bestandBald();
+    S._zweiJahre = S._zehnJahre = null;
+    setTimeout(() => pruefErledigt(w), 320);
+    metaLaden().catch(() => {});
+    return;
+  }
   setTimeout(async () => { try { await metaLaden(); neuZeichnen(); } catch (_) { /* egal */ } }, 320);
 }
 
@@ -1331,48 +1340,123 @@ function offeneAnzeigen() {
   Object.assign(S.suche, { q: "", kategorie: "", konto: "", pruefen: false, offen: true, von: "", bis: "" });
   tabWechseln("eintraege");
 }
-async function pruefenAnsicht() {
+const PRUEF_SEITE = 300;
+const pruefUrl = (sort, limit, offset = 0) => `eintraege?pruefen=1&limit=${limit}&sortierung=${sort === "neu" ? "" : sort}${offset ? `&offset=${offset}` : ""}`;
+const pruefName = (e) => (e.bezeichnung || e.haendler_roh || "").toLowerCase();
+async function pruefenAnsicht(vonVorn = false) {
   const y = seitenwechsel("pruefen");
   S.tab = "pruefen";
   $$(".tabs [data-tab]").forEach((b) => b.classList.toggle("aktiv", b.dataset.tab === "uebersicht"));
   let sort = "haeufig";
   try { sort = localStorage.getItem("ausgaben_pruefen_sort") || "haeufig"; } catch (_) { /* egal */ }
-  const r = await api(`eintraege?pruefen=1&limit=300&sortierung=${sort === "neu" ? "" : sort}`);
-  const kats = S.meta.kategorien.filter((k) => !k.archiviert && !k.einnahme);
+  // Neu gezeichnet (z. B. nach dem Bearbeiten): gleich viele Karten wie vorher, sonst springt die Liste
+  const limit = vonVorn || y === 0 ? PRUEF_SEITE : Math.min(2000, Math.max(PRUEF_SEITE, S.pruef?.eintraege.length || 0));
+  const r = await api(pruefUrl(sort, limit));
+  S.pruef = { sort, eintraege: r.eintraege, anzahl: r.anzahl };
   const SORT = [["haeufig", "Häufigste Namen"], ["neu", "Neueste"], ["betrag", "Höchster Betrag"]];
   ansicht.innerHTML = `<div class="kopf"><button class="rund" id="zurueck" aria-label="Zurück">‹</button><h1>Prüfen</h1>
       ${r.anzahl ? '<button class="knopf zweit klein" id="alle-ok">Alle bestätigen</button>' : ""}</div>
-    <p class="leise" style="margin:0 4px 8px;font-size:14px">Automatisch erkannte Ausgaben, bei denen Kategorie oder Bezeichnung unsicher ist. Tippe auf eine Kategorie zum Bestätigen oder auf den Eintrag für Details.</p>
+    <p class="leise" style="margin:0 4px 8px;font-size:14px">Automatisch erkannte Ausgaben, bei denen Kategorie oder Bezeichnung unsicher ist. Tippe auf eine Kategorie zum Bestätigen oder auf den Eintrag für Details. Zum Löschen oben auf der Karte nach links wischen.</p>
     ${r.anzahl > 1 ? `<div class="chips" style="margin:0 0 10px">${SORT.map(([w, t]) => `<button class="chip ${w === sort ? "aktiv" : ""}" data-sort="${w}">${t}</button>`).join("")}</div>` : ""}
-    ${r.eintraege.map((e) => {
-      const k = kat(e.kategorie_id);
-      return `<div class="pruefkarte" data-id="${e.id}">
+    <div id="pruef-liste"></div>
+    <div id="pruef-ende" style="text-align:center;margin:16px 0" hidden><p class="leise" id="pruef-stand" style="margin:0 0 8px;font-size:14px"></p>
+      <button class="knopf zweit" id="pruef-mehr">Weitere laden</button></div>`;
+  $("#zurueck").onclick = () => tabWechseln("uebersicht");
+  $$("[data-sort]").forEach((b) => (b.onclick = () => {
+    try { localStorage.setItem("ausgaben_pruefen_sort", b.dataset.sort); } catch (_) { /* egal */ }
+    pruefenAnsicht(true).then(() => scrollSetzen(0));
+  }));
+  $("#alle-ok")?.addEventListener("click", async () => { await api("pruefen/alle_bestaetigen", { method: "POST", body: {} }); await metaLaden(); toast("Alle bestätigt"); pruefenAnsicht(); });
+  $("#pruef-mehr").onclick = pruefNachladen;
+  pruefKarten(r.eintraege);
+  pruefStand();
+  scrollSetzen(y);
+  if (y === 0 && SEITEN.stapel.length) hereinschieben();
+}
+function pruefKarten(eintraege) {
+  const kats = S.meta.kategorien.filter((k) => !k.archiviert && !k.einnahme);
+  const div = document.createElement("div");
+  div.innerHTML = eintraege.map((e) => {
+    const k = kat(e.kategorie_id);
+    return `<div class="wisch wisch-karte" data-id="${e.id}"><button class="wisch-loeschen" tabindex="-1"><span>Löschen</span></button><div class="pruefkarte">
         <div class="oben"><div style="min-width:0"><div class="titel"><b>${esc(e.bezeichnung || e.haendler_roh)}</b></div>
           <div class="roh">${e.gleiche > 1 ? `<span class="marke gleich">${e.gleiche}×</span> ` : ""}${e.haendler_roh && e.haendler_roh !== e.bezeichnung ? esc(e.haendler_roh) + ", " : ""}${tagLabel(e.datum)} ${e.datum.slice(11, 16)}${e.ki_sicherheit != null ? `, ${Math.round(e.ki_sicherheit * 100)} % sicher` : ""}</div></div>
           <div class="wert zahl"><b>${geld(e.betrag, e.waehrung)}</b></div></div>
         <div class="chips">${k ? `<button class="chip vorschlag" data-k="${k.id}">✓ ${esc(k.icon)} ${esc(k.name)}</button>` : ""}
           ${kats.filter((x) => x.id !== k?.id).map((x) => `<button class="chip" data-k="${x.id}">${esc(x.icon)} ${esc(x.name)}</button>`).join("")}</div>
-      </div>`;
-    }).join("") || '<div class="leer">Alles erledigt. Neue unsichere Umsätze erscheinen hier automatisch.</div>'}`;
-  $("#zurueck").onclick = () => tabWechseln("uebersicht");
-  $$("[data-sort]").forEach((b) => (b.onclick = () => {
-    try { localStorage.setItem("ausgaben_pruefen_sort", b.dataset.sort); } catch (_) { /* egal */ }
-    pruefenAnsicht().then(() => scrollSetzen(0));
-  }));
-  $("#alle-ok")?.addEventListener("click", async () => { await api("pruefen/alle_bestaetigen", { method: "POST", body: {} }); await metaLaden(); toast("Alle bestätigt"); pruefenAnsicht(); });
-  $$(".pruefkarte").forEach((karte) => {
-    const e = r.eintraege.find((x) => x.id === +karte.dataset.id);
-    $(".oben", karte).onclick = () => erfassen(e);
-    $$(".chip", karte).forEach((b) => (b.onclick = async () => {
+      </div></div>`;
+  }).join("");
+  const jeId = new Map(eintraege.map((e) => [e.id, e]));
+  $$(".wisch-karte", div).forEach((w) => {
+    const e = jeId.get(+w.dataset.id);
+    const warGewischt = () => {
+      if (!w.dataset.gewischt && !w.classList.contains("offen")) return false;
+      wischSchliessen(w);
+      return true;
+    };
+    $(".oben", w).onclick = () => { if (!warGewischt()) erfassen(e); };
+    $$(".chip", w).forEach((b) => (b.onclick = async () => {
+      if (warGewischt()) return;
       if (+b.dataset.k === e.kategorie_id) await api(`eintraege/${e.id}/bestaetigen`, { method: "POST" });
       else await api(`eintraege/${e.id}`, { method: "PUT", body: { kategorie_id: +b.dataset.k } });
-      karte.remove();
       S.meta.kennzahlen.pruefen = Math.max(0, S.meta.kennzahlen.pruefen - 1);
       toast(`${e.bezeichnung || e.haendler_roh}: ${kat(+b.dataset.k)?.name}`);
+      pruefErledigt(w);
     }));
   });
-  scrollSetzen(y);
-  if (y === 0 && SEITEN.stapel.length) hereinschieben();
+  wischenAktivieren(div);
+  $("#pruef-liste").append(...div.childNodes);
+}
+// Karte bestätigt oder gelöscht: entfernen, Zähler („3×“, „300 von 1.800“) anpassen
+function pruefErledigt(w) {
+  const p = S.pruef, id = +w.dataset.id;
+  const e = p?.eintraege.find((x) => x.id === id);
+  if (!w.isConnected || !e) { w.remove(); return; } // Seite inzwischen neu gezeichnet oder verlassen
+  w.remove();
+  p.eintraege = p.eintraege.filter((x) => x !== e);
+  p.anzahl = Math.max(0, p.anzahl - 1);
+  if (e.gleiche > 1) p.eintraege.forEach((x) => {
+    if (!x.gleiche || pruefName(x) !== pruefName(e)) return;
+    x.gleiche--;
+    const m = $(`#pruef-liste .wisch-karte[data-id="${x.id}"] .marke.gleich`);
+    if (m) { if (x.gleiche > 1) m.textContent = `${x.gleiche}×`; else m.remove(); }
+  });
+  pruefStand();
+  if (!p.eintraege.length && p.anzahl) pruefNachladen();
+}
+function pruefStand() {
+  const { eintraege, anzahl } = S.pruef, z = (n) => n.toLocaleString("de-DE");
+  $("#pruef-ende").hidden = eintraege.length >= anzahl;
+  $("#pruef-stand").textContent = `${z(eintraege.length)} von ${z(anzahl)} angezeigt`;
+  $("#pruef-mehr").textContent = `Weitere ${z(Math.min(PRUEF_SEITE, anzahl - eintraege.length))} laden`;
+  if (!anzahl) $("#pruef-liste").innerHTML = '<div class="leer">Alles erledigt. Neue unsichere Umsätze erscheinen hier automatisch.</div>';
+}
+async function pruefNachladen() {
+  const p = S.pruef, knopf = $("#pruef-mehr");
+  if (!p || p.laedt) return;
+  p.laedt = true;
+  if (knopf) knopf.disabled = true;
+  try {
+    // Erledigte Karten fehlen auch auf dem Server, darum zählt der Versatz nur die noch sichtbaren. Hat sich die
+    // Reihenfolge verschoben und die Seite bringt nichts Neues, einmal von vorn nach übersprungenen suchen.
+    let offset = p.eintraege.length, vonVorn = offset === 0, neu = [], r;
+    for (;;) {
+      r = await api(pruefUrl(p.sort, PRUEF_SEITE, offset));
+      const da = new Set(p.eintraege.map((e) => e.id));
+      neu = r.eintraege.filter((e) => !da.has(e.id));
+      if (neu.length) break;
+      offset += r.eintraege.length;
+      if (r.eintraege.length && offset < r.anzahl) continue;
+      if (vonVorn) break;
+      vonVorn = true; offset = 0;
+    }
+    if (S.pruef !== p || !$("#pruef-liste")) return; // inzwischen neu gezeichnet oder verlassen
+    p.eintraege.push(...neu);
+    p.anzahl = neu.length ? r.anzahl : p.eintraege.length;
+    pruefKarten(neu);
+    pruefStand();
+  } catch (err) { toast(err.message); }
+  finally { p.laedt = false; if (knopf) knopf.disabled = false; }
 }
 
 // ---------------------------------------------------------------- Erfassen / Bearbeiten

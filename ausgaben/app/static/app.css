@@ -163,6 +163,11 @@ button { cursor: pointer; }
 
 /* ---------- Pruefen-Karten ---------- */
 .pruefkarte { background: var(--flaeche); border-radius: var(--radius); padding: 12px 14px; margin: 10px 0; }
+/* Karte zum Wischen (Prüfen): der Rahmen hat Abstand und Rundung, die Karte gleitet darin */
+.wisch.wisch-karte { margin: 10px 0; border-radius: var(--radius); border-top: 0; }
+.wisch-karte .pruefkarte { position: relative; z-index: 1; margin: 0; transition: transform .22s ease; }
+.wisch-karte .oben { touch-action: pan-y; }
+.wisch-karte.weg { margin: 0; transition: height .28s ease, margin .28s ease; }
 .pruefkarte .oben { display: flex; justify-content: space-between; gap: 10px; }
 .pruefkarte .roh { font-size: 12.5px; color: var(--leise); }
 .chips { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0 2px; scrollbar-width: none; }

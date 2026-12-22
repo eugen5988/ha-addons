@@ -228,7 +228,7 @@ def eintraege(request: Request):
     reihenfolge = "e.datum ASC, e.id ASC" if p.get("sortierung") == "alt" else "e.datum DESC, e.id DESC"
     basis = auswertung.BASIS_SELECT
     if p.get("sortierung") == "betrag":
-        reihenfolge = f"{auswertung.BETRAG} DESC"
+        reihenfolge = f"{auswertung.BETRAG} DESC, e.datum DESC, e.id DESC"  # eindeutig, sonst fehlt beim Nachladen etwas
     elif p.get("sortierung") == "haeufig":
         # gleiche Namen zusammen, die häufigsten zuerst (gezählt über alle Treffer, nicht nur die Seite)
         name = "LOWER(COALESCE(NULLIF(e.bezeichnung, ''), e.haendler_roh, ''))"
