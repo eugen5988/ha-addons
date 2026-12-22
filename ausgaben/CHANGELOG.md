@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.50.0
+
+- Prüfen: Sortierung wählbar – „Häufigste Namen“ (Standard), „Neueste“ oder „Höchster Betrag“. Bei „Häufigste Namen“ stehen gleiche Einträge zusammen, die häufigsten oben; die Marke „3×“ zeigt, wie viele es davon zu prüfen gibt. Die Wahl bleibt gespeichert.
+
 ## 1.49.0
 
 - Suche mit Vorschlägen: Beim Tippen erscheinen frühere Namen (mit Anzahl) und passende Kategorien unter dem Suchfeld – wie beim Erfassen. Ein Tipp auf einen Namen sucht genau diesen Titel („"ADAC Auslandsversicherung"“), ein Tipp auf eine Kategorie setzt den Kategorie-Filter. Datum, Betrag und Jahr im Suchtext bleiben dabei stehen.

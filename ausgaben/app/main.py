@@ -226,9 +226,15 @@ def eintraege(request: Request):
     limit = min(int(p.get("limit", 200)), 2000)
     offset = int(p.get("offset", 0))
     reihenfolge = "e.datum ASC, e.id ASC" if p.get("sortierung") == "alt" else "e.datum DESC, e.id DESC"
+    basis = auswertung.BASIS_SELECT
     if p.get("sortierung") == "betrag":
         reihenfolge = f"{auswertung.BETRAG} DESC"
-    zeilen = db.q(auswertung.BASIS_SELECT + f"WHERE {where} ORDER BY {reihenfolge} LIMIT ? OFFSET ?",
+    elif p.get("sortierung") == "haeufig":
+        # gleiche Namen zusammen, die häufigsten zuerst (gezählt über alle Treffer, nicht nur die Seite)
+        name = "LOWER(COALESCE(NULLIF(e.bezeichnung, ''), e.haendler_roh, ''))"
+        basis = basis.replace("SELECT ", f"SELECT COUNT(*) OVER (PARTITION BY {name}) gleiche, ", 1)
+        reihenfolge = f"gleiche DESC, {name}, e.datum DESC, e.id DESC"
+    zeilen = db.q(basis + f"WHERE {where} ORDER BY {reihenfolge} LIMIT ? OFFSET ?",
                   args + [limit, offset])
     # Summe = Ausgaben; Einnahmen getrennt (außer es ist ausdrücklich eine Einnahme-Kategorie gefiltert)
     nur_ausgaben = "" if p.get("kategorie") else f" AND {auswertung.OHNE_EINNAHMEN}"

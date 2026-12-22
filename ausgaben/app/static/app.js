@@ -1335,22 +1335,30 @@ async function pruefenAnsicht() {
   const y = seitenwechsel("pruefen");
   S.tab = "pruefen";
   $$(".tabs [data-tab]").forEach((b) => b.classList.toggle("aktiv", b.dataset.tab === "uebersicht"));
-  const r = await api("eintraege?pruefen=1&limit=300");
+  let sort = "haeufig";
+  try { sort = localStorage.getItem("ausgaben_pruefen_sort") || "haeufig"; } catch (_) { /* egal */ }
+  const r = await api(`eintraege?pruefen=1&limit=300&sortierung=${sort === "neu" ? "" : sort}`);
   const kats = S.meta.kategorien.filter((k) => !k.archiviert && !k.einnahme);
+  const SORT = [["haeufig", "Häufigste Namen"], ["neu", "Neueste"], ["betrag", "Höchster Betrag"]];
   ansicht.innerHTML = `<div class="kopf"><button class="rund" id="zurueck" aria-label="Zurück">‹</button><h1>Prüfen</h1>
       ${r.anzahl ? '<button class="knopf zweit klein" id="alle-ok">Alle bestätigen</button>' : ""}</div>
     <p class="leise" style="margin:0 4px 8px;font-size:14px">Automatisch erkannte Ausgaben, bei denen Kategorie oder Bezeichnung unsicher ist. Tippe auf eine Kategorie zum Bestätigen oder auf den Eintrag für Details.</p>
+    ${r.anzahl > 1 ? `<div class="chips" style="margin:0 0 10px">${SORT.map(([w, t]) => `<button class="chip ${w === sort ? "aktiv" : ""}" data-sort="${w}">${t}</button>`).join("")}</div>` : ""}
     ${r.eintraege.map((e) => {
       const k = kat(e.kategorie_id);
       return `<div class="pruefkarte" data-id="${e.id}">
         <div class="oben"><div style="min-width:0"><div class="titel"><b>${esc(e.bezeichnung || e.haendler_roh)}</b></div>
-          <div class="roh">${e.haendler_roh && e.haendler_roh !== e.bezeichnung ? esc(e.haendler_roh) + ", " : ""}${tagLabel(e.datum)} ${e.datum.slice(11, 16)}${e.ki_sicherheit != null ? `, ${Math.round(e.ki_sicherheit * 100)} % sicher` : ""}</div></div>
+          <div class="roh">${e.gleiche > 1 ? `<span class="marke gleich">${e.gleiche}×</span> ` : ""}${e.haendler_roh && e.haendler_roh !== e.bezeichnung ? esc(e.haendler_roh) + ", " : ""}${tagLabel(e.datum)} ${e.datum.slice(11, 16)}${e.ki_sicherheit != null ? `, ${Math.round(e.ki_sicherheit * 100)} % sicher` : ""}</div></div>
           <div class="wert zahl"><b>${geld(e.betrag, e.waehrung)}</b></div></div>
         <div class="chips">${k ? `<button class="chip vorschlag" data-k="${k.id}">✓ ${esc(k.icon)} ${esc(k.name)}</button>` : ""}
           ${kats.filter((x) => x.id !== k?.id).map((x) => `<button class="chip" data-k="${x.id}">${esc(x.icon)} ${esc(x.name)}</button>`).join("")}</div>
       </div>`;
     }).join("") || '<div class="leer">Alles erledigt. Neue unsichere Umsätze erscheinen hier automatisch.</div>'}`;
   $("#zurueck").onclick = () => tabWechseln("uebersicht");
+  $$("[data-sort]").forEach((b) => (b.onclick = () => {
+    try { localStorage.setItem("ausgaben_pruefen_sort", b.dataset.sort); } catch (_) { /* egal */ }
+    pruefenAnsicht().then(() => scrollSetzen(0));
+  }));
   $("#alle-ok")?.addEventListener("click", async () => { await api("pruefen/alle_bestaetigen", { method: "POST", body: {} }); await metaLaden(); toast("Alle bestätigt"); pruefenAnsicht(); });
   $$(".pruefkarte").forEach((karte) => {
     const e = r.eintraege.find((x) => x.id === +karte.dataset.id);
