@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.51.0
+
+- Prüfen: Einträge lassen sich jetzt löschen – oben auf der Karte nach links wischen (kurz zeigt „Löschen“, ganz durchwischen löscht sofort). Die Liste bleibt dabei an ihrer Stelle.
+- Prüfen: Es werden nicht mehr nur die ersten 300 Einträge gezeigt. Unten steht „300 von 1.800 angezeigt“ mit „Weitere laden“.
+- Prüfen: Nach dem Bearbeiten bleiben alle nachgeladenen Einträge stehen; die Marke „3×“ zählt beim Bestätigen und Löschen mit.
+
 ## 1.50.0
 
 - Prüfen: Sortierung wählbar – „Häufigste Namen“ (Standard), „Neueste“ oder „Höchster Betrag“. Bei „Häufigste Namen“ stehen gleiche Einträge zusammen, die häufigsten oben; die Marke „3×“ zeigt, wie viele es davon zu prüfen gibt. Die Wahl bleibt gespeichert.
