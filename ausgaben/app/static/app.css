@@ -172,6 +172,8 @@ button { cursor: pointer; }
 .pruefkarte .roh { font-size: 12.5px; color: var(--leise); }
 .chips { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0 2px; scrollbar-width: none; }
 .chips::-webkit-scrollbar { display: none; }
+/* Am Rechner (Maus/Trackpad) lässt sich die Reihe schlecht seitlich schieben: dort umbrechen statt scrollen */
+@media (hover: hover) and (pointer: fine) { .chips { flex-wrap: wrap; overflow-x: visible; } }
 .chip { flex: none; border: 1px solid var(--linie); background: var(--flaeche); border-radius: 18px;
   padding: 6px 11px; font-size: 13.5px; white-space: nowrap; }
 .chip.aktiv { background: var(--tinte); color: var(--grund); border-color: var(--tinte); }

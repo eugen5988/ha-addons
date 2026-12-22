@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.51.3
+
+- Am Rechner (Maus/Trackpad) brechen die Filter-Knöpfe jetzt in eine zweite Zeile um, statt seitlich weiterzulaufen – so sind alle Filter erreichbar. Auf dem iPhone bleibt die wischbare Reihe.
+
 ## 1.51.2
 
 - Einträge: Suche und Filter (Kategorie, Konto, Herkunft, Zu prüfen, Zeitraum, Sortierung) bleiben nach dem Neuladen der Seite erhalten – für 2 Stunden, danach startet die Liste wieder ohne Filter. „Filter zurücksetzen“ leert sie sofort.
