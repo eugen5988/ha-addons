@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.51.2
+
+- Einträge: Suche und Filter (Kategorie, Konto, Herkunft, Zu prüfen, Zeitraum, Sortierung) bleiben nach dem Neuladen der Seite erhalten – für 2 Stunden, danach startet die Liste wieder ohne Filter. „Filter zurücksetzen“ leert sie sofort.
+
 ## 1.51.1
 
 - Übersicht: Beim Antippen einer Kategorie im farbigen Balken bleibt die Seite an ihrer Stelle, statt nach oben zu springen.
