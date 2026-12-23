@@ -13,7 +13,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import aktualisierung, anteile, auswertung, beleg, db, diagnose, tls, export, fints_sync, kategorisierung, ki_nutzung, logos, monatsbericht, next_import, tr_sync, waehrung
+from . import aktualisierung, anteile, auswertung, beleg, db, diagnose, tls, export, fints_sync, kategorisierung, ki_nutzung, logos, monatsbericht, next_import, sprache, tr_sync, waehrung
 from .einstellungen import optionen
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -819,6 +819,35 @@ def einstellungen_speichern(d: dict = Body(...)):
 
 
 # ---------------------------------------------------------------- Monatsbericht
+
+@app.get("/api/sprache")
+def sprache_lesen(neu: int = 0):
+    """Gibt es in Home Assistant eine deutsche Spracherkennung?"""
+    try:
+        return {"erkennung": sprache.erkennung(neu=bool(neu))}
+    except Exception as e:  # noqa: BLE001 - dann eben Browser oder Tastatur
+        log.info("Spracherkennung in HA nicht abfragbar: %s", e)
+        return {"erkennung": None}
+
+
+@app.post("/api/sprache")
+async def sprache_umwandeln(request: Request):
+    """Rohes PCM (16 kHz, 16 Bit, mono) → {"text"}."""
+    pcm = b""
+    async for teil in request.stream():
+        pcm += teil
+        if len(pcm) > sprache.MAX_BYTES:
+            raise HTTPException(413, "Aufnahme zu lang")
+    if len(pcm) < 3200 or len(pcm) % 2:
+        raise HTTPException(422, "Keine brauchbare Aufnahme")
+    try:
+        return {"text": await asyncio.to_thread(sprache.umwandeln, pcm)}
+    except LookupError as e:
+        raise HTTPException(409, str(e))
+    except Exception as e:  # noqa: BLE001
+        log.warning("Spracherkennung fehlgeschlagen: %s", e)
+        raise HTTPException(503, "Spracherkennung in Home Assistant hat nicht geantwortet")
+
 
 @app.get("/api/monatsbericht")
 def monatsbericht_lesen(monat: str = ""):

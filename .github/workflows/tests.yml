@@ -28,3 +28,4 @@ jobs:
       - run: python tests/test_markieren.py
       - run: python tests/test_anteil_ha.py
       - run: python tests/test_monatsbericht.py
+      - run: python tests/test_sprache.py

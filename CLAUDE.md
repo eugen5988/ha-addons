@@ -64,7 +64,9 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - Drück-Feedback wie in iOS: `druckFeedback()` in `app.js` setzt `.gedrueckt`/`.losgelassen` auf Knöpfe; das Aussehen je
   Knopfart (Listenzeile grau, Textknopf blass, Kachel gibt nach) steht in `app.css` unter „Drück-Feedback“ – neue
   Listen- oder Kachel-Klassen dort ergänzen
-- Spracheingabe: `spracheingabe()` (Web Speech API, sonst Tastatur-Mikrofon); `gesprochenLesen()` macht aus „12 Euro 50“ einen
+- `sprache.py` – Spracherkennung über HA (`stt.*`, `GET/POST /api/sprache`, rohes PCM 16 kHz); Ton nie speichern
+- Spracheingabe: `spracheingabe()` in `app.js`: HA (`spracheUeberHa`, eigene Aufnahme) → Browser (iOS nur einmal je App-Start,
+  WebKit 321436) → Tastatur-Mikrofon; `gesprochenLesen()` macht aus „12 Euro 50“ einen
   Betrag und läuft vor jeder Schnelleingabe (`schnellLesen`)
 - Tesla-Browser: `leertasteFuerTesla()` in `app.js` blendet im fokussierten Textfeld den Knopf `#leertaste` ein (`IST_TESLA`)
 - Scrollposition beim Zurück: `seitenwechsel(schluessel)` + `scrollSetzen(y)` in `app.js` (Stapel `SEITEN`); neue Seiten,
@@ -109,6 +111,7 @@ python tests/test_suche.py
 python tests/test_markieren.py
 python tests/test_anteil_ha.py
 python tests/test_monatsbericht.py
+python tests/test_sprache.py
 python tests/test_whatsapp_archiv.py
 ```
 
