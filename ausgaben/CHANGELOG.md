@@ -1,8 +1,12 @@
 # Changelog
 
+## 1.53.3
+
+- Nur Text: Hinweis zu gescannten Kassenbons in den Änderungen von 1.53.2 berichtigt.
+
 ## 1.53.2
 
-- Neue Einträge von Hand (auch per Sprache) stehen immer auf „Bargeld“ – bisher merkte sich die App das zuletzt benutzte Konto. Im Eintrag lässt sich das Konto weiter ändern; beim Kassenbon-Scan zählt die erkannte Zahlungsart.
+- Neue Einträge von Hand (auch per Sprache) stehen immer auf „Bargeld“ – bisher merkte sich die App das zuletzt benutzte Konto. Im Eintrag lässt sich das Konto weiter ändern. Das gilt auch für gescannte Kassenbons.
 
 ## 1.53.1
 
