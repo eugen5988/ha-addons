@@ -112,6 +112,7 @@ python tests/test_markieren.py
 python tests/test_anteil_ha.py
 python tests/test_monatsbericht.py
 python tests/test_sprache.py
+node tests/test_gesprochen.js
 python tests/test_whatsapp_archiv.py
 ```
 

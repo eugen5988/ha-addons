@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.54.1
+
+- Spracheingabe versteht Beträge auch als Wörter mit Komma: „Weihnachtsmarkt siebzehn Komma fünf“ wird zu 17,50 €. Ebenso „siebzehn fünfzig“, „fünf“ ohne „Euro“, „zweihundertfünfzig“ und „Zwölf Euro fünfzig Fleischerei“
+- Der Punkt am Satzende landet nicht mehr in der Bezeichnung
+
 ## 1.54.0
 
 - Spracheingabe über Home Assistant: Ist dort eine Spracherkennung mit Deutsch eingerichtet (z. B. das Whisper-Add-on), nimmt die App selbst auf und Home Assistant wandelt in Text um. Das umgeht den iPhone-Fehler, durch den nach der ersten Aufnahme nichts mehr erkannt wurde
