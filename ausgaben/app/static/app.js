@@ -360,26 +360,42 @@ async function metaLaden() {
     }
   }
   const d = S.meta.darstellung;
-  if (d && (d.design !== S.design.id || d.modus !== S.design.modus)) designAnwenden(d.design, d.modus);
+  if (d?.farben) S.design.farben = d.farben;
+  if (d && (d.design !== S.design.id || d.modus !== S.design.modus || (d.layout || "klassisch") !== S.design.layout)) designAnwenden(d.design, d.modus, d.layout);
   return S.meta;
 }
 
 // ---------------------------------------------------------------- Design
-const DESIGNS = {"salbei":{"name":"Salbei","hell":{"grund":"#F3F5F4","flaeche":"#FFFFFF","flaeche-2":"#E9EEEC","tinte":"#16201C","leise":"#66736D","linie":"#DCE3E0","akzent":"#1E6B52","akzent-zart":"#DCEDE6","pruefen":"#A3461F","pruefen-zart":"#F6E4DA","gutschrift":"#2E7D5B","auf-akzent":"#FFFFFF"},"dunkel":{"grund":"#0F1513","flaeche":"#18201D","flaeche-2":"#212B27","tinte":"#E8EEEB","leise":"#93A39B","linie":"#2A3531","akzent":"#5CC29A","akzent-zart":"#1D3A2F","pruefen":"#F08A5D","pruefen-zart":"#3A2519","gutschrift":"#6FD0A4","auf-akzent":"#08130F"}},"ozean":{"name":"Ozean","hell":{"grund":"#F2F5F9","flaeche":"#FFFFFF","flaeche-2":"#E6ECF4","tinte":"#121C2B","leise":"#5F6B7C","linie":"#D9E1EC","akzent":"#1F5FAE","akzent-zart":"#DCE8F7","pruefen":"#A3461F","pruefen-zart":"#F7E3D9","gutschrift":"#2C7A57","auf-akzent":"#FFFFFF"},"dunkel":{"grund":"#0D131C","flaeche":"#161E2A","flaeche-2":"#1F2937","tinte":"#E6ECF4","leise":"#8E9BAE","linie":"#283343","akzent":"#6FA8F0","akzent-zart":"#1A2C46","pruefen":"#F08A5D","pruefen-zart":"#3A2519","gutschrift":"#6FD0A4","auf-akzent":"#0A1220"}},"nordlicht":{"name":"Nordlicht","hell":{"grund":"#F0F6F6","flaeche":"#FFFFFF","flaeche-2":"#E2EEEE","tinte":"#0F1F22","leise":"#56696C","linie":"#D3E3E4","akzent":"#0B6E77","akzent-zart":"#D3EEF0","pruefen":"#A3461F","pruefen-zart":"#F7E3D9","gutschrift":"#2E7D5B","auf-akzent":"#FFFFFF"},"dunkel":{"grund":"#0A1220","flaeche":"#111B2D","flaeche-2":"#18253A","tinte":"#E3EEF6","leise":"#8FA3B8","linie":"#22324A","akzent":"#3DD6C5","akzent-zart":"#123A44","pruefen":"#F08A5D","pruefen-zart":"#3A2519","gutschrift":"#7CE0A8","auf-akzent":"#04201F"}},"lavendel":{"name":"Lavendel","hell":{"grund":"#F5F3F9","flaeche":"#FFFFFF","flaeche-2":"#ECE8F4","tinte":"#1C1729","leise":"#6B6480","linie":"#E0DBEB","akzent":"#5B3FB0","akzent-zart":"#E6DFF7","pruefen":"#A3461F","pruefen-zart":"#F6E4DA","gutschrift":"#2E7D5B","auf-akzent":"#FFFFFF"},"dunkel":{"grund":"#120F1A","flaeche":"#1B1724","flaeche-2":"#25202F","tinte":"#ECE8F4","leise":"#9E97B2","linie":"#2F293B","akzent":"#A893F2","akzent-zart":"#2A2245","pruefen":"#F08A5D","pruefen-zart":"#3A2519","gutschrift":"#6FD0A4","auf-akzent":"#140C2A"}},"beere":{"name":"Beere","hell":{"grund":"#F7F2F4","flaeche":"#FFFFFF","flaeche-2":"#F0E6EA","tinte":"#241419","leise":"#7A626B","linie":"#E9DCE1","akzent":"#A3264F","akzent-zart":"#F6DDE6","pruefen":"#8C4C0D","pruefen-zart":"#F7E8D6","gutschrift":"#2E7D5B","auf-akzent":"#FFFFFF"},"dunkel":{"grund":"#170F12","flaeche":"#21161A","flaeche-2":"#2B1D23","tinte":"#F2E6EA","leise":"#A9939B","linie":"#362730","akzent":"#F07AA0","akzent-zart":"#3F1D2B","pruefen":"#F2A65A","pruefen-zart":"#3A2A17","gutschrift":"#6FD0A4","auf-akzent":"#1A0810"}},"koralle":{"name":"Koralle","hell":{"grund":"#FAF4F1","flaeche":"#FFFFFF","flaeche-2":"#F3E8E3","tinte":"#25150F","leise":"#7A6359","linie":"#EBDDD6","akzent":"#A83A22","akzent-zart":"#FBE0D8","pruefen":"#6E46B0","pruefen-zart":"#EDE3F7","gutschrift":"#2E7D5B","auf-akzent":"#FFFFFF"},"dunkel":{"grund":"#18110E","flaeche":"#221915","flaeche-2":"#2D211C","tinte":"#F5EAE5","leise":"#AE9990","linie":"#382A24","akzent":"#FF8A70","akzent-zart":"#46231A","pruefen":"#B69CF5","pruefen-zart":"#2C2341","gutschrift":"#6FD0A4","auf-akzent":"#2A0B04"}},"bernstein":{"name":"Bernstein","hell":{"grund":"#F8F5EF","flaeche":"#FFFFFF","flaeche-2":"#F0EADF","tinte":"#221B10","leise":"#75695A","linie":"#E6DECF","akzent":"#8F5400","akzent-zart":"#F6E7C8","pruefen":"#B23A3A","pruefen-zart":"#F6DCDC","gutschrift":"#2E7D5B","auf-akzent":"#FFFFFF"},"dunkel":{"grund":"#15120C","flaeche":"#1F1A12","flaeche-2":"#29231A","tinte":"#F3ECDF","leise":"#A89C88","linie":"#352D21","akzent":"#F2B544","akzent-zart":"#3C2E12","pruefen":"#F07A7A","pruefen-zart":"#3C1C1C","gutschrift":"#6FD0A4","auf-akzent":"#1E1404"}},"graphit":{"name":"Graphit","hell":{"grund":"#F4F4F5","flaeche":"#FFFFFF","flaeche-2":"#E9E9EB","tinte":"#18181B","leise":"#66666E","linie":"#DEDEE2","akzent":"#27272A","akzent-zart":"#E4E4E7","pruefen":"#AE3A09","pruefen-zart":"#FBE4D8","gutschrift":"#2E7D5B","auf-akzent":"#FFFFFF"},"dunkel":{"grund":"#0C0C0E","flaeche":"#17171A","flaeche-2":"#222226","tinte":"#ECECEE","leise":"#9A9AA3","linie":"#2C2C31","akzent":"#E8E8EB","akzent-zart":"#2A2A2F","pruefen":"#FB923C","pruefen-zart":"#3A2414","gutschrift":"#6FD0A4","auf-akzent":"#111113"}}};
+// Zwei Ebenen: das Layout („klassisch“ = app.css, „ios“ = zusätzlich ios.css, wirkt über html.ios) und die Farbe
+// (DESIGNS). Jedes Layout merkt sich seine Farbe. Gespeichert am Server (meta.darstellung) und im Gerät
+// (ausgaben_design), damit der Start ohne Aufblitzen klappt (Skript in index.html).
+const DESIGNS = {"salbei":{"name":"Salbei","hell":{"grund":"#F3F5F4","flaeche":"#FFFFFF","flaeche-2":"#E9EEEC","tinte":"#16201C","leise":"#66736D","linie":"#DCE3E0","akzent":"#1E6B52","akzent-zart":"#DCEDE6","pruefen":"#A3461F","pruefen-zart":"#F6E4DA","gutschrift":"#2E7D5B","auf-akzent":"#FFFFFF"},"dunkel":{"grund":"#0F1513","flaeche":"#18201D","flaeche-2":"#212B27","tinte":"#E8EEEB","leise":"#93A39B","linie":"#2A3531","akzent":"#5CC29A","akzent-zart":"#1D3A2F","pruefen":"#F08A5D","pruefen-zart":"#3A2519","gutschrift":"#6FD0A4","auf-akzent":"#08130F"}},"ozean":{"name":"Ozean","hell":{"grund":"#F2F5F9","flaeche":"#FFFFFF","flaeche-2":"#E6ECF4","tinte":"#121C2B","leise":"#5F6B7C","linie":"#D9E1EC","akzent":"#1F5FAE","akzent-zart":"#DCE8F7","pruefen":"#A3461F","pruefen-zart":"#F7E3D9","gutschrift":"#2C7A57","auf-akzent":"#FFFFFF"},"dunkel":{"grund":"#0D131C","flaeche":"#161E2A","flaeche-2":"#1F2937","tinte":"#E6ECF4","leise":"#8E9BAE","linie":"#283343","akzent":"#6FA8F0","akzent-zart":"#1A2C46","pruefen":"#F08A5D","pruefen-zart":"#3A2519","gutschrift":"#6FD0A4","auf-akzent":"#0A1220"}},"nordlicht":{"name":"Nordlicht","hell":{"grund":"#F0F6F6","flaeche":"#FFFFFF","flaeche-2":"#E2EEEE","tinte":"#0F1F22","leise":"#56696C","linie":"#D3E3E4","akzent":"#0B6E77","akzent-zart":"#D3EEF0","pruefen":"#A3461F","pruefen-zart":"#F7E3D9","gutschrift":"#2E7D5B","auf-akzent":"#FFFFFF"},"dunkel":{"grund":"#0A1220","flaeche":"#111B2D","flaeche-2":"#18253A","tinte":"#E3EEF6","leise":"#8FA3B8","linie":"#22324A","akzent":"#3DD6C5","akzent-zart":"#123A44","pruefen":"#F08A5D","pruefen-zart":"#3A2519","gutschrift":"#7CE0A8","auf-akzent":"#04201F"}},"lavendel":{"name":"Lavendel","hell":{"grund":"#F5F3F9","flaeche":"#FFFFFF","flaeche-2":"#ECE8F4","tinte":"#1C1729","leise":"#6B6480","linie":"#E0DBEB","akzent":"#5B3FB0","akzent-zart":"#E6DFF7","pruefen":"#A3461F","pruefen-zart":"#F6E4DA","gutschrift":"#2E7D5B","auf-akzent":"#FFFFFF"},"dunkel":{"grund":"#120F1A","flaeche":"#1B1724","flaeche-2":"#25202F","tinte":"#ECE8F4","leise":"#9E97B2","linie":"#2F293B","akzent":"#A893F2","akzent-zart":"#2A2245","pruefen":"#F08A5D","pruefen-zart":"#3A2519","gutschrift":"#6FD0A4","auf-akzent":"#140C2A"}},"beere":{"name":"Beere","hell":{"grund":"#F7F2F4","flaeche":"#FFFFFF","flaeche-2":"#F0E6EA","tinte":"#241419","leise":"#7A626B","linie":"#E9DCE1","akzent":"#A3264F","akzent-zart":"#F6DDE6","pruefen":"#8C4C0D","pruefen-zart":"#F7E8D6","gutschrift":"#2E7D5B","auf-akzent":"#FFFFFF"},"dunkel":{"grund":"#170F12","flaeche":"#21161A","flaeche-2":"#2B1D23","tinte":"#F2E6EA","leise":"#A9939B","linie":"#362730","akzent":"#F07AA0","akzent-zart":"#3F1D2B","pruefen":"#F2A65A","pruefen-zart":"#3A2A17","gutschrift":"#6FD0A4","auf-akzent":"#1A0810"}},"koralle":{"name":"Koralle","hell":{"grund":"#FAF4F1","flaeche":"#FFFFFF","flaeche-2":"#F3E8E3","tinte":"#25150F","leise":"#7A6359","linie":"#EBDDD6","akzent":"#A83A22","akzent-zart":"#FBE0D8","pruefen":"#6E46B0","pruefen-zart":"#EDE3F7","gutschrift":"#2E7D5B","auf-akzent":"#FFFFFF"},"dunkel":{"grund":"#18110E","flaeche":"#221915","flaeche-2":"#2D211C","tinte":"#F5EAE5","leise":"#AE9990","linie":"#382A24","akzent":"#FF8A70","akzent-zart":"#46231A","pruefen":"#B69CF5","pruefen-zart":"#2C2341","gutschrift":"#6FD0A4","auf-akzent":"#2A0B04"}},"bernstein":{"name":"Bernstein","hell":{"grund":"#F8F5EF","flaeche":"#FFFFFF","flaeche-2":"#F0EADF","tinte":"#221B10","leise":"#75695A","linie":"#E6DECF","akzent":"#8F5400","akzent-zart":"#F6E7C8","pruefen":"#B23A3A","pruefen-zart":"#F6DCDC","gutschrift":"#2E7D5B","auf-akzent":"#FFFFFF"},"dunkel":{"grund":"#15120C","flaeche":"#1F1A12","flaeche-2":"#29231A","tinte":"#F3ECDF","leise":"#A89C88","linie":"#352D21","akzent":"#F2B544","akzent-zart":"#3C2E12","pruefen":"#F07A7A","pruefen-zart":"#3C1C1C","gutschrift":"#6FD0A4","auf-akzent":"#1E1404"}},"graphit":{"name":"Graphit","hell":{"grund":"#F4F4F5","flaeche":"#FFFFFF","flaeche-2":"#E9E9EB","tinte":"#18181B","leise":"#66666E","linie":"#DEDEE2","akzent":"#27272A","akzent-zart":"#E4E4E7","pruefen":"#AE3A09","pruefen-zart":"#FBE4D8","gutschrift":"#2E7D5B","auf-akzent":"#FFFFFF"},"dunkel":{"grund":"#0C0C0E","flaeche":"#17171A","flaeche-2":"#222226","tinte":"#ECECEE","leise":"#9A9AA3","linie":"#2C2C31","akzent":"#E8E8EB","akzent-zart":"#2A2A2F","pruefen":"#FB923C","pruefen-zart":"#3A2414","gutschrift":"#6FD0A4","auf-akzent":"#111113"}},"system":{"name":"iOS-Blau","hell":{"grund":"#F2F2F7","flaeche":"#FFFFFF","flaeche-2":"#E8E8ED","tinte":"#000000","leise":"#6C6C70","linie":"#DADADF","akzent":"#0088FF","akzent-zart":"#DBEEFF","pruefen":"#C55300","pruefen-zart":"#FFEAD9","gutschrift":"#008932","auf-akzent":"#FFFFFF"},"dunkel":{"grund":"#000000","flaeche":"#1C1C1E","flaeche-2":"#2C2C2E","tinte":"#FFFFFF","leise":"#98989F","linie":"#3A3A3C","akzent":"#0091FF","akzent-zart":"#0A2C4A","pruefen":"#FF9230","pruefen-zart":"#3B2512","gutschrift":"#30D158","auf-akzent":"#FFFFFF"}}};
+const LAYOUTS = { klassisch: { name: "Klassisch", farbe: "salbei" }, ios: { name: "iOS", farbe: "system" } };
 const MODI = [["auto", "Automatisch"], ["hell", "Hell"], ["dunkel", "Dunkel"]];
 const dunkelAbfrage = matchMedia("(prefers-color-scheme: dark)");
-S.design = (() => { try { const d = JSON.parse(localStorage.getItem("ausgaben_design") || "null"); return { id: d?.id || "salbei", modus: d?.modus || "auto" }; } catch (_) { return { id: "salbei", modus: "auto" }; } })();
-function designAnwenden(id = S.design.id, modus = S.design.modus) {
-  if (!DESIGNS[id]) id = "salbei";
+S.design = (() => {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem("ausgaben_design") || "null"); } catch (_) { /* Standard */ }
+  return { id: d?.id || "salbei", modus: d?.modus || "auto", layout: LAYOUTS[d?.layout] ? d.layout : "klassisch", farben: d?.farben || {} };
+})();
+const istIos = () => S.design.layout === "ios";
+const istDunkel = (modus = S.design.modus) => modus === "dunkel" || (modus === "auto" && dunkelAbfrage.matches);
+const layoutFarbe = (layout) => (DESIGNS[S.design.farben[layout]] ? S.design.farben[layout] : LAYOUTS[layout].farbe);
+function designAnwenden(id = S.design.id, modus = S.design.modus, layout = S.design.layout) {
+  if (!LAYOUTS[layout]) layout = "klassisch";
+  if (!DESIGNS[id]) id = LAYOUTS[layout].farbe;
   if (!MODI.some(([m]) => m === modus)) modus = "auto";
-  S.design = { id, modus };
-  const dunkel = modus === "dunkel" || (modus === "auto" && dunkelAbfrage.matches);
+  const farben = { ...S.design.farben, [layout]: id };
+  S.design = { id, modus, layout, farben };
+  const dunkel = istDunkel();
   const v = DESIGNS[id][dunkel ? "dunkel" : "hell"];
-  const st = document.documentElement.style;
+  const wurzel = document.documentElement, st = wurzel.style;
+  wurzel.classList.toggle("ios", layout === "ios");
+  wurzel.classList.toggle("dunkel", dunkel);
   for (const [k, w] of Object.entries(v)) st.setProperty("--" + k, w);
   st.colorScheme = dunkel ? "dark" : "light";
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { m.removeAttribute("media"); m.content = v.grund; });
-  try { localStorage.setItem("ausgaben_design", JSON.stringify({ id, modus, hell: DESIGNS[id].hell, dunkel: DESIGNS[id].dunkel })); } catch (_) { /* egal */ }
+  try { localStorage.setItem("ausgaben_design", JSON.stringify({ id, modus, layout, farben, hell: DESIGNS[id].hell, dunkel: DESIGNS[id].dunkel })); } catch (_) { /* egal */ }
 }
 dunkelAbfrage.addEventListener("change", () => { if (S.design.modus === "auto") designAnwenden(); });
 designAnwenden();
@@ -468,7 +484,7 @@ function startseiteSheet() {
   const aktuell = S.meta.darstellung.startseite || "uebersicht";
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><span style="width:60px"></span><h3>Startseite</h3><button data-zu>Fertig</button></div>
     <p class="leise" style="font-size:14px;margin:4px 4px 10px">Diese Seite erscheint beim Öffnen der App, auf allen Geräten.</p>
-    <div class="mehr-liste">${Object.entries(STARTSEITEN).map(([id, name]) => `<button data-start="${id}">${esc(name)}<span class="rechts">${id === aktuell ? "✓" : ""}</span></button>`).join("")}</div>`);
+    <div class="mehr-liste">${Object.entries(STARTSEITEN).map(([id, name]) => `<button data-start="${id}">${esc(name)}<span class="rechts wahl">${id === aktuell ? "✓" : ""}</span></button>`).join("")}</div>`, { menue: $("#m-start") });
   $$("[data-start]").forEach((b) => (b.onclick = async () => {
     try { S.meta = await api("einstellungen", { method: "PUT", body: { startseite: b.dataset.start } }); }
     catch (err) { toast(err.message); return; }
@@ -476,21 +492,40 @@ function startseiteSheet() {
   }));
 }
 
+// Kleine Zeichnung eines Layouts in seiner eigenen Farbe: Titel, Diagramm, Liste, Leiste
+function layoutVorschau(layout) {
+  const v = DESIGNS[layoutFarbe(layout)][istDunkel() ? "dunkel" : "hell"];
+  return `<span class="lv lv-${layout}" aria-hidden="true" style="--g:${v.grund};--f:${v.flaeche};--f2:${v["flaeche-2"]};--t:${v.tinte};--l:${v.leise};--a:${v.akzent}">
+    <i class="lv-titel"></i><i class="lv-karte"><b style="height:38%"></b><b style="height:74%"></b><b style="height:52%"></b><b style="height:100%"></b><b style="height:63%"></b></i>
+    <i class="lv-liste"><b></b><b></b></i><i class="lv-leiste"><b></b><b></b><b></b><b></b></i><i class="lv-plus"></i></span>`;
+}
 function designAnsicht() {
   const zeichnen = () => {
+    const standard = LAYOUTS[S.design.layout].farbe; // Farbe, die zum Layout gehört, steht vorne
+    const farben = Object.entries(DESIGNS).sort(([a], [b]) => (b === standard) - (a === standard));
     unterseite("Design", `
+      <div class="abschnitt" style="margin-top:6px">Layout</div>
+      <div class="layout-wahl" role="radiogroup" aria-label="Layout">${Object.entries(LAYOUTS).map(([id, l]) => `<button class="layout-karte ${S.design.layout === id ? "aktiv" : ""}" data-layout="${id}" role="radio" aria-checked="${S.design.layout === id}">
+        ${layoutVorschau(id)}<span class="name">${esc(l.name)}</span><span class="lk-punkt" aria-hidden="true"></span></button>`).join("")}</div>
+      <p class="leise" style="font-size:13px;margin:8px 4px 0">${istIos() ? "Wie die aktuellen Apps von Apple: schwebende Leiste, große Titel, Listen und Schalter im iOS-Stil." : "Das bisherige Aussehen der App."} Jedes Layout merkt sich seine Farbe.</p>
+      <div class="abschnitt">Erscheinungsbild</div>
       <div class="segment" role="tablist">${MODI.map(([m, t]) => `<button data-modus="${m}" class="${S.design.modus === m ? "aktiv" : ""}">${t}</button>`).join("")}</div>
       <p class="leise" style="font-size:13px;margin:8px 4px 0">${S.design.modus === "auto" ? "Hell oder dunkel folgt der Einstellung deines Geräts." : S.design.modus === "hell" ? "Immer hell, unabhängig vom Gerät." : "Immer dunkel, unabhängig vom Gerät."}</p>
-      <div class="design-gitter">${Object.entries(DESIGNS).map(([id, d]) => `<button class="design-karte ${S.design.id === id ? "aktiv" : ""}" data-design="${id}" aria-pressed="${S.design.id === id}">
+      <div class="abschnitt">Farbe</div>
+      <div class="design-gitter" style="margin-top:0">${farben.map(([id, d]) => `<button class="design-karte ${S.design.id === id ? "aktiv" : ""}" data-design="${id}" aria-pressed="${S.design.id === id}">
         ${designVorschau(d)}<span class="name">${esc(d.name)}${S.design.id === id ? '<span class="haken">✓</span>' : ""}</span></button>`).join("")}</div>
       <p class="leise" style="font-size:13px;margin:6px 4px">Jede Vorschau zeigt links die helle, rechts die dunkle Variante. Die Wahl gilt für alle Geräte, auf denen du die App nutzt.</p>`);
-    $$("[data-modus]").forEach((b) => (b.onclick = () => waehlen(S.design.id, b.dataset.modus)));
-    $$("[data-design]").forEach((b) => (b.onclick = () => waehlen(b.dataset.design, S.design.modus)));
+    S.unterseiteAktiv = designAnsicht;
+    $$("[data-layout]").forEach((b) => (b.onclick = () => waehlen({ layout: b.dataset.layout })));
+    $$("[data-modus]").forEach((b) => (b.onclick = () => waehlen({ modus: b.dataset.modus })));
+    $$("[data-design]").forEach((b) => (b.onclick = () => waehlen({ id: b.dataset.design })));
   };
-  const waehlen = async (id, modus) => {
-    designAnwenden(id, modus);
+  const waehlen = async ({ layout = S.design.layout, modus = S.design.modus, id = layoutFarbe(layout) }) => {
+    const y = window.scrollY;
+    designAnwenden(id, modus, layout);
     zeichnen();
-    try { S.meta = await api("einstellungen", { method: "PUT", body: { design: id, design_modus: modus } }); }
+    window.scrollTo(0, y);
+    try { S.meta = await api("einstellungen", { method: "PUT", body: { layout, design: id, design_modus: modus } }); }
     catch (err) { toast("Nur auf diesem Gerät gespeichert: " + err.message); }
   };
   zeichnen();
@@ -528,16 +563,29 @@ function verschieben(richtung) {
 }
 
 // ---------------------------------------------------------------- Diagramm (SVG, ohne Bibliothek)
+// iOS-Layout: runde Skala (0, 500, 1.000 …) mit Linien und Zahlen rechts, wie in Apples Diagrammen
+const SKALA_RAND = 42;
+function skala(max, text = (w) => w.toLocaleString("de-DE", { maximumFractionDigits: 2 })) {
+  const roh = max / 3, zehner = 10 ** Math.floor(Math.log10(roh));
+  const schritt = [1, 2, 2.5, 5, 10].map((f) => f * zehner).find((x) => x >= roh * 0.999);
+  const werte = [];
+  for (let i = 0; i * schritt < max * 0.999 || i < 2; i++) werte.push(i * schritt);
+  if (werte.at(-1) < max) werte.push(werte.length * schritt);
+  return { max: werte.at(-1), linien: (y, b) => werte.map((w) => `<line class="gitter" x1="0" x2="${b - SKALA_RAND}" y1="${y(w).toFixed(1)}" y2="${y(w).toFixed(1)}"/><text class="achse" x="${b}" y="${(y(w) + 4).toFixed(1)}" text-anchor="end">${esc(text(w))}</text>`).join("") };
+}
 function balken(daten, opt = {}) {
   // daten: [{label, wert, schluessel}]
-  const b = Math.round(Math.max(280, Math.min(728, ansicht.clientWidth - 64))), h = opt.hoehe || 150, unten = 18, oben = 8;
-  const max = Math.max(opt.mindestMax ?? 1, ...daten.map((d) => d.wert));
+  const ios = istIos();
+  const ganz = Math.round(Math.max(280, Math.min(728, ansicht.clientWidth - 64))), b = ios ? ganz - SKALA_RAND : ganz, h = opt.hoehe || (ios ? 176 : 150), unten = 18, oben = 8;
+  let max = Math.max(opt.mindestMax ?? 1, ...daten.map((d) => d.wert));
+  const achse = ios ? skala(max, opt.format && ((w) => opt.format(w))) : null;
+  if (achse) max = achse.max;
   const n = daten.length, slot = b / Math.max(n, 1), breite = Math.max(2, Math.min(34, slot * 0.68));
   const werte = daten.filter((d) => d.wert > 0).map((d) => d.wert);
   const mittel = werte.length ? werte.reduce((x, y) => x + y, 0) / werte.length : 0;
   const y = (w) => oben + (h - unten - oben) * (1 - w / max);
   const jedes = Math.ceil(n / Math.min(opt.maxLabels || 12, Math.floor(b / 34)));
-  let svg = `<svg class="diagramm" viewBox="0 0 ${b} ${h}" role="img" aria-label="${esc(opt.titel || "Diagramm")}">`;
+  let svg = `<svg class="diagramm" viewBox="0 0 ${ganz} ${h}" role="img" aria-label="${esc(opt.titel || "Diagramm")}">${achse ? achse.linien(y, ganz) : ""}`;
   daten.forEach((d, i) => {
     const x = i * slot + (slot - breite) / 2, hoehe = Math.max(d.wert > 0 ? 2 : 1.5, h - unten - y(d.wert));
     svg += `<rect class="bar ${d.wert > 0 ? "" : "leer"} ${d.aktiv ? "aktiv" : ""}" data-i="${i}" x="${x.toFixed(1)}" y="${(h - unten - hoehe).toFixed(1)}" width="${breite.toFixed(1)}" height="${hoehe.toFixed(1)}" rx="${Math.min(4, breite / 3).toFixed(1)}"><title>${esc(d.label)}: ${(opt.format || geld)(d.wert)}</title></rect>`;
@@ -614,13 +662,18 @@ async function einnahmenBlock(z, ausgaben) {
 async function uebersicht() {
   const z = zeitraum();
   const katFilter = S.bandAuswahl ? { kategorie: S.bandAuswahl } : {};
+  // iOS-Layout: Zeitraum, Betrag und Diagramm in einer Karte; sie hält beim Laden ihre letzte Höhe
+  const ios = istIos(), hoehen = (S._kartenHoehe ??= {});
   ansicht.innerHTML = `
     <div class="kopf"><h1>Ausgaben</h1></div>
     <div class="segment" role="tablist">${["tag", "woche", "monat", "jahr"].map((e) =>
       `<button data-e="${e}" class="${S.zeitraum.einheit === e ? "aktiv" : ""}">${{ tag: "Tag", woche: "Woche", monat: "Monat", jahr: "Jahr" }[e]}</button>`).join("")}</div>
+    ${ios ? `<section class="block gesamtkarte"><div class="zeitraum"><div class="label">${esc(z.label)}</div>
+      <button class="rund" id="zurueck" aria-label="Vorheriger Zeitraum">‹</button><button class="rund" id="vor" aria-label="Nächster Zeitraum" ${z.laufend ? "disabled" : ""}>›</button></div>
+      <div id="gesamtplatz" style="min-height:${hoehen[z.einheit] || (z.einheit === "tag" ? 80 : 300)}px"></div></section>` : `
     <div class="zeitraum"><button class="rund" id="zurueck" aria-label="Vorheriger Zeitraum">‹</button>
       <div class="label">${esc(z.label)}</div>
-      <button class="rund" id="vor" aria-label="Nächster Zeitraum" ${z.laufend ? "disabled" : ""}>›</button></div>
+      <button class="rund" id="vor" aria-label="Nächster Zeitraum" ${z.laufend ? "disabled" : ""}>›</button></div>`}
     <div id="inhalt" ${S._uebersichtHalten ? `style="min-height:${S._uebersichtHalten}px"` : ""}><div class="leer">Lade …</div></div>`;
   S._uebersichtHalten = null;
   $$(".segment button").forEach((b) => (b.onclick = () => { S.zeitraum.einheit = b.dataset.e; S.bandAuswahl = null; uebersicht(); }));
@@ -659,7 +712,7 @@ async function uebersicht() {
       }
     }
     const { svg, mittel } = balken(daten, { titel: "Ausgaben im Zeitraum", maxLabels: z.einheit === "monat" ? 8 : 12 });
-    diagramm = `<div class="block"><h2>${z.sub === "tag" ? "Pro Tag" : "Pro Monat"}<span class="leise">Ø ${geld(mittel)}</span></h2>${svg}<div class="diagramm-info" id="dinfo">Tippe auf einen Balken für Details</div></div>`;
+    diagramm = `<div class="${ios ? "karten-diagramm" : "block"}"><h2>${z.sub === "tag" ? "Pro Tag" : "Pro Monat"}<span class="leise">Ø ${geld(mittel)}</span></h2>${svg}<div class="diagramm-info" id="dinfo">Tippe auf einen Balken für Details</div></div>`;
     S._diagrammDaten = daten;
   }
 
@@ -675,22 +728,42 @@ async function uebersicht() {
 
   if (!$("#inhalt")) return; // inzwischen andere Ansicht (z. B. Tab gewechselt, während offline geladen wurde)
   $("#inhalt").style.minHeight = "";
-  $("#inhalt").innerHTML = `
-    ${S.meta.kennzahlen.offen ? `<button class="hinweis offen" id="zum-offen"><b>${S.meta.kennzahlen.offen}</b><span>${S.meta.kennzahlen.offen === 1 ? "Eintrag ist" : "Einträge sind"} noch offen</span><span style="margin-left:auto">›</span></button>` : ""}
-    ${pruefen ? `<button class="hinweis" id="zum-pruefen"><b>${pruefen}</b><span>${pruefen === 1 ? "Eintrag wartet" : "Einträge warten"} auf deine Bestätigung</span><span style="margin-left:auto">›</span></button>` : ""}
-    <div class="gesamt">
+  const offen = S.meta.kennzahlen.offen;
+  const gesamtHtml = `<div class="gesamt">
       <div class="betrag zahl">${esc(ganz)}<small>,${esc(cent)}</small></div>
       <div class="vergleich">${S.bandAuswahl ? esc(kat(+S.bandAuswahl)?.name || "") + " – " : ""}${vergleich}</div>
-    </div>
-    <div class="band ${S.bandAuswahl ? "gewaehlt" : ""}" aria-label="Anteile nach Kategorie">${kats.kategorien.filter((k) => k.summe > 0).map((k) =>
-      `<button style="flex-grow:${k.summe};background:${k.farbe}" class="${String(k.id) === String(S.bandAuswahl) ? "aktiv" : ""}" data-k="${k.id ?? ""}" title="${esc(k.name)}: ${geld(k.summe)}" aria-label="${esc(k.name)}"></button>`).join("")}</div>
+    </div>`;
+  const bandHtml = `<div class="band ${S.bandAuswahl ? "gewaehlt" : ""}" aria-label="Anteile nach Kategorie">${kats.kategorien.filter((k) => k.summe > 0).map((k) =>
+      `<button style="flex-grow:${k.summe};background:${k.farbe}" class="${String(k.id) === String(S.bandAuswahl) ? "aktiv" : ""}" data-k="${k.id ?? ""}" title="${esc(k.name)}: ${geld(k.summe)}" aria-label="${esc(k.name)}"></button>`).join("")}</div>`;
+  const katInhalt = `${katListe || '<div class="leer">Keine Ausgaben in diesem Zeitraum.</div>'}
+        ${katKuerzen ? `<button class="kat-aufklappen" id="kat-aufklappen" aria-expanded="${!!S.katAlle}"></button>` : ""}`;
+  if (ios) {
+    const platz = $("#gesamtplatz");
+    platz.innerHTML = gesamtHtml + diagramm;
+    platz.style.minHeight = "";
+    hoehen[z.einheit] = platz.offsetHeight;
+    $("#inhalt").innerHTML = `
+    ${pruefen || offen ? `<div class="mehr-liste">
+      ${pruefen ? `<button id="zum-pruefen"><span class="ic"></span>Zu prüfen<span class="rechts">${pruefen}</span></button>` : ""}
+      ${offen ? `<button id="zum-offen"><span class="ic"></span>Noch offen<span class="rechts">${offen}</span></button>` : ""}</div>` : ""}
+    <div class="abschnitt">Kategorien</div>
+    <div class="block kategorienkarte">${kats.gesamt > 0 ? bandHtml : ""}${katInhalt}</div>
+    <div id="einnahmen-block"></div>
+    <div id="letzte"></div>`;
+    titelleisteSetzen(`${z.label} · ${geld(gesamt)}`);
+  } else {
+    $("#inhalt").innerHTML = `
+    ${offen ? `<button class="hinweis offen" id="zum-offen"><b>${offen}</b><span>${offen === 1 ? "Eintrag ist" : "Einträge sind"} noch offen</span><span style="margin-left:auto">›</span></button>` : ""}
+    ${pruefen ? `<button class="hinweis" id="zum-pruefen"><b>${pruefen}</b><span>${pruefen === 1 ? "Eintrag wartet" : "Einträge warten"} auf deine Bestätigung</span><span style="margin-left:auto">›</span></button>` : ""}
+    ${gesamtHtml}
+    ${bandHtml}
     <div class="zweispaltig">
       ${diagramm || ""}
-      <div class="block"><h2>Nach Kategorie<span class="leise">${kats.kategorien.length} Kategorien</span></h2>${katListe || '<div class="leer">Keine Ausgaben in diesem Zeitraum.</div>'}
-        ${katKuerzen ? `<button class="kat-aufklappen" id="kat-aufklappen" aria-expanded="${!!S.katAlle}"></button>` : ""}</div>
+      <div class="block"><h2>Nach Kategorie<span class="leise">${kats.kategorien.length} Kategorien</span></h2>${katInhalt}</div>
     </div>
     <div id="einnahmen-block"></div>
     <div id="letzte"></div>`;
+  }
   if (S.meta.einstellungen.einnahmen_uebersicht !== false && !S.bandAuswahl && z.einheit !== "tag") einnahmenBlock(z, kats.gesamt);
 
   const aufklappen = $("#kat-aufklappen");
@@ -718,7 +791,7 @@ async function uebersicht() {
     Object.assign(S.suche, { q: "", kategorie: b.dataset.k, konto: "", pruefen: false, offen: false, von: z.von, bis: z.bis });
     tabWechseln("eintraege");
   }));
-  if (z.sub) balkenKlicks($("#inhalt .block"), S._diagrammDaten, $("#dinfo"), (d) => {
+  if (z.sub) balkenKlicks($(ios ? "#gesamtplatz" : "#inhalt .block"), S._diagrammDaten, $("#dinfo"), (d) => {
     S.zeitraum = z.sub === "tag" ? { einheit: "tag", anker: ausIso(d.schluessel) } : { einheit: "monat", anker: ausIso(d.schluessel + "-01") };
     uebersicht();
   });
@@ -767,7 +840,7 @@ function eintragsListe(eintraege, nachTag = true) {
   const tagSumme = (l) => l.filter((e) => !kat(e.kategorie_id)?.einnahme).reduce((s, e) => s + (eigen(e) || 0), 0);
   const tagEin = (l) => l.filter((e) => kat(e.kategorie_id)?.einnahme).reduce((s, e) => s - (e.betrag_eur || 0), 0);
   return gruppen.map((g) => `<div class="tag-kopf"><span>${tagLabel(g.tag)}</span><span class="zahl">${[tagEin(g.liste) ? `<span class="gut">+${geld(tagEin(g.liste))}</span>` : "", tagSumme(g.liste) || !tagEin(g.liste) ? geld(tagSumme(g.liste)) : ""].filter(Boolean).join(" · ")}</span></div>
-    <div class="liste">${g.liste.map(eintragZeile).join("")}</div>`).join("");
+    <div class="liste">${g.liste.map((e) => eintragZeile(e)).join("")}</div>`).join("");
 }
 // Offline erfasste Einträge, die noch auf Übertragung warten (oben in den Listen)
 function wartendeListe() {
@@ -999,7 +1072,7 @@ function filterAktiv() {
 function sortierungWaehlen() {
   const s = S.suche;
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Sortieren</h3><span style="width:60px"></span></div>
-    <div class="mehr-liste">${SORTIERUNGEN.map(([wert, text]) => `<button data-s="${wert}" class="${wert === s.sortierung ? "gewaehlt" : ""}">${text}<span class="rechts haken">${wert === s.sortierung ? "✓" : ""}</span></button>`).join("")}</div>`);
+    <div class="mehr-liste">${SORTIERUNGEN.map(([wert, text]) => `<button data-s="${wert}" class="${wert === s.sortierung ? "gewaehlt" : ""}">${text}<span class="rechts haken">${wert === s.sortierung ? "✓" : ""}</span></button>`).join("")}</div>`, { menue: $("#f-sort") });
   $$("#sheet [data-s]").forEach((b) => (b.onclick = () => { s.sortierung = b.dataset.s; sheetSchliessen(); eintraegeAnsicht(); }));
 }
 // Logo des Kontos (von der Webseite der Bank, siehe logos.py), sonst das Emoji
@@ -1017,14 +1090,14 @@ function herkunftWaehlen() {
   const s = S.suche, akt = s.herkunft || "";
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Herkunft</h3><span style="width:60px"></span></div>
     <div class="mehr-liste">${HERKUNFT.map(([w, name, ic]) => `<button data-h="${w}" class="${w === akt ? "gewaehlt" : ""}"><span class="ic">${ic}</span><span style="flex:1">${name}</span><span class="rechts haken">${w === akt ? "✓" : ""}</span></button>`).join("")}</div>
-    <p class="leise" style="font-size:12.5px;margin:8px 4px">„CSV-Import“ sind Einträge aus „Altbestand nachholen“ per Datei (z. B. Banking4), „Bankabruf“ die direkt von der Bank geholten.</p>`);
+    <p class="leise" style="font-size:12.5px;margin:8px 4px">„CSV-Import“ sind Einträge aus „Altbestand nachholen“ per Datei (z. B. Banking4), „Bankabruf“ die direkt von der Bank geholten.</p>`, { menue: $("#f-herkunft") });
   $$("#sheet [data-h]").forEach((b) => (b.onclick = () => { s.herkunft = b.dataset.h; sheetSchliessen(); eintraegeAnsicht(); }));
 }
 function kontoFilterWaehlen() {
   const s = S.suche;
   const zeile = (wert, sym, name) => `<button data-k="${wert}" class="${String(wert) === String(s.konto || "") ? "gewaehlt" : ""}">${sym}<span style="flex:1;min-width:0">${name}</span><span class="rechts haken">${String(wert) === String(s.konto || "") ? "✓" : ""}</span></button>`;
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Konto</h3><span style="width:60px"></span></div>
-    <div class="mehr-liste">${zeile("", '<span class="ic">🗂️</span>', "Alle Konten")}${S.meta.konten.map((k) => zeile(k.id, kontoSymbol(k), esc(k.name))).join("")}</div>`);
+    <div class="mehr-liste">${zeile("", '<span class="ic">🗂️</span>', "Alle Konten")}${S.meta.konten.map((k) => zeile(k.id, kontoSymbol(k), esc(k.name))).join("")}</div>`, { menue: $("#f-konto") });
   $$("#sheet [data-k]").forEach((b) => (b.onclick = () => { s.konto = b.dataset.k; sheetSchliessen(); eintraegeAnsicht(); }));
 }
 function kategorieFilterWaehlen() {
@@ -1347,7 +1420,7 @@ function auswahlName() {
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Name ändern</h3><button class="fett" id="aw-ok">Sichern</button></div>
     <label class="feld"><span>Neuer Name für ${anzahlText(n)}</span><input id="aw-neu" value="${esc(namen.length === 1 ? namen[0] : "")}" maxlength="120" enterkeyhint="done"></label>
     ${namen.length > 1 ? `<div class="chips" style="margin:-4px 0 12px;flex-wrap:wrap">${namen.slice(0, 6).map((x) => `<button class="chip" data-n="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}
-    <label style="display:flex;gap:8px;align-items:flex-start;margin:6px 2px 4px;font-size:14px"><input type="checkbox" id="aw-merken" checked style="margin-top:3px">
+    <label class="schalter" style="display:flex;gap:8px;align-items:flex-start;margin:6px 2px 4px;font-size:14px"><input type="checkbox" id="aw-merken" checked style="margin-top:3px">
       <span>Künftige Einträge dieser Händler auch so nennen<br><span class="leise" style="font-size:12.5px">Nicht bei PayPal, Klarna & Co. – dort ist der Händler unklar.</span></span></label>`);
   const feld = $("#aw-neu");
   $$("#sheet [data-n]").forEach((b) => (b.onclick = () => { feld.value = b.dataset.n; feld.focus(); }));
@@ -1423,8 +1496,8 @@ function zeitraumWaehlen() {
   ];
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Zeitraum</h3><button class="fett" id="ok">Fertig</button></div>
     <div class="chips" style="flex-wrap:wrap">${vorlagen.map((v, i) => `<button class="chip" data-v="${i}">${v[0]}</button>`).join("")}<button class="chip" data-v="alle">Alles</button></div>
-    <div class="zwei" style="margin-top:12px"><label class="feld"><span>Von</span><input type="date" id="von" value="${esc(s.von)}"></label>
-    <label class="feld"><span>Bis</span><input type="date" id="bis" value="${esc(s.bis)}"></label></div>`);
+    <div class="gruppe"><div class="zwei" style="margin-top:12px"><label class="feld"><span>Von</span><input type="date" id="von" value="${esc(s.von)}"></label>
+    <label class="feld"><span>Bis</span><input type="date" id="bis" value="${esc(s.bis)}"></label></div></div>`);
   const markieren = () => {
     const von = $("#von").value, bis = $("#bis").value;
     $$("#sheet [data-v]").forEach((b) => {
@@ -1599,17 +1672,19 @@ function erfassen(e = null) {
     <label class="feld"><span>Bezeichnung</span><input id="bezeichnung" type="text" inputmode="text" autocomplete="off" value="${esc(d.bezeichnung)}" placeholder="${neu ? "z. B. Glühwein 12 – Betrag wird erkannt" : "z. B. Bäcker, Tanken, Geschenk"}" ${neu ? 'enterkeyhint="done"' : ""}></label>
     <div id="schnell-info" class="schnell-info" hidden></div>
     <div id="vorschlaege"></div>
-    <div class="katgitter" id="katgitter">${kats.map((k) => `<button data-k="${k.id}" ${k.einnahme ? 'data-einnahme="1"' : ""} class="${k.id === d.kategorie_id ? "aktiv" : ""}" ${!!k.einnahme !== (modusStart === "einnahme") ? "hidden" : ""}><span>${esc(k.icon)}</span>${esc(k.name)}</button>`).join("")}<button class="kat-neu" id="kat-neu" type="button"><span>＋</span>Neue Kategorie</button></div>
+    <div class="katgitter" id="katgitter">${kats.map((k) => `<button data-k="${k.id}" style="--kf:${esc(k.farbe)}" ${k.einnahme ? 'data-einnahme="1"' : ""} class="${k.id === d.kategorie_id ? "aktiv" : ""}" ${!!k.einnahme !== (modusStart === "einnahme") ? "hidden" : ""}><span>${esc(k.icon)}</span>${esc(k.name)}</button>`).join("")}<button class="kat-neu" id="kat-neu" type="button"><span>＋</span>Neue Kategorie</button></div>
     <div class="kat-neu-form" id="kat-neu-form" hidden>
       <div class="zwei" style="grid-template-columns:64px 1fr"><label class="feld"><span>Symbol</span><input id="kn-icon" value="🏷️" style="text-align:center;font-size:21px" autocomplete="off"></label>
         <label class="feld"><span>Name</span><input id="kn-name" autocomplete="off" placeholder="z. B. Baumarkt"></label></div>
       <div class="knopfreihe"><button class="knopf zweit" id="kn-ab" type="button">Abbrechen</button><button class="knopf" id="kn-ok" type="button">Anlegen</button></div>
     </div>
-    <div class="zwei"><label class="feld"><span>Datum und Uhrzeit</span><input id="datum" type="datetime-local" value="${esc(d.datum.slice(0, 16))}"></label>
+    <div class="gruppe">
+    <div class="zwei"><label class="feld"><span>Datum<i class="nur-klassisch"> und Uhrzeit</i></span><input id="datum" type="datetime-local" value="${esc(d.datum.slice(0, 16))}"></label>
       <label class="feld"><span>Konto</span><select id="konto">${S.meta.konten.filter((k) => !k.archiviert || k.id === d.konto_id).map((k) => `<option value="${k.id}" ${k.id === d.konto_id ? "selected" : ""}>${esc(k.icon)} ${esc(k.name)}</option>`).join("")}</select></label></div>
     <label class="feld"><span>Notiz</span><input id="notiz" value="${esc(d.notiz || "")}" placeholder="optional"></label>
     ${checkZeile("offen", !!(e && e.offen), "<b>Noch offen</b> – Betrag kann sich noch ändern oder der Eintrag entfällt evtl.")}
-    <label class="feld"><span>Mein Anteil (leer = voller Betrag)</span><input id="anteil" autocomplete="off" value="${esc(e ? anteilText(e) : "")}" placeholder="z. B. 1/6, 50 % oder 2,67"></label>
+    <label class="feld"><span>Mein Anteil<i class="nur-klassisch"> (leer = voller Betrag)</i></span><input id="anteil" autocomplete="off" value="${esc(e ? anteilText(e) : "")}" placeholder="z. B. 1/6, 50 % oder 2,67"></label>
+    </div>
     <div class="anteil-info" id="anteil-info"></div>
     ${!neu && e.betrag > 0 && (e.haendler_roh || e.bezeichnung) ? `<div class="ha-anteil">
       ${e.anteil_info ? `<p class="leise" style="font-size:12.5px;margin:-2px 4px 6px">🏠 Aus Home Assistant: ${esc(haAnteilText(e.anteil_info))}</p>` : ""}
@@ -1624,7 +1699,7 @@ function erfassen(e = null) {
       <div style="margin-left:28px">${checkZeile("anteil-alle", false, "Auch alle bisherigen Einträge umstellen")}</div></div>` : ""}
     <label class="feld" id="kurs-feld" hidden><span>Kurs (EUR je 1 Einheit, leer = automatisch)</span><input id="kurs" inputmode="decimal" value="${e?.kurs && e.waehrung !== "EUR" ? String(e.kurs).replace(".", ",") : ""}"></label>
     ${herkunft}
-    ${!neu && e.haendler_roh && !e.mehrdeutig ? `<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:8px 2px"><input type="checkbox" id="regel"> Für „${esc(e.haendler_roh)}“ künftig genauso einordnen</label>` : ""}
+    ${!neu && e.haendler_roh && !e.mehrdeutig ? `<label class="schalter" style="display:flex;gap:8px;align-items:center;font-size:14px;margin:8px 2px"><input type="checkbox" id="regel"> Für „${esc(e.haendler_roh)}“ künftig genauso einordnen</label>` : ""}
     ${!neu && e.mehrdeutig ? `<p class="leise" style="font-size:13px;margin:8px 4px">„${esc(e.haendler_roh)}“ gilt als mehrdeutig (z. B. PayPal) und landet immer in „Prüfen“; dafür wird keine Zuordnung gelernt.</p>` : ""}
     ${!neu ? `<div class="knopfreihe"><button class="knopf zweit" id="aufteilen">Aufteilen</button><button class="knopf gefahr" id="loeschen">Löschen</button></div>` : ""}`);
 
@@ -1657,7 +1732,7 @@ function erfassen(e = null) {
       const k = await api("kategorien", { method: "POST", body: { name, icon: $("#kn-icon").value.trim() || "🏷️", farbe, einnahme: modus === "einnahme" ? 1 : 0 } });
       try { await metaLaden(); } catch (_) { S.meta.kategorien.push({ ...k, anzahl: 0 }); }
       const b = document.createElement("button");
-      b.dataset.k = k.id; b.innerHTML = `<span>${esc(k.icon)}</span>${esc(k.name)}`;
+      b.dataset.k = k.id; b.innerHTML = `<span>${esc(k.icon)}</span>${esc(k.name)}`; b.style.setProperty("--kf", k.farbe);
       if (k.einnahme) b.dataset.einnahme = "1";
       b.onclick = () => katWaehlen(b);
       $("#kat-neu").before(b); katWaehlen(b);
@@ -2150,6 +2225,7 @@ async function mehrAnsicht() {
     ? `<span class="marke pruefen">${trProblem && tr.zustand === "login_noetig" && !m.banken.fehler.length ? "Anmeldung nötig" : "Fehler"}</span>`
     : bankAnzahl ? `${bankAnzahl} verbunden` : "einrichten";
   ansicht.innerHTML = `<div class="kopf"><h1>Mehr</h1></div>
+    <div class="mehr-liste nur-ios"><button id="m-app"><img src="static/icon-180.png" alt="" width="60" height="60"><span><b>Ausgaben</b><small class="leise">${m.anzahl_gesamt.toLocaleString("de-DE")} Einträge${m.version ? ` · Version ${esc(m.version)}` : ""}</small></span></button></div>
     ${m.update?.verfuegbar ? `<button class="hinweis ok" id="m-update"><span style="font-size:20px">⬆️</span><span><b style="color:inherit">Update auf ${esc(m.update.neueste)} verfügbar</b><br><span class="leise" style="font-size:13px">Antippen zum Ansehen und Installieren</span></span><span style="margin-left:auto">›</span></button>` : ""}
     <div class="abschnitt">Daten</div>
     <div class="mehr-liste">
@@ -2178,7 +2254,7 @@ async function mehrAnsicht() {
     </div>
     <div class="abschnitt">Darstellung</div>
     <div class="mehr-liste">
-      <button id="m-design"><span class="ic">🎨</span>Design<span class="rechts">${esc((DESIGNS[S.design.id] || DESIGNS.salbei).name)} · ${esc(MODI.find(([x]) => x === S.design.modus)[1])}${farbpunkte(S.design.id)}</span></button>
+      <button id="m-design"><span class="ic">🎨</span>Design<span class="rechts">${esc(LAYOUTS[S.design.layout].name)} · ${esc(MODI.find(([x]) => x === S.design.modus)[1])}${farbpunkte(S.design.id)}</span></button>
       <button id="m-offline"><span class="ic">📶</span>Offline &amp; HTTPS<span class="rechts">${location.protocol === "https:" && navigator.serviceWorker?.controller ? "aktiv" : "einrichten"}</span></button>
       <button id="m-start"><span class="ic">🏠</span>Startseite<span class="rechts">${esc(STARTSEITEN[S.meta.darstellung.startseite] || "Übersicht")}</span></button>
     </div>
@@ -2193,7 +2269,7 @@ async function mehrAnsicht() {
     </div>
     <p class="leise" style="font-size:13px;margin:18px 4px">${m.anzahl_gesamt.toLocaleString("de-DE")} Einträge gespeichert. Die Daten liegen im Add-on und sind Teil deiner Home-Assistant-Backups.</p>`;
   $("#m-kat").onclick = kategorienVerwalten;
-  $("#m-version").onclick = versionAnsicht;
+  $("#m-version").onclick = $("#m-app").onclick = versionAnsicht;
   $("#m-diagnose").onclick = diagnoseAnsicht;
   $("#m-update")?.addEventListener("click", versionAnsicht);
   $("#m-konten").onclick = kontenVerwalten;
@@ -2390,6 +2466,32 @@ function seitenwechsel(schluessel) {
   return seiteBetreten(schluessel);
 }
 
+// iOS-Layout: Beim Scrollen wandert die große Überschrift weg, dafür steht der Titel klein in der oberen Leiste
+// (darunter der Inhalt weichgezeichnet). Unterseiten zeigen ihren Titel ohnehin im Kopf, dort kommt nur der Hintergrund;
+// unter „Einträge“ bleibt stattdessen das Suchfeld stehen (.suche.haftet).
+const titelleiste = document.createElement("div");
+titelleiste.id = "titelleiste"; titelleiste.setAttribute("aria-hidden", "true"); titelleiste.innerHTML = "<div><b></b><small></small></div>";
+ansicht.after(titelleiste);
+function titelleisteSetzen(unter = "") {
+  const unterseite = !!$(".kopf > #zurueck");
+  $("b", titelleiste).textContent = unterseite ? "" : $(".kopf h1")?.textContent || "";
+  $("small", titelleiste).textContent = unterseite ? "" : unter;
+  titelleiste.classList.toggle("unterseite", unterseite);
+  titelleisteStand(true);
+}
+let leistenStand = "";
+function titelleisteStand(erzwingen = false) {
+  const y = window.scrollY, suche = $(".suche");
+  const stand = `${y > 6}${y > 46}${!!suche && y > 40}`;
+  if (stand === leistenStand && !erzwingen) return;
+  leistenStand = stand;
+  titelleiste.classList.toggle("an", y > 6 && !suche);
+  titelleiste.classList.toggle("klein", y > 46 && !suche);
+  suche?.classList.toggle("haftet", y > 40);
+}
+new MutationObserver(() => titelleisteSetzen()).observe(ansicht, { childList: true });
+addEventListener("scroll", () => titelleisteStand(), { passive: true });
+
 function unterseite(titel, html) {
   const y = seitenwechsel(titel);
   ansichtNr++;
@@ -2424,6 +2526,7 @@ function vorschauBauen() {
   huelle.innerHTML = '<div class="zv-inhalt"></div><div class="zv-dimmer"></div>';
   if (oben?.bild) {
     const k = oben.bild;
+    huelle.classList.toggle("gescrollt", oben.y > 6);
     k.style.transform = `translateY(${-oben.y}px)`;
     const kopf = k.querySelector(".kopf"); // mitlaufender Kopf der vorherigen Unterseite bleibt oben stehen
     if (kopf?.querySelector("#zurueck")) kopf.style.transform = `translateY(${oben.y}px)`;
@@ -2684,13 +2787,16 @@ async function fvJahresvergleich(f) {
 }
 // Gestapelte Monatsbalken: unten Fix, oben Variabel, gestrichelt der Durchschnitt
 function fvDiagramm(daten) {
-  const b = Math.round(Math.max(280, Math.min(728, ansicht.clientWidth - 64))), h = 160, unten = 18, oben = 8;
-  const max = Math.max(1, ...daten.map((d) => Math.max(d.fx + d.va, d.ein || 0)));
+  const ios = istIos();
+  const ganz = Math.round(Math.max(280, Math.min(728, ansicht.clientWidth - 64))), b = ios ? ganz - SKALA_RAND : ganz, h = ios ? 184 : 160, unten = 18, oben = 8;
+  let max = Math.max(1, ...daten.map((d) => Math.max(d.fx + d.va, d.ein || 0)));
+  const achse = ios ? skala(max) : null;
+  if (achse) max = achse.max;
   const n = daten.length, slot = b / n, breite = Math.max(6, Math.min(30, slot * 0.62));
   const y = (w) => (h - unten - oben) * (w / max);
   const echte = daten.filter((d) => !d.zukunft && d.fx + d.va > 0);
   const mittel = echte.length ? echte.reduce((s, d) => s + d.fx + d.va, 0) / echte.length : 0;
-  let svg = `<svg class="diagramm fv-diagramm" viewBox="0 0 ${b} ${h}" role="img" aria-label="Fix und variabel je Monat">`;
+  let svg = `<svg class="diagramm fv-diagramm" viewBox="0 0 ${ganz} ${h}" role="img" aria-label="Fix und variabel je Monat">${achse ? achse.linien((w) => h - unten - y(w), ganz) : ""}`;
   daten.forEach((d, i) => {
     const x = i * slot + (slot - breite) / 2, hf = y(d.fx), hv = y(d.va), basis = h - unten;
     svg += `<g class="fvbar ${d.aktiv ? "gewaehlt" : ""} ${d.zukunft ? "zukunft" : ""}" data-i="${i}">
@@ -3081,7 +3187,7 @@ async function einnahmenEinstellungen() {
     }).join("") || '<div class="leer">Noch keine Einnahme-Kategorie.</div>'}</div>
     <div class="knopfreihe"><button class="knopf zweit" id="ei-neu">Einnahme-Kategorie anlegen</button></div>
     ${banken.length ? `<div class="abschnitt">Frühere Einnahmen von der Bank holen</div>
-    <div class="mehr-liste">${banken.map((b) => `<button data-nb="${b.id}"><span class="ic">🏦</span>${esc(b.name)}<span class="rechts">Einnahmen nachholen ›</span></button>`).join("")}</div>` : ""}
+    <div class="mehr-liste">${banken.map((b) => `<button data-nb="${b.id}"><span class="ic">🏦</span>${esc(b.name)}<span class="rechts">Einnahmen nachholen<i class="nur-klassisch"> ›</i></span></button>`).join("")}</div>` : ""}
     <p class="leise" style="font-size:13px;margin:10px 4px">Von Hand erfassen: „+“ → oben „Einnahme“ wählen. Antippen einer Kategorie ändert Name und Begriffe – z. B. den Absender deines Gehalts ergänzen.</p>`);
   $("#zurueck").onclick = mehrAnsicht;
   for (const [id, schluessel] of [["ei-erfassen", "einnahmen_erfassen"], ["ei-uebersicht", "einnahmen_uebersicht"], ["ei-eintraege", "einnahmen_eintraege"]]) {
@@ -3196,14 +3302,14 @@ function kategorienVerwalten() {
 // Reihenfolge der Kategorien: laufend nach Häufigkeit (der Server sortiert /api/meta) oder eigene per Ziehen
 function nachHaeufigkeitSortieren() {
   const jetzt = S.meta.kat_auto;
-  const zeile = (z, ic, titel, text) => `<button data-z="${z}"><span class="ic">${ic}</span><span style="flex:1">${titel}<br><small class="leise">${text}</small></span>${jetzt === z ? '<span class="rechts">✓</span>' : ""}</button>`;
+  const zeile = (z, ic, titel, text) => `<button data-z="${z}"><span class="ic">${ic}</span><span style="flex:1">${titel}<br><small class="leise">${text}</small></span><span class="rechts wahl">${jetzt === z ? "✓" : ""}</span></button>`;
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Sortierung</h3><span style="width:60px"></span></div>
     <p style="font-size:14px;margin:4px 4px 12px">Gilt überall, wo du eine Kategorie auswählst: beim Erfassen, beim Ändern und in der Liste. Ausgaben und Einnahmen werden je für sich sortiert.</p>
     <div class="mehr-liste">
       ${zeile("12m", "📅", "Häufigste zuerst – letzte 12 Monate", "passt sich laufend deinen Gewohnheiten an")}
       ${zeile("alle", "🗂️", "Häufigste zuerst – alle Einträge", "seit Beginn, inkl. Altdaten")}
       ${zeile("aus", "✋", "Eigene Reihenfolge", "per Gedrückthalten und Ziehen")}
-    </div>`);
+    </div>`, { menue: $("#haeufigkeit") });
   $$("#sheet [data-z]").forEach((b) => (b.onclick = async () => {
     try {
       const r = await api("kategorien/nach_haeufigkeit", { method: "POST", body: { zeitraum: b.dataset.z } });
@@ -3219,20 +3325,24 @@ function kategorieBearbeiten(k, zurueck = kategorienVerwalten, vorgabe = {}) {
   const neu = !k;
   const d = k ? { ...k } : { name: "", icon: "🏷️", farbe: FARBEN[0], beschreibung: "", sortierung: 500, archiviert: 0, ...vorgabe };
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>${neu ? "Neue Kategorie" : "Kategorie"}</h3><button class="fett" id="ok">Sichern</button></div>
-    <div class="zwei" style="grid-template-columns:80px 1fr"><label class="feld"><span>Symbol</span><input id="icon" value="${esc(d.icon)}" style="text-align:center;font-size:22px"></label>
+    <div class="zwei symbolname" style="grid-template-columns:80px 1fr"><label class="feld"><span>Symbol</span><input id="icon" value="${esc(d.icon)}" style="text-align:center;font-size:22px"></label>
       <label class="feld"><span>Name</span><input id="name" value="${esc(d.name)}"></label></div>
     <div class="feld"><span>Farbe</span><div class="farbwahl">${FARBEN.map((f) => `<button data-f="${f}" class="${f === d.farbe ? "aktiv" : ""}" style="background:${f}" aria-label="Farbe ${f}"></button>`).join("")}</div></div>
     <label class="feld"><span>Beschreibung für die KI</span><input id="beschreibung" value="${esc(d.beschreibung || "")}" placeholder="z. B. Baumarkt, Möbel, Deko"></label>
     <label class="feld" ${S.meta.kat_auto === "aus" ? "" : "hidden"}><span>Reihenfolge (kleiner = weiter vorne)</span><input id="sortierung" inputmode="numeric" value="${d.sortierung}"></label>
+    <div class="gruppe">
     ${checkZeile("einnahme", !!d.einnahme, "<b>Einnahme-Kategorie</b> – z. B. Gehalt, Elterngeld, Kindergeld. Zählt nie als Ausgabe, sondern getrennt als Einnahme.")}
-    <label class="feld" id="begriffe-feld" ${d.einnahme ? "" : "hidden"}><span>Bank-Gutschriften erkennen an (Komma-getrennt, z. B. Absender oder Verwendungszweck)</span><input id="begriffe" value="${esc(d.begriffe || "")}" placeholder="z. B. gehalt, lohn, familienkasse" autocapitalize="off"></label>
+    <label class="feld breit" id="begriffe-feld" ${d.einnahme ? "" : "hidden"}><span>Bank-Gutschriften erkennen an (Komma-getrennt, z. B. Absender oder Verwendungszweck)</span><input id="begriffe" value="${esc(d.begriffe || "")}" placeholder="z. B. gehalt, lohn, familienkasse" autocapitalize="off"></label>
     <p class="leise" id="begriffe-info" style="font-size:12.5px;margin:-4px 4px 10px" ${d.einnahme ? "" : "hidden"}>Gutschriften ohne passenden Begriff (z. B. Rückzahlungen von Freunden) werden nicht übernommen.</p>
     <div id="fix-zeile" ${d.einnahme ? "hidden" : ""}>${checkZeile("kfix", !!d.fix, "<b>Immer als Fixkosten zählen</b> – in der Haushaltsbilanz zählt jeder Eintrag dieser Kategorie als fix, z. B. Miete oder Kredit.")}</div>
     ${checkZeile("ausblenden", !!d.ausblenden, "<b>In Auswertungen ausblenden</b> – zählt nicht in Übersicht, Verlauf, Haushaltsbilanz und den Home-Assistant-Sensoren. Unter „Einträge“ bleibt alles sichtbar.")}
-    ${!neu ? `<label style="display:flex;gap:8px;align-items:center;margin:10px 2px"><input type="checkbox" id="archiviert" ${d.archiviert ? "checked" : ""}> Archiviert</label>
-    <label class="feld"><span>Zusammenführen: alle ${k.anzahl} Einträge verschieben nach …</span><select id="ziel"><option value="">–</option>${S.meta.kategorien.filter((x) => x.id !== k.id).map((x) => `<option value="${x.id}">${esc(x.icon)} ${esc(x.name)}</option>`).join("")}</select></label>` : ""}`);
+    ${!neu ? `<label class="schalter" style="display:flex;gap:8px;align-items:center;margin:10px 2px"><input type="checkbox" id="archiviert" ${d.archiviert ? "checked" : ""}> Archiviert</label>` : ""}
+    </div>
+    ${!neu ? `<label class="feld"><span>Zusammenführen: alle ${k.anzahl} Einträge verschieben nach …</span><select id="ziel"><option value="">–</option>${S.meta.kategorien.filter((x) => x.id !== k.id).map((x) => `<option value="${x.id}">${esc(x.icon)} ${esc(x.name)}</option>`).join("")}</select></label>` : ""}`);
   let farbe = d.farbe;
-  $$(".farbwahl button").forEach((b) => (b.onclick = () => { farbe = b.dataset.f; $$(".farbwahl button").forEach((x) => x.classList.toggle("aktiv", x === b)); }));
+  const farbeZeigen = () => $("#sheet").style.setProperty("--kf", farbe); // iOS-Layout: Symbol auf der gewählten Farbe
+  farbeZeigen();
+  $$(".farbwahl button").forEach((b) => (b.onclick = () => { farbe = b.dataset.f; farbeZeigen(); $$(".farbwahl button").forEach((x) => x.classList.toggle("aktiv", x === b)); }));
   $("#einnahme").onchange = (ev) => { $("#begriffe-feld").hidden = $("#begriffe-info").hidden = !ev.target.checked; $("#fix-zeile").hidden = ev.target.checked; };
   $("#ok").onclick = async () => {
     try {
@@ -3259,11 +3369,11 @@ function kontenVerwalten() {
 }
 function kontoBearbeiten(k) {
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Konto</h3><button class="fett" id="ok">Sichern</button></div>
-    <div class="zwei" style="grid-template-columns:80px 1fr"><label class="feld"><span>Symbol</span><input id="kb-icon" value="${esc(k.icon || "")}" style="text-align:center;font-size:22px"></label>
+    <div class="zwei symbolname" style="grid-template-columns:80px 1fr"><label class="feld"><span>Symbol</span><input id="kb-icon" value="${esc(k.icon || "")}" style="text-align:center;font-size:22px"></label>
       <label class="feld"><span>Name</span><input id="kb-name" value="${esc(k.name)}"></label></div>
     <label class="feld"><span>Webseite der Bank (für das Logo)</span><input id="kb-web" value="${esc(k.webseite || "")}" placeholder="${(k.typ || "").startsWith("auto") ? "automatisch" : "z. B. sparkasse-musterstadt.de"}" autocapitalize="off" autocorrect="off" inputmode="url"></label>
     <div class="zeile-logo" style="display:flex;align-items:center;gap:12px;margin:0 4px 12px"><span class="kb-logo">${kontoSymbol(k)}</span><span class="leise" style="font-size:13px;flex:1">${k.logo ? "Logo geladen" : "Noch kein Logo – dann steht das Symbol da."}</span><button class="knopf zweit klein" id="kb-neu" style="width:auto">Logo neu laden</button></div>
-    <label style="display:flex;gap:8px;align-items:center;margin:10px 2px"><input type="checkbox" id="kb-archiv" ${k.archiviert ? "checked" : ""}> Archiviert</label>`);
+    <label class="schalter" style="display:flex;gap:8px;align-items:center;margin:10px 2px"><input type="checkbox" id="kb-archiv" ${k.archiviert ? "checked" : ""}> Archiviert</label>`);
   const sichern = async (logoNeu) => {
     try {
       await api(`konten/${k.id}`, { method: "PUT", body: { name: $("#kb-name").value.trim() || k.name, icon: $("#kb-icon").value.trim() || k.icon, webseite: $("#kb-web").value.trim(), archiviert: $("#kb-archiv").checked, logo_neu: logoNeu }, zeitlimit: 60000 });
@@ -3336,7 +3446,7 @@ async function monatsberichtAnsicht() {
   const html = (t) => esc(t).replace(/&lt;b&gt;/g, "<b>").replace(/&lt;\/b&gt;/g, "</b>").replace(/\n/g, "<br>");
   unterseite("Monatsbericht", `<p class="leise" style="font-size:14px;margin:0 4px 10px">Am 1. jedes Monats schickt die App über Home Assistant eine Zusammenfassung des Vormonats – z. B. per Telegram.</p>
     <div class="block" style="padding:12px 14px">
-      <label style="display:flex;gap:10px;align-items:center;font-size:15px;margin-bottom:10px"><input type="checkbox" id="mb-aktiv" ${r.aktiv ? "checked" : ""}> Monatsbericht verschicken</label>
+      <label class="schalter" style="display:flex;gap:10px;align-items:center;font-size:15px;margin-bottom:10px"><input type="checkbox" id="mb-aktiv" ${r.aktiv ? "checked" : ""}> Monatsbericht verschicken</label>
       <label class="feld"><span>Über diesen Dienst aus Home Assistant</span><select id="mb-dienst"><option value="">Lade …</option></select></label>
       <label class="feld"><span>Uhrzeit am 1.</span><input type="time" id="mb-zeit" value="${esc(r.zeit)}"></label>
       <div class="knopfreihe"><button class="knopf zweit" id="mb-test">Jetzt testweise senden</button></div>
@@ -3387,7 +3497,10 @@ function trStatusText(t) {
   }
   return TR_TEXT[t.zustand] || t.zustand;
 }
-const checkZeile = (id, an, text) => `<label class="check-zeile"><input type="checkbox" id="${id}" ${an ? "checked" : ""}><span>${text}</span></label>`;
+// „<b>Titel</b> – Erklärung“ und „Titel (lange Erklärung)“: Im iOS-Layout steht die Erklärung klein unter dem Titel
+const checkText = (text) => text.includes("</b> – ") ? text.replace("</b> – ", '</b><i class="cz-strich"> – </i><span class="cz-text">') + "</span>"
+  : text.replace(/^([^<(]+)( \()([^<]{20,})(\))$/, '$1<i class="cz-strich">$2</i><span class="cz-text">$3</span><i class="cz-strich">$4</i>');
+const checkZeile = (id, an, text) => `<label class="check-zeile"><input type="checkbox" id="${id}" ${an ? "checked" : ""}><span>${checkText(text)}</span></label>`;
 
 async function trAnsicht() {
   const t = (S.tr = await api("tr"));
@@ -3407,7 +3520,7 @@ async function trAnsicht() {
       ${t.letzte_meldung && !problem ? `<div class="zeile" style="display:block"><small class="leise">${esc(t.letzte_meldung)}</small></div>` : ""}
     </div>
     ${t.vor_stichtag ? `<div class="hinweis" style="display:block"><b>${t.vor_stichtag === 1 ? "1 Trade-Republic-Eintrag liegt" : `${t.vor_stichtag} Trade-Republic-Einträge liegen`} vor dem ${new Date(t.import_ab).toLocaleDateString("de-DE")}.</b> Diese Zeit ist schon über Next abgedeckt, ${t.vor_stichtag === 1 ? "er ist" : "sie sind"} also doppelt.
-      <div class="knopfreihe" style="margin:8px 0 0"><button class="knopf" id="tr-vorher" style="background:var(--pruefen)">${t.vor_stichtag === 1 ? "1 Eintrag" : `${t.vor_stichtag} Einträge`} entfernen</button></div></div>` : ""}
+      <div class="knopfreihe" style="margin:8px 0 0"><button class="knopf warnung" id="tr-vorher">${t.vor_stichtag === 1 ? "1 Eintrag" : `${t.vor_stichtag} Einträge`} entfernen</button></div></div>` : ""}
     <div class="abschnitt">Einstellungen</div>
     <div class="zwei"><label class="feld"><span>Laufend übernehmen ab</span><input type="date" id="tr-ab" value="${esc(ab)}"></label>
       <label class="feld"><span>Abrufen alle (Minuten)</span><input type="number" id="tr-int" min="5" max="1440" inputmode="numeric" value="${t.intervall}"></label></div>
@@ -3592,8 +3705,8 @@ async function kiAnsicht() {
 function exportSheet(filter) {
   const heute = new Date();
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Schließen</button><h3>Export</h3><span style="width:60px"></span></div>
-    <div class="zwei"><label class="feld"><span>Von</span><input type="date" id="evon" value="${esc(filter.von || `${heute.getFullYear()}-01-01`)}"></label>
-    <label class="feld"><span>Bis</span><input type="date" id="ebis" value="${esc(filter.bis || isoTag(heute))}"></label></div>
+    <div class="gruppe"><div class="zwei"><label class="feld"><span>Von</span><input type="date" id="evon" value="${esc(filter.von || `${heute.getFullYear()}-01-01`)}"></label>
+    <label class="feld"><span>Bis</span><input type="date" id="ebis" value="${esc(filter.bis || isoTag(heute))}"></label></div></div>
     ${filter.q || filter.kategorie || filter.konto || filter.herkunft ? `<p class="leise" style="font-size:13px">Aktive Filter aus der Suche werden übernommen.</p>` : ""}
     <div class="knopfreihe"><button class="knopf" id="xlsx">Excel (.xlsx)</button><button class="knopf zweit" id="csv">CSV</button></div>
     <div class="knopfreihe"><button class="knopf zweit" id="ablage">Excel im Ordner /share/ausgaben ablegen</button></div>
@@ -3622,7 +3735,7 @@ function importSheet() {
     <p style="font-size:14.5px">Wähle den Excel-Export aus Next („Alle Daten“). Bereits importierte Zeilen werden erkannt und übersprungen.</p>
     <label class="feld"><span>Datei (.xls)</span><input type="file" id="datei" accept=".xls,.xlsx,application/vnd.ms-excel"></label>
     <label class="feld"><span>Nur Einträge bis einschließlich (leer = alle)</span><input type="date" id="ibis"></label>
-    <label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:4px 2px"><input type="checkbox" id="itr" checked> Trade Republic ab dem Folgetag übernehmen</label>
+    <label class="schalter" style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:4px 2px"><input type="checkbox" id="itr" checked> Trade Republic ab dem Folgetag übernehmen</label>
     <div class="knopfreihe"><button class="knopf" id="los">Importieren</button></div><div id="iergebnis"></div>`);
   $("#los").onclick = async () => {
     const f = $("#datei").files[0];
@@ -3652,9 +3765,9 @@ function zuruecksetzenSheet() {
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Alle Einträge löschen</h3><span style="width:60px"></span></div>
     <p style="font-size:14.5px">Löscht alle ${S.meta.anzahl_gesamt.toLocaleString("de-DE")} Einträge. Kategorien, Konten, die Trade-Republic-Anmeldung und die Einstellungen bleiben erhalten. Danach kannst du Next und Trade Republic neu importieren.</p>
     <label class="feld"><span>Trade Republic übernehmen ab</span><input type="date" id="zab" value="${esc(ab)}"></label>
-    <label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:4px 2px"><input type="checkbox" id="zregeln"> Gelernte Zuordnungen auch löschen</label>
+    <label class="schalter" style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:4px 2px"><input type="checkbox" id="zregeln"> Gelernte Zuordnungen auch löschen</label>
     <label class="feld"><span>Zur Bestätigung LÖSCHEN eintippen</span><input id="zok" autocomplete="off" autocapitalize="characters"></label>
-    <div class="knopfreihe"><button class="knopf" id="zlos" style="background:var(--pruefen)" disabled>Endgültig löschen</button></div>
+    <div class="knopfreihe"><button class="knopf warnung" id="zlos" disabled>Endgültig löschen</button></div>
     <p class="leise" style="font-size:13px">Lässt sich nicht rückgängig machen, außer über ein Home-Assistant-Backup.</p>`);
   $("#zok").oninput = () => { $("#zlos").disabled = $("#zok").value.trim().toUpperCase() !== "LÖSCHEN"; };
   $("#zlos").onclick = async () => {
@@ -3970,7 +4083,7 @@ function nachholenStarten(b, nurEinnahmen = false) {
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>${nurEinnahmen ? "Einnahmen nachholen" : "Altbestand nachholen"}</h3><button class="fett" id="nh-ok">Abrufen</button></div>
     <div class="segment" id="nh-art" style="margin:0 0 10px"><button data-n="0" class="${nurEinnahmen ? "" : "aktiv"}">Alles</button><button data-n="1" class="${nurEinnahmen ? "aktiv" : ""}">Nur Einnahmen</button></div>
     <p style="font-size:14.5px" id="nh-text">${text(nurEinnahmen)}</p>
-    <div class="zwei"><label class="feld"><span>Von</span><input type="date" id="nh-von" value="${esc(von)}"></label><label class="feld"><span>Bis</span><input type="date" id="nh-bis" value="${esc(bis)}"></label></div>
+    <div class="gruppe"><div class="zwei"><label class="feld"><span>Von</span><input type="date" id="nh-von" value="${esc(von)}"></label><label class="feld"><span>Bis</span><input type="date" id="nh-bis" value="${esc(bis)}"></label></div></div>
     <p class="leise" style="font-size:13px">Wie weit die Bank zurückliefert, entscheidet sie selbst. Für Umsätze älter als 90 Tage ist meist eine zusätzliche Freigabe nötig.</p>
     <div class="mehr-liste" style="margin-top:6px"><button id="nh-datei"><span class="ic">📄</span>Ältere Umsätze aus Datei<span class="rechts">Banking4, CSV ›</span></button></div>`);
   let nur = nurEinnahmen;
@@ -3999,7 +4112,7 @@ function csvNachholen(b, nurEinnahmen = false) {
     <p style="font-size:14.5px" id="cn-text">${text(nurEinnahmen)}</p>
     <label class="feld"><span>CSV-Datei (Banking4-Export oder Umsatz-Export der Bank)</span><input type="file" id="cn-datei" accept=".csv,text/csv,text/comma-separated-values,text/plain"></label>
     ${konten.length > 1 ? `<label class="feld"><span>Konto der Datei bei ${esc(b.name)}</span><select id="cn-konto">${konten.map((k) => `<option value="${esc(k.schluessel)}">${esc(k.name || k.iban || k.schluessel)}</option>`).join("")}</select></label>` : ""}
-    <div class="zwei"><label class="feld"><span>Von (leer = alles)</span><input type="date" id="cn-von"></label><label class="feld"><span>Bis (leer = alles)</span><input type="date" id="cn-bis"></label></div>
+    <div class="gruppe"><div class="zwei"><label class="feld"><span>Von (leer = alles)</span><input type="date" id="cn-von"></label><label class="feld"><span>Bis (leer = alles)</span><input type="date" id="cn-bis"></label></div></div>
     <p class="leise" style="font-size:13px">Banking4: Kontoumsätze markieren → Ablage → Exportieren → CSV. Die Datei wird nur auf deinem Home-Assistant-Server gelesen; für unbekannte Händler fragt die KI-Kategorisierung wie beim Bankabruf nach Händlername und Betrag.</p>
     </div><div id="cn-ergebnis"></div>`);
   let nur = nurEinnahmen;
@@ -4150,22 +4263,59 @@ function nachholenBearbeiten(z, fertig) {
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3 class="zahl">${geld(Math.abs(z.betrag), z.waehrung)}</h3><button class="fett" id="ne-ok">Fertig</button></div>
     <div class="herkunft">${esc(z.gegenpartei || "–")}<br>${esc(z.zweck || "")}${z.buchungstext ? `<br>${esc(z.buchungstext)}` : ""}<br>${ausIso(z.datum).toLocaleDateString("de-DE")} · ${esc(z.bank || "")}</div>
     <label class="feld"><span>Bezeichnung</span><input id="ne-bez" value="${esc(N.aend[z.id]?.bezeichnung ?? z.bezeichnung ?? "")}"></label>
-    <div class="katgitter">${S.meta.kategorien.filter((k) => !k.archiviert).map((k) => `<button data-k="${k.id}" class="${k.id === katId ? "aktiv" : ""}"><span>${esc(k.icon)}</span>${esc(k.name)}</button>`).join("")}</div>`);
+    <div class="katgitter">${S.meta.kategorien.filter((k) => !k.archiviert).map((k) => `<button data-k="${k.id}" style="--kf:${esc(k.farbe)}" class="${k.id === katId ? "aktiv" : ""}"><span>${esc(k.icon)}</span>${esc(k.name)}</button>`).join("")}</div>`);
   $$("#sheet [data-k]").forEach((b) => (b.onclick = () => { katId = +b.dataset.k; $$("#sheet [data-k]").forEach((x) => x.classList.toggle("aktiv", x === b)); }));
   $("#ne-ok").onclick = () => { const bezeichnung = $("#ne-bez").value.trim(); sheetSchliessen(); fertig({ id: z.id, kategorie_id: katId, bezeichnung }); };
 }
 
 // ---------------------------------------------------------------- Sheet, Tabs, Start
-function sheetOeffnen(html) {
-  const s = $("#sheet");
-  s.style.transform = s.style.transition = ""; $("#sheet-hintergrund").style.opacity = "";
-  s.innerHTML = html; s.hidden = false; $("#sheet-hintergrund").hidden = false;
+// opt.menue: Knopf, an dem im iOS-Layout ein kleines Auswahlmenü aufklappt (statt eines Blatts von unten)
+function sheetOeffnen(html, opt = {}) {
+  const s = $("#sheet"), hg = $("#sheet-hintergrund");
+  s.style.cssText = hg.style.cssText = ""; s.className = hg.className = "";
+  s.innerHTML = html; s.hidden = false; hg.hidden = false;
   document.body.style.overflow = "hidden";
   $$("[data-zu]", s).forEach((b) => (b.onclick = sheetSchliessen));
+  if (istIos()) iosBlatt(s, hg, opt.menue);
 }
 function sheetSchliessen() {
-  $("#sheet").hidden = true; $("#sheet-hintergrund").hidden = true; $("#sheet").innerHTML = "";
+  const s = $("#sheet"), hg = $("#sheet-hintergrund");
+  if (istIos() && !s.hidden) iosBlattAbgang(s, hg);
+  s.hidden = true; hg.hidden = true; s.innerHTML = "";
   document.body.style.overflow = "";
+}
+// iOS-Layout: ✕ und ✓ statt „Abbrechen“ und „Sichern“ (der Text bleibt für Bedienungshilfen), niedrige Blätter schweben
+// mit Abstand zum Rand, Auswahllisten klappen als Menü am angetippten Knopf auf
+function iosBlatt(s, hg, anker) {
+  $$(".sheet-kopf > button", s).forEach((b) => {
+    if (b.hasAttribute("data-zu")) b.classList.add("symbol", "zu");
+    else if (["Sichern", "Fertig"].includes(b.textContent.trim())) b.classList.add("symbol", "ok");
+  });
+  const r = anker?.getBoundingClientRect();
+  if (r?.width && r.bottom > 0 && r.top < innerHeight) {
+    s.classList.add("menue"); hg.classList.add("menue");
+    const breite = Math.min(290, innerWidth - 24), hoehe = s.offsetHeight;
+    const links = Math.max(12, Math.min(innerWidth - breite - 12, r.left + r.width / 2 > innerWidth * 0.6 ? r.right - breite : r.left));
+    const unten = r.bottom + 8 + hoehe < innerHeight - 24 || r.top < innerHeight / 2;
+    Object.assign(s.style, { width: `${breite}px`, left: `${links}px`, transformOrigin: `${r.left + r.width / 2 - links}px ${unten ? "0" : "100%"}` },
+      unten ? { top: `${r.bottom + 8}px`, maxHeight: `${innerHeight - r.bottom - 32}px` } : { bottom: `${innerHeight - r.top + 8}px`, maxHeight: `${r.top - 80}px` });
+    return;
+  }
+  s.classList.toggle("halb", s.scrollHeight < innerHeight * 0.62);
+}
+// Schließen: Das Blatt gleitet weg. Sein Inhalt zieht dafür in ein Abbild um, #sheet ist sofort wieder frei.
+function iosBlattAbgang(s, hg) {
+  $$(".abgang").forEach((x) => x.remove());
+  if (s.style.transform.includes("100%") || matchMedia("(prefers-reduced-motion: reduce)").matches) return; // schon weggezogen
+  const y = s.scrollTop, bild = document.createElement("div"), grau = document.createElement("div");
+  bild.className = `blatt abgang ${s.className}`; grau.className = `blatt-hintergrund abgang ${hg.className}`;
+  bild.style.cssText = s.style.cssText;
+  for (const x of [bild, grau]) { x.setAttribute("aria-hidden", "true"); x.inert = true; }
+  $$("[id]", s).forEach((x) => x.removeAttribute("id")); // $("#…") soll nichts aus dem Abbild finden
+  bild.append(...s.childNodes);
+  document.body.append(grau, bild);
+  bild.scrollTop = y;
+  setTimeout(() => { bild.remove(); grau.remove(); }, 420);
 }
 $("#sheet-hintergrund").onclick = sheetSchliessen;
 
@@ -4174,7 +4324,7 @@ $("#sheet-hintergrund").onclick = sheetSchliessen;
   const s = $("#sheet"), hg = $("#sheet-hintergrund");
   let y0 = 0, x0 = 0, t0 = 0, dy = 0, aktiv = false, richtung = null;
   s.addEventListener("touchstart", (ev) => {
-    aktiv = s.scrollTop <= 0 && ev.touches.length === 1;
+    aktiv = s.scrollTop <= 0 && ev.touches.length === 1 && !s.classList.contains("menue");
     y0 = ev.touches[0].clientY; x0 = ev.touches[0].clientX; t0 = Date.now(); dy = 0; richtung = null;
   }, { passive: true });
   s.addEventListener("touchmove", (ev) => {
@@ -4382,7 +4532,7 @@ function neuZeichnen() {
   }
   bestandBald();
   S._zweiJahre = S._zehnJahre = null; // Daten haben sich geändert
-  const p = (S.tab === "mehr" && S.unterseiteAktiv ? S.unterseiteAktiv : ANSICHTEN[S.tab])();
+  const p = Promise.resolve((S.tab === "mehr" && S.unterseiteAktiv ? S.unterseiteAktiv : ANSICHTEN[S.tab])());
   p.then(() => {
     const el = anker && $(`#liste .eintrag[data-id="${anker.id}"]`);
     if (el) window.scrollBy(0, el.getBoundingClientRect().top - anker.top);

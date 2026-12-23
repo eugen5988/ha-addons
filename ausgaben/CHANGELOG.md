@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.56.0
+
+- Neues Layout „iOS“: Die App sieht damit aus wie die aktuellen Apps von Apple – schwebende Leiste aus Glas, große Titel, die beim Scrollen klein nach oben wandern, Listen in Karten, breite Schalter und Menüs, die am angetippten Knopf aufklappen. Umschalten unter Mehr → Design → Layout, das bisherige Aussehen heißt dort „Klassisch“ und bleibt wie es war
+- Neue Farbe „iOS-Blau“ mit den Systemfarben von Apple. Jedes Layout merkt sich seine eigene Farbe, alle Farben und hell/dunkel gehen in beiden
+- Einträge: Das Datum steht nicht mehr doppelt unter jedem zweiten und weiteren Eintrag eines Tages
+- Version & Änderungen: Der Text klebt nicht mehr am unteren Rand der Karte
+
 ## 1.55.0
 
 - Kategorien stehen jetzt immer nach Häufigkeit sortiert: die meistbenutzten der letzten 12 Monate oben links, nach rechts und unten seltener. Gilt beim Erfassen, beim Ändern eines Eintrags und in der Kategorienliste und passt sich laufend an, auch bei neuen Kategorien (bisher war das Sortieren eine einmalige Aktion)

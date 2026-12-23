@@ -149,6 +149,20 @@ def auth(daten: dict = Body(...)):
 
 # ---------------------------------------------------------------- Meta & Status
 
+# Layout → (Einstellung mit der Farbe dieses Layouts, Farbe ohne eigene Wahl)
+LAYOUTS = {"klassisch": ("design", "salbei"), "ios": ("design_ios", "system")}
+
+
+def darstellung():
+    """Layout, Farbe und Startseite. Jedes Layout merkt sich seine Farbe; „design“ ist die des gewählten Layouts."""
+    layout = db.einstellung("layout", "klassisch")
+    if layout not in LAYOUTS:
+        layout = "klassisch"
+    farben = {name: db.einstellung(schluessel, standard) for name, (schluessel, standard) in LAYOUTS.items()}
+    return {"layout": layout, "design": farben[layout], "farben": farben, "modus": db.einstellung("design_modus", "auto"),
+            "startseite": db.einstellung("startseite", "uebersicht")}
+
+
 def kategorien_sortiert():
     """Kategorien in Anzeige-Reihenfolge. Einstellung kat_auto: „12m“ (Standard) bzw. „alle“ = laufend nach Anzahl der
     Einträge, „aus“ = eigene Reihenfolge (kategorien.sortierung, entscheidet sonst nur bei Gleichstand)."""
@@ -187,8 +201,7 @@ def meta():
         "anzahl_gesamt": db.q1("SELECT COUNT(*) n FROM eintraege")["n"],
         "version": addon_version(),
         "update": {"verfuegbar": aktualisierung.stand["verfuegbar"], "neueste": aktualisierung.stand["neueste"]},
-        "darstellung": {"design": db.einstellung("design", "salbei"), "modus": db.einstellung("design_modus", "auto"),
-                        "startseite": db.einstellung("startseite", "uebersicht")},
+        "darstellung": darstellung(),
         "banken": {"anzahl": db.q1("SELECT COUNT(*) n FROM banken")["n"],
                    "offen_nachholen": db.q1("SELECT COUNT(*) n FROM bank_nachholen WHERE status='offen'")["n"],
                    "fehler": [r["name"] for r in db.q("SELECT name FROM banken WHERE meldung<>'' AND aktiv=1")]},
@@ -807,8 +820,11 @@ def regel_loeschen(rid: int):
 def einstellungen_speichern(d: dict = Body(...)):
     if "mehrdeutig" in d:
         db.setze_einstellung("mehrdeutig", json.dumps([s.strip().lower() for s in d["mehrdeutig"] if s.strip()]))
-    if "design" in d:
-        db.setze_einstellung("design", re.sub(r"[^a-z0-9_-]", "", str(d["design"]).lower())[:30] or "salbei")
+    if str(d.get("layout")) in LAYOUTS:
+        db.setze_einstellung("layout", d["layout"])
+    if "design" in d:  # Farbe des (gerade gesetzten) Layouts
+        schluessel, standard = LAYOUTS[darstellung()["layout"]]
+        db.setze_einstellung(schluessel, re.sub(r"[^a-z0-9_-]", "", str(d["design"]).lower())[:30] or standard)
     if d.get("design_modus") in ("auto", "hell", "dunkel"):
         db.setze_einstellung("design_modus", d["design_modus"])
     if d.get("startseite") in ("uebersicht", "eintraege", "verlauf"):

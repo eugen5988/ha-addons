@@ -1,0 +1,588 @@
+/* Layout „iOS“ (Mehr → Design → Layout): ergänzt app.css und wirkt nur unter html.ios.
+   Vorbild ist iOS 26/27 („Liquid Glass“): Glas nur für die Bedienebene (Leisten, runde Tasten, Menüs), der Inhalt
+   liegt auf deckenden Karten. Maße: Zeilen 52, Kartenecken 26, Leiste 62, Tasten 44, Schalter 63×28 (Punkt = px).
+   Farben kommen wie im klassischen Layout aus DESIGNS (app.js); passend dazu ist „iOS-Blau“. */
+
+/* ---------- Grundwerte ---------- */
+html.ios {
+  --radius-gross: 26px; --radius: 26px; --radius-klein: 12px;
+  --zahlenschrift: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --haar: 1px;
+  --fuell: color-mix(in srgb, var(--leise) 17%, transparent);
+  --fuell-zart: color-mix(in srgb, var(--leise) 12%, transparent);
+  --blass: color-mix(in srgb, var(--leise) 52%, transparent);
+  --rot: #E9152D; --gruen: #34C759; --violett: #564ADE;
+  --segment-an: var(--flaeche);
+  --blatt: var(--grund); --blatt-flaeche: var(--flaeche);
+  --glas: color-mix(in srgb, var(--flaeche) 66%, transparent);
+  --glas-dicht: color-mix(in srgb, var(--flaeche) 84%, transparent);
+  --glas-filter: blur(18px) saturate(180%);
+  /* dunkler Rand und heller Lichtsaum wie in iOS 27 */
+  --glas-kante: inset 0 0 0 .5px rgba(255, 255, 255, .5), inset 0 1px 1px rgba(255, 255, 255, .95), inset 0 -1px 1px rgba(255, 255, 255, .6), 0 0 0 .5px rgba(0, 0, 0, .1);
+  --glas-schatten: 0 6px 22px rgba(0, 0, 0, .1), 0 1px 3px rgba(0, 0, 0, .05);
+  --feder: cubic-bezier(.3, 1.3, .45, 1);
+  --gedrueckt: color-mix(in srgb, var(--tinte) 10%, var(--flaeche));
+}
+html.ios.dunkel {
+  --rot: #FF6165; --gruen: #30D158; --violett: #A7AAFF;
+  --fuell: color-mix(in srgb, var(--leise) 30%, transparent);
+  --fuell-zart: color-mix(in srgb, var(--leise) 22%, transparent);
+  --segment-an: color-mix(in srgb, var(--tinte) 32%, var(--flaeche));
+  --blatt: var(--flaeche); --blatt-flaeche: var(--flaeche-2);
+  --glas: color-mix(in srgb, var(--flaeche-2) 64%, transparent);
+  --glas-dicht: color-mix(in srgb, var(--flaeche-2) 86%, transparent);
+  --glas-kante: inset 0 0 0 .5px rgba(255, 255, 255, .13), inset 0 1px 1px rgba(255, 255, 255, .26), inset 0 -1px 1px rgba(255, 255, 255, .1), 0 0 0 .5px rgba(0, 0, 0, .6);
+  --glas-schatten: 0 6px 22px rgba(0, 0, 0, .45);
+}
+@media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 2dppx) { html.ios { --haar: .5px; } }
+html.ios .nur-ios { display: block !important; }
+html.ios .nur-klassisch, html.ios .cz-strich { display: none; }
+html.ios body { font-size: 17px; line-height: 1.32; }
+html.ios #ansicht { padding: 14px 16px calc(62px + 34px + var(--unten-leiste)); }
+html.ios :focus-visible { outline-offset: 3px; }
+
+/* Symbole als Maske: Farbe = Textfarbe */
+html.ios :is(.kopf > #zurueck, .zeitraum .rund, #export, .sheet-kopf .symbol, .tabs [data-tab], .mehr-liste .ic:empty, .mehr-liste > [id^="m-"] > .ic, .erf-knoepfe .beleg-knopf)::before {
+  content: ""; flex: none; width: var(--ig, 22px); height: var(--ig, 22px); background: currentColor;
+  -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+
+html.ios :is(.kopf > #zurueck, .zeitraum .rund, #export, .sheet-kopf .symbol, .mehr-liste > [id^="m-"] > .ic, .ic:empty) { font-size: 0 !important; line-height: 0; place-content: center; }
+
+/* ---------- Titel und obere Leiste ---------- */
+html.ios body::before { display: none; }
+html.ios .kopf { margin: 0 0 12px; min-height: 44px; gap: 10px; }
+html.ios .kopf h1 { font-size: 34px; line-height: 41px; letter-spacing: 0; }
+html.ios #titelleiste { display: block; position: fixed; inset: 0 0 auto; z-index: 19; height: calc(var(--oben) + 74px); pointer-events: none; }
+html.ios #titelleiste::before, html.ios .suche::before, html.ios .zurueck-vorschau.gescrollt::before {
+  content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .22s;
+  background: color-mix(in srgb, var(--grund) 78%, transparent); -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%);
+  -webkit-mask-image: linear-gradient(to top, transparent, #000 22px); mask-image: linear-gradient(to top, transparent, #000 22px); }
+html.ios #titelleiste.an::before, html.ios .suche.haftet::before, html.ios .zurueck-vorschau.gescrollt::before { opacity: 1; }
+html.ios .zurueck-vorschau.gescrollt::before { z-index: 1; inset: 0 0 auto; height: calc(var(--oben) + 74px); }
+html.ios .zurueck-vorschau .zv-dimmer { z-index: 2; }
+html.ios #titelleiste div { position: absolute; left: 60px; right: 60px; top: calc(var(--oben) + 14px); height: 40px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; opacity: 0; transform: translateY(7px); transition: opacity .18s, transform .22s; }
+html.ios #titelleiste.klein div { opacity: 1; transform: none; }
+html.ios #titelleiste b { font-size: 17px; line-height: 21px; font-weight: 600; }
+html.ios #titelleiste small { font-size: 13px; line-height: 16px; color: var(--leise); font-variant-numeric: tabular-nums; }
+html.ios #titelleiste small:empty { display: none; }
+/* Unterseiten: Titel mittig, Zurück als runde Glastaste */
+html.ios .kopf:has(> #zurueck) { display: grid; grid-template-columns: minmax(44px, 1fr) minmax(0, auto) minmax(44px, 1fr); gap: 8px;
+  background: none; margin: 0 -16px 8px; padding: 14px 16px 6px; margin-top: -14px; }
+html.ios .kopf:has(> #zurueck) h1 { font-size: 17px; line-height: 22px; font-weight: 600; text-align: center; }
+html.ios .kopf:has(> #zurueck) > :last-child:not(h1) { justify-self: end; }
+html.ios #ansicht.wird-gezogen .kopf:has(> #zurueck) { background: var(--grund); }
+html.ios #ansicht.wird-gezogen ~ #titelleiste { visibility: hidden; }
+/* Zurück-Geste: Die Seite reicht bis hinter die Statusleiste; darunter bleibt der weiche Rand der vorherigen Seite */
+html.ios #ansicht.wird-gezogen { margin-top: calc(-1 * var(--oben)); padding-top: calc(var(--oben) + 14px); }
+html.ios #ansicht.wird-gezogen .kopf:has(> #zurueck)::before { content: ""; position: absolute; inset: auto 0 100%; height: var(--oben); background: var(--grund); }
+html.ios .kopf > #zurueck { --i: var(--i-zurueck); --ig: 24px; width: 44px; height: 44px; color: var(--tinte); }
+html.ios .kopf > #zurueck::before { margin-left: -2px; }
+html.ios :is(.kopf > #zurueck, .kopf .knopf.klein, .sheet-kopf .symbol.zu) { background: var(--glas); -webkit-backdrop-filter: var(--glas-filter); backdrop-filter: var(--glas-filter);
+  box-shadow: var(--glas-kante), var(--glas-schatten); color: var(--tinte); }
+html.ios .kopf .knopf.klein { height: 44px; padding: 0 17px; border-radius: 22px; font-size: 17px; font-weight: 500; white-space: nowrap; }
+html.ios #export { --i: var(--i-teilen); --ig: 23px; width: 44px; padding: 0; display: grid; place-items: center; }
+
+/* ---------- Leiste unten ---------- */
+html.ios body::after { content: ""; position: fixed; inset: auto 0 0; height: calc(62px + 40px + var(--unten-leiste)); z-index: 18; pointer-events: none;
+  background: linear-gradient(to top, var(--grund) 8%, color-mix(in srgb, var(--grund) 55%, transparent) 55%, transparent); }
+html.ios .tabs { left: 21px; right: 21px; bottom: var(--unten-leiste); max-width: 460px; height: 62px; margin: 0 auto; padding: 4px 76px 4px 4px; gap: 0;
+  align-items: stretch; background: none; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.ios .tabs::before { content: ""; position: absolute; z-index: -1; inset: 0 72px 0 0; border-radius: 31px; background: var(--glas);
+  -webkit-backdrop-filter: var(--glas-filter); backdrop-filter: var(--glas-filter); box-shadow: var(--glas-kante), var(--glas-schatten); }
+/* gewählter Bereich: gleitet beim Wechseln hinüber */
+html.ios .tabs::after { content: ""; position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 80px) / 4); border-radius: 27px;
+  background: var(--fuell-zart); transform: translateX(calc(var(--tab, 0) * 100%)); transition: transform .42s var(--feder); }
+html.ios .tabs:has([data-tab="eintraege"].aktiv) { --tab: 1; }
+html.ios .tabs:has([data-tab="verlauf"].aktiv) { --tab: 2; }
+html.ios .tabs:has([data-tab="mehr"].aktiv) { --tab: 3; }
+html.ios .tabs [data-tab] { --ig: 27px; max-width: none; justify-content: center; gap: 1px; padding: 1px 0 0; font-size: 10.5px; line-height: 13px; font-weight: 600; color: var(--tinte); }
+html.ios .tabs [data-tab].aktiv { color: var(--akzent); }
+html.ios .tabs [data-tab] svg { display: none; }
+html.ios .tabs [data-tab="uebersicht"] { --i: var(--i-t-uebersicht); }
+html.ios .tabs [data-tab="eintraege"] { --i: var(--i-t-eintraege); }
+html.ios .tabs [data-tab="verlauf"] { --i: var(--i-t-verlauf); }
+html.ios .tabs [data-tab="mehr"] { --i: var(--i-t-mehr); }
+html.ios .tabs button.punkt::after { top: 6px; left: calc(50% + 10px); background: var(--rot); box-shadow: none; }
+html.ios .tabs .plus { position: absolute; right: 0; top: 0; width: 62px; height: 62px; margin: 0; background: color-mix(in srgb, var(--akzent) 94%, transparent);
+  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .3), inset 0 1px 1px rgba(255, 255, 255, .55), 0 0 0 .5px color-mix(in srgb, var(--akzent) 70%, #000), 0 6px 20px color-mix(in srgb, var(--akzent) 32%, transparent); }
+html.ios .tabs .plus svg { width: 30px; height: 30px; stroke-width: 2.3; }
+
+/* ---------- Karten und Listen ---------- */
+html.ios .abschnitt { font-size: 17px; line-height: 22px; font-weight: 600; margin: 26px 16px 7px; }
+html.ios .block { padding: 16px; margin: 0 0 26px; }
+html.ios .block[style^="padding"] { padding: 16px !important; }
+html.ios .block h2 { font-size: 17px; line-height: 22px; }
+html.ios .block h2 .leise { font-size: 15px; }
+html.ios :is(#ansicht, #ki-verbrauch, #fv-inhalt, #sheet, .blatt) > p.leise { margin-left: 16px !important; margin-right: 16px !important; line-height: 1.38; }
+html.ios .mehr-liste { margin: 0 0 26px; }
+html.ios :is(.mehr-liste button, .mehr-liste .zeile) { min-height: 52px; padding: 9px 16px; font-size: 17px; line-height: 22px; }
+html.ios .mehr-liste > * { position: relative; }
+html.ios .mehr-liste > * + * { border-top: 0; }
+html.ios .mehr-liste > :not([hidden]) ~ :not([hidden])::before { content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: var(--haar); background: var(--linie); }
+html.ios .mehr-liste > :has(> .ic)::before { left: 58px !important; }
+html.ios .mehr-liste .rechts { font-size: 17px; padding-left: 8px; }
+html.ios .mehr-liste small { font-size: 14px; line-height: 18px; }
+html.ios :is(.mehr-liste, .kb-logo) .ic { width: 30px; height: 30px; border-radius: 8px; font-size: 18px; }
+html.ios .mehr-liste button > span:not(.ic):not(.rechts):not(.marke) { min-width: 0; }
+/* Pfeil rechts: Zeile führt weiter */
+html.ios #ansicht .mehr-liste > button::after, html.ios .katzeile::after, html.ios .fv-zeile::after, html.ios .katzeile-ein::after {
+  content: ""; flex: none; width: 13px; height: 13px; margin-right: -3px; background: var(--blass);
+  -webkit-mask: var(--i-pfeil) center / contain no-repeat; mask: var(--i-pfeil) center / contain no-repeat; }
+html.ios #ansicht .mehr-liste > button > .rechts + .rechts { margin-left: 0; }
+html.ios #ansicht .mehr-liste > #m-reset::after { display: none; }
+
+html.ios .liste { margin: 0 0 22px; }
+html.ios .tag-kopf { font-size: 15px; line-height: 20px; margin: 22px 16px 7px; }
+html.ios .tag-kopf > span:first-child { font-weight: 600; }
+html.ios .eintrag { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; min-height: 62px; padding: 9px 16px; }
+html.ios .eintrag + .eintrag, html.ios .wisch + .wisch { border-top: 0; }
+html.ios .wisch + .wisch .eintrag::after { content: ""; position: absolute; top: 0; left: 68px; right: 16px; height: var(--haar); background: var(--linie); }
+html.ios .eintrag .ic { width: 40px; height: 40px; border-radius: 11px; font-size: 21px; }
+html.ios .eintrag .titel { font-size: 17px; line-height: 22px; font-weight: 400; }
+html.ios .eintrag .unter { font-size: 14px; line-height: 18px; }
+html.ios .eintrag .wert { font-size: 17px; line-height: 22px; font-weight: 400; }
+html.ios .eintrag .wert small { font-size: 13px; line-height: 17px; }
+html.ios .marke { font-size: 12px; line-height: 16px; padding: 1px 8px; border-radius: 9px; margin-left: 6px; font-weight: 600; vertical-align: 1px; }
+html.ios .marke.gleich { margin-left: 0; }
+html.ios .marke.offen { background: color-mix(in srgb, var(--violett) 16%, transparent); color: var(--violett); }
+html.ios .marke.wartet { background: var(--pruefen-zart); color: var(--pruefen); }
+html.ios .hinweis { padding: 14px 16px; font-size: 15px; line-height: 20px; }
+html.ios .hinweis.offen b { color: var(--violett); }
+html.ios .leer { padding: 30px 16px; font-size: 15px; }
+
+/* Wischen: farbige Kapseln neben der Zeile */
+html.ios :is(.wisch-loeschen, .wisch-offen) { border: 7px solid transparent; border-radius: 99px; background-clip: padding-box; font-size: 15px; }
+html.ios .wisch-loeschen { background-color: #FF383C; }
+html.ios .wisch-offen { background-color: #6155F5; }
+html.ios .wisch.bereit .wisch-offen { background-color: #4A3DDB; }
+html.ios :is(.wisch-loeschen, .wisch-offen) span { flex-basis: 74px; }
+
+/* ---------- Übersicht ---------- */
+html.ios .gesamtkarte { padding: 8px 16px 14px; margin: 14px 0 20px; }
+html.ios .gesamtkarte .zeitraum { margin: 0 -10px 0 0; gap: 0; }
+html.ios .gesamtkarte .zeitraum .label { text-align: left; color: var(--leise); font-weight: 600; }
+html.ios .zeitraum { margin: 12px 0 6px; }
+html.ios .zeitraum .label { font-size: 17px; }
+html.ios .zeitraum .rund { --i: var(--i-vor); --ig: 21px; width: 44px; height: 44px; color: var(--akzent); background: none; }
+html.ios .zeitraum :is(#zurueck, #fv-zurueck) { --i: var(--i-zurueck); }
+html.ios .gesamt { margin: 0; }
+html.ios #ansicht > .gesamt { margin: 6px 16px 10px; }
+html.ios .gesamt .betrag { font-family: var(--zahlenschrift); font-size: 42px; line-height: 48px; letter-spacing: -.01em; }
+html.ios .gesamt .betrag small { font-size: 28px; font-weight: 700; }
+html.ios .gesamt .vergleich { font-size: 15px; line-height: 20px; margin-top: 1px; }
+html.ios .karten-diagramm { margin-top: 18px; }
+html.ios .karten-diagramm h2 { display: flex; justify-content: space-between; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--leise); margin: 0 0 6px; }
+html.ios .karten-diagramm h2 .leise { font-weight: 400; }
+html.ios .diagramm .bar.aktiv { fill: var(--akzent); }
+html.ios .diagramm:has(.bar.aktiv) .bar:not(.aktiv) { opacity: .32; }
+html.ios .diagramm .gitter { stroke: var(--linie); stroke-width: .7; }
+html.ios .diagramm .mittel { stroke: var(--leise); stroke-dasharray: 2 4; stroke-linecap: round; stroke-width: 1.4; }
+html.ios .diagramm-info { font-size: 13px; line-height: 18px; min-height: 20px; margin-top: 6px; }
+html.ios .band { height: 22px; border-radius: 7px; margin: 0 0 8px; gap: 1.5px; }
+html.ios .katzeile { grid-template-columns: 36px minmax(0, 1fr) auto 13px; gap: 12px; min-height: 56px; padding: 7px 0; position: relative; }
+html.ios .katzeile .ic { width: 36px; height: 36px; border-radius: 10px; font-size: 19px; }
+html.ios .katzeile .name { font-size: 17px; line-height: 21px; }
+html.ios .katzeile .balken { display: none; }
+html.ios .katzeile .wert { font-size: 17px; line-height: 21px; font-weight: 400; margin-right: -6px; }
+html.ios .katzeile .wert small { font-size: 13px; line-height: 17px; }
+html.ios .katzeile + .katzeile, html.ios details.fv-gruppe + details.fv-gruppe { border-top: 0; }
+html.ios .katzeile + .katzeile::before, html.ios details.fv-gruppe + details.fv-gruppe > summary::before { content: ""; position: absolute; top: 0; left: 48px; right: 0; height: var(--haar); background: var(--linie); }
+html.ios .kategorienkarte { padding-bottom: 6px; }
+html.ios .kat-aufklappen { font-size: 17px; font-weight: 400; margin: 0; padding: 0; min-height: 48px; border-top: var(--haar) solid var(--linie); }
+html.ios .katzeile.gedrueckt, html.ios .katzeile-ein.gedrueckt { box-shadow: -16px 0 0 var(--gedrueckt), 16px 0 0 var(--gedrueckt); }
+html.ios .kategorienkarte, html.ios .fv-block { overflow: hidden; }
+html.ios #letzte .abschnitt { align-items: baseline; }
+html.ios .abschnitt .knopf.zweit.klein { height: auto; padding: 0; background: none; color: var(--akzent); font-size: 17px; font-weight: 400; }
+html.ios .ein-vergleich { gap: 10px; margin: 2px 0 12px; }
+html.ios .ein-vergleich b { font-size: 17px; line-height: 22px; font-weight: 600; }
+html.ios .katzeile-ein { align-items: center; gap: 8px; min-height: 48px; padding: 6px 0; font-size: 17px; border-top: var(--haar) solid var(--linie); }
+html.ios .katzeile-ein > .zahl { margin-left: auto; }
+html.ios .block .abschnitt { font-size: 15px; margin-left: 0 !important; margin-right: 0 !important; }
+
+/* ---------- Einträge ---------- */
+html.ios .suche { background: none; padding: 12px 16px 6px; margin: -12px -16px 0; }
+html.ios .suche::before { inset: calc(-1 * var(--oben)) 0 -20px; z-index: -1; }
+html.ios .suchfeld { min-height: 44px; border-radius: 22px; padding: 0 14px; background: var(--fuell); }
+html.ios .suchfeld input { font-size: 17px; padding: 10px 0; text-overflow: ellipsis; }
+html.ios .suchfeld input::placeholder { color: var(--leise); }
+html.ios .such-weg { background: var(--blass); color: var(--flaeche); opacity: 1; }
+html.ios .chips { gap: 8px; padding: 10px 16px 4px; margin: 0 -16px; }
+html.ios .chip { min-height: 36px; padding: 0 14px; border: 0; border-radius: 18px; font-size: 15px; background: var(--flaeche); }
+html.ios .chip.aktiv { background: var(--akzent); color: var(--auf-akzent); }
+html.ios .chip.vorschlag { background: var(--akzent-zart); }
+html.ios .summenzeile { font-size: 13px; margin: 6px 16px 0; }
+html.ios .summenzeile > :first-child { flex: none; }
+html.ios .summenzeile > :last-child { text-align: right; }
+html.ios .massen-knopf { font-size: 15px; font-weight: 400; margin-right: 16px; }
+html.ios :is(.vorschlagsliste, .such-vorschlaege .vorschlagsliste) { border-radius: 24px; margin-top: 8px; }
+html.ios .such-vorschlaege { padding: 0; left: 16px; right: 16px; }
+html.ios .such-vorschlaege .vorschlagsliste { border: 0; padding: 6px; background: var(--glas-dicht); -webkit-backdrop-filter: var(--glas-filter); backdrop-filter: var(--glas-filter);
+  box-shadow: var(--glas-kante), 0 12px 40px rgba(0, 0, 0, .2); }
+html.ios .vorschlagsliste button { min-height: 46px; padding: 8px 16px; font-size: 17px; border-radius: 18px; }
+html.ios .vorschlagsliste button + button { border-top: 0; }
+html.ios .vorschlagsliste .rechts { font-size: 14px; }
+html.ios .vorschlag-leer { margin: 6px 16px 0; }
+html.ios body.markieren #liste .eintrag { grid-template-columns: 24px 40px minmax(0, 1fr) auto; }
+html.ios body.markieren #liste .eintrag::before { width: 24px; height: 24px; border-color: var(--blass); }
+html.ios body.markieren .wisch + .wisch .eintrag::after { left: 104px; }
+html.ios .auswahl-leiste { left: 21px; right: 21px; bottom: var(--unten-leiste); max-width: 460px; margin: 0 auto; padding: 0; border: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.ios .auswahl-leiste :is(.aw-zahl, .aw-reihe) { background: var(--glas); -webkit-backdrop-filter: var(--glas-filter); backdrop-filter: var(--glas-filter); box-shadow: var(--glas-kante), var(--glas-schatten); }
+html.ios .auswahl-leiste .aw-zahl { width: max-content; margin: 0 auto 8px; padding: 6px 14px; border-radius: 16px; font-size: 13px; font-weight: 600; color: var(--tinte); }
+html.ios .auswahl-leiste .aw-reihe { height: 58px; border-radius: 29px; padding: 0 8px; gap: 0; }
+html.ios .auswahl-leiste button { min-height: 44px; padding: 0 clamp(4px, 1.8vw, 10px); font-size: clamp(13px, 3.8vw, 16px); font-weight: 500; color: var(--tinte); white-space: nowrap; }
+html.ios .auswahl-leiste button.gefahr { color: var(--rot); }
+
+/* ---------- Knöpfe, Umschalter, Schalter, Felder ---------- */
+html.ios .knopf { min-height: 50px; padding: 0 20px; border-radius: 26px; font-size: 17px; }
+html.ios a.knopf { min-height: 50px; }
+html.ios .knopf.zweit { background: var(--flaeche); color: var(--akzent); }
+html.ios :is(.block, .update-box, .pruefkarte, .kat-neu-form, .ha-box, .hinweis, .diagramm-info, .zeile-logo, .version) .knopf.zweit { background: var(--fuell); }
+html.ios .knopf.gefahr { background: var(--flaeche); color: var(--rot); }
+html.ios .knopf.warnung { background: #E9152D; color: #fff; }
+html.ios .knopf.klein { min-height: 34px; padding: 0 14px; border-radius: 17px; font-size: 15px; }
+html.ios :is(.zeile, .dup-zeile) .knopf.gefahr { background: color-mix(in srgb, var(--rot) 12%, transparent); }
+html.ios .knopfreihe { gap: 10px; margin: 0 0 22px; }
+html.ios .knopfreihe + .knopfreihe { margin-top: -10px; }
+html.ios :is(.block, .update-box, .hinweis, .ha-box, .pruefkarte, .kat-neu-form, .version) .knopfreihe { margin: 12px 0 0 !important; }
+html.ios .anleitung .knopfreihe { margin: 10px 0 0; }
+html.ios .anleitung .knopf { min-height: 44px; padding: 6px 14px; font-size: 15px; line-height: 19px; text-align: center; }
+html.ios .textknopf { font-size: 17px !important; min-height: 44px; margin: 0 16px !important; }
+html.ios .segment { background: var(--fuell-zart); border-radius: 18px; padding: 3px; gap: 0; }
+html.ios .segment button { min-width: 0; min-height: 30px; padding: 0 6px; border-radius: 15px; font-size: 15px; font-weight: 500; color: var(--tinte); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.ios :is(#sheet, .blatt) .segment:has(button:nth-child(4)) button { flex: 1 1 auto; }
+html.ios .segment button.aktiv { background: var(--segment-an); box-shadow: 0 2px 8px rgba(0, 0, 0, .1), 0 0 1px rgba(0, 0, 0, .12); }
+html.ios :is(#sheet, .blatt) .segment { background: var(--fuell-zart); }
+
+html.ios input[type="checkbox"] { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 63px; height: 28px; margin: 0; border-radius: 14px;
+  background: var(--fuell); transition: background .25s; cursor: pointer; }
+html.ios input[type="checkbox"]::before { content: ""; position: absolute; top: 2px; left: 2px; width: 37px; height: 24px; border-radius: 12px; background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .14), 0 0 1px rgba(0, 0, 0, .2); transition: transform .32s var(--feder); }
+html.ios input[type="checkbox"]:checked { background: var(--gruen); }
+html.ios input[type="checkbox"]:checked::before { transform: translateX(22px); }
+html.ios input[type="checkbox"]:disabled { opacity: .4; }
+html.ios .mehr-liste label.zeile > input[type="checkbox"] { order: 1; width: 63px; height: 28px; }
+/* Auswahl in Listen: Kreis mit Haken statt Schalter */
+html.ios :is(.nh-zeile, .ha-zeile) input[type="checkbox"] { width: 24px; height: 24px; border-radius: 50%; background: none; box-shadow: inset 0 0 0 1.5px var(--blass); }
+html.ios :is(.nh-zeile, .ha-zeile) input[type="checkbox"]::before { display: none; }
+html.ios :is(.nh-zeile, .ha-zeile) input[type="checkbox"]:checked { box-shadow: none; background: var(--akzent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 12.5 4 4 8-9' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 17px no-repeat; }
+/* Schalterzeile: Text links, Schalter rechts, Erklärung klein darunter; aufeinanderfolgende Zeilen bilden eine Karte */
+html.ios :is(.check-zeile, .schalter) { display: flex !important; flex-direction: row-reverse; justify-content: space-between; align-items: center !important; gap: 14px !important;
+  position: relative; min-height: 52px; margin: 0 0 14px !important; padding: 10px 16px; border-radius: 26px; background: var(--flaeche); font-size: 17px !important; line-height: 22px; }
+html.ios .check-zeile > span { flex: 1; min-width: 0; }
+html.ios .check-zeile b { display: block; font-weight: 400; }
+html.ios .cz-text { display: block; font-size: 13px; line-height: 17px; color: var(--leise); margin-top: 1px; }
+html.ios .cz-text::first-letter { text-transform: uppercase; }
+html.ios :is(.check-zeile, .schalter) .leise { display: inline-block; line-height: 17px; }
+html.ios .check-zeile:has(+ .check-zeile) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; margin-bottom: 0 !important; }
+html.ios .check-zeile + .check-zeile { border-top-left-radius: 0; border-top-right-radius: 0; }
+html.ios .check-zeile + .check-zeile::before { content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: var(--haar); background: var(--linie); }
+html.ios :is(.block, .mehr-liste, .update-box, .gruppe) :is(.check-zeile, .schalter) { background: none; border-radius: 0; margin: 0 !important; }
+html.ios :is(.block, .update-box) > :is(.check-zeile, .schalter) { padding: 0; min-height: 40px; margin: 4px 0 10px !important; }
+html.ios .block > .check-zeile:only-child { margin: -6px 0 !important; }
+
+html.ios .feld { margin: 0 0 18px; }
+html.ios .feld > span { font-size: 15px; line-height: 19px; margin: 0 16px 6px; }
+html.ios :is(.feld, .teil) :is(input, select, textarea):not([type="checkbox"]) { min-height: 52px; padding: 0 16px; border: 0; border-radius: 26px; font-size: 17px; background-color: var(--flaeche); outline: none; }
+html.ios .feld textarea { padding: 14px 16px; min-height: 96px; }
+html.ios #leertaste { border-radius: 18px; }
+html.ios .feld input[type="file"] { padding: 9px 16px 9px 9px; font-size: 15px; color: var(--leise); }
+html.ios .feld input[type="file"]::file-selector-button { -webkit-appearance: none; appearance: none; height: 34px; margin: 0 12px 0 0; padding: 0 14px; border: 0; border-radius: 17px; background: var(--fuell); color: var(--akzent); font: inherit; font-weight: 500; }
+html.ios .feld input:is([type^="date"], [type="time"]) { -webkit-appearance: none; appearance: none; display: flex; align-items: center; padding: 14px 16px; }
+html.ios .feld input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+html.ios :is(.feld, .teil) :is(input, textarea)::placeholder { color: var(--blass); }
+html.ios :is(.block, .update-box, .kat-neu-form, .ha-box) :is(.feld input, .feld select, .feld textarea) { background-color: var(--fuell-zart); }
+html.ios :is(.feld, .teil) :is(input, textarea):not([type="checkbox"]):focus { box-shadow: 0 0 0 2px color-mix(in srgb, var(--akzent) 55%, transparent); }
+html.ios :is(.feld, .teil) select, html.ios .betragseingabe select { -webkit-appearance: none; appearance: none; text-overflow: ellipsis; padding-right: 38px;
+  background-image: var(--i-auswahl-grau); background-repeat: no-repeat; background-position: right 12px center; background-size: 18px; }
+html.ios .zwei { gap: 12px; align-items: end; }
+html.ios .zwei > .knopf { min-height: 52px; margin: 0 0 18px !important; }
+html.ios .chips + #vinhalt { margin-top: 12px; }
+
+/* Gruppe: Beschriftung links, Wert rechts, alles in einer Karte */
+html.ios .gruppe { display: block; margin: 0 0 18px; border-radius: 26px; overflow: hidden; background: var(--flaeche); }
+html.ios .gruppe .zwei { display: contents; }
+html.ios .gruppe :is(.feld, .check-zeile) { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; margin: 0 !important; padding: 0 16px; border-radius: 0; }
+html.ios .gruppe .check-zeile { padding: 8px 16px; }
+html.ios .gruppe .feld > span { flex: none; margin: 0; font-size: 17px; line-height: 22px; color: var(--tinte); }
+html.ios .gruppe .feld :is(input, select) { flex: 0 1 auto; width: auto; min-width: 0; padding: 0; border-radius: 0; background-color: transparent; text-align: right; box-shadow: none !important; color: var(--leise); }
+html.ios .gruppe .feld input:not([type^="date"]) { flex: 1; }
+html.ios .gruppe .feld input:focus { color: var(--tinte); }
+html.ios .gruppe .feld select { padding-right: 22px; background-position: right -3px center; max-width: 66%; }
+html.ios .gruppe .feld input[type^="date"] { min-height: 36px; padding: 6px 14px; border-radius: 18px; background: var(--fuell-zart); color: var(--tinte); }
+html.ios .gruppe > div { position: relative; }
+html.ios .gruppe .feld.breit { display: block; padding: 11px 16px 14px; }
+html.ios .gruppe .feld.breit > span { display: block; font-size: 15px; line-height: 19px; color: var(--leise); margin: 0 0 8px; }
+html.ios .gruppe .feld.breit input { display: block; width: 100%; min-height: 44px; padding: 0 14px; border-radius: 22px; text-align: left; background: var(--fuell-zart); color: var(--tinte); }
+html.ios .gruppe > p { margin: 0 16px 12px !important; font-size: 13px !important; line-height: 17px; }
+html.ios .gruppe > :not(p) ~ :not(p)::before, html.ios .gruppe .zwei > .feld + .feld::before { content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: var(--haar); background: var(--linie); }
+
+/* ---------- Blätter und Menüs ---------- */
+html.ios :is(#sheet-hintergrund, .blatt-hintergrund) { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .2); animation: einblenden .3s; }
+html.ios.dunkel :is(#sheet-hintergrund, .blatt-hintergrund) { background: rgba(0, 0, 0, .48); }
+html.ios :is(#sheet, .blatt) { --grund: var(--blatt); --flaeche: var(--blatt-flaeche);
+  position: fixed; inset: auto 0 0; z-index: 41; max-width: 640px; margin: 0 auto; max-height: calc(100% - var(--oben) - 14px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 0 16px calc(24px + var(--unten)); border-radius: 38px 38px 0 0; background: var(--grund); box-shadow: 0 -2px 40px rgba(0, 0, 0, .14); animation: blatt-hoch .46s cubic-bezier(.32, .72, 0, 1); }
+html.ios.dunkel :is(#sheet, .blatt) { --flaeche-2: color-mix(in srgb, var(--tinte) 12%, var(--blatt-flaeche)); --linie: color-mix(in srgb, var(--tinte) 15%, var(--blatt-flaeche)); --segment-an: color-mix(in srgb, var(--tinte) 28%, var(--blatt-flaeche)); }
+/* niedriges Blatt: schwebt mit Abstand zum Rand */
+html.ios :is(#sheet, .blatt).halb { inset: auto 8px 8px; border-radius: 44px; padding-bottom: max(18px, calc(var(--unten) - 6px)); }
+html.ios .abgang { pointer-events: none; }
+html.ios .blatt.abgang { animation: blatt-runter .36s cubic-bezier(.32, .72, 0, 1) forwards; }
+html.ios .blatt-hintergrund.abgang { animation: ausblenden .3s forwards; }
+@keyframes blatt-hoch { from { transform: translateY(calc(100% + 12px)); } }
+@keyframes blatt-runter { to { transform: translateY(calc(100% + 12px)); } }
+@keyframes einblenden { from { opacity: 0; } }
+@keyframes ausblenden { to { opacity: 0; } }
+html.ios .griff { position: absolute; z-index: 6; top: 5px; left: 50%; width: 36px; height: 5px; margin: 0 0 0 -18px; background: var(--blass); }
+html.ios .sheet-kopf { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; top: 0; margin: 0 -16px; padding: 16px 16px 12px; background: linear-gradient(var(--grund) 76%, transparent); }
+html.ios .halb .sheet-kopf { background: none; }
+html.ios .sheet-kopf h3 { font-size: 17px; line-height: 22px; font-weight: 600; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.ios .sheet-kopf > :first-child { justify-self: start; }
+html.ios .sheet-kopf > :last-child { justify-self: end; }
+html.ios .sheet-kopf button { min-height: 44px; font-size: 17px; }
+html.ios .sheet-kopf button.fett { padding: 0 18px; border-radius: 22px; background: var(--akzent); color: var(--auf-akzent); font-weight: 600; box-shadow: inset 0 1px 1px rgba(255, 255, 255, .45), 0 4px 14px color-mix(in srgb, var(--akzent) 26%, transparent); }
+html.ios .sheet-kopf button:disabled { opacity: .4; }
+html.ios .sheet-kopf button.symbol { --i: var(--i-zu); width: 44px; height: 44px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+html.ios .sheet-kopf button.symbol.ok { --i: var(--i-ok); --ig: 25px; }
+html.ios :is(#sheet, .blatt) > p { margin-left: 16px !important; margin-right: 16px !important; font-size: 15px; line-height: 20px; }
+html.ios :is(#cn-form, #cn-ergebnis, #pp-block) > p { margin-left: 16px !important; margin-right: 16px !important; line-height: 1.35; }
+html.ios :is(#sheet, .blatt) .mehr-liste { margin-bottom: 18px; }
+html.ios .mehr-liste button.gewaehlt { font-weight: 400; color: var(--tinte); }
+html.ios .mehr-liste :is(.haken, .wahl) { color: var(--akzent); font-weight: 600; }
+
+html.ios :is(#sheet, .blatt).menue { inset: auto; margin: 0; padding: 7px; border-radius: 32px; background: var(--glas-dicht); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: var(--glas-kante), 0 14px 44px rgba(0, 0, 0, .22); animation: menue-auf .34s var(--feder); }
+html.ios .blatt.menue.abgang { animation: menue-zu .18s ease-in forwards; }
+@keyframes menue-auf { from { transform: scale(.35); opacity: 0; } }
+@keyframes menue-zu { to { transform: scale(.6); opacity: 0; } }
+html.ios :is(#sheet-hintergrund, .blatt-hintergrund).menue { background: none; }
+html.ios :is(#sheet, .blatt).menue :is(.griff, .sheet-kopf > button) { display: none; }
+html.ios :is(#sheet, .blatt).menue .sheet-kopf { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; margin: 0; }
+html.ios :is(#sheet, .blatt).menue > p { display: none; }
+html.ios :is(#sheet, .blatt).menue .mehr-liste { margin: 0; border-radius: 25px; background: none; }
+html.ios :is(#sheet, .blatt).menue .mehr-liste > button { min-height: 46px; padding: 7px 14px 7px 8px; gap: 10px; border-radius: 23px; }
+html.ios :is(#sheet, .blatt).menue .mehr-liste > button::before { display: none; }
+html.ios :is(#sheet, .blatt).menue .mehr-liste :is(.haken, .wahl) { order: -1; flex: none; width: 24px; margin: 0; padding: 0; text-align: center; color: var(--tinte); }
+
+/* ---------- Erfassen ---------- */
+html.ios .erf-knoepfe { gap: 10px; margin: 2px 0 6px; }
+html.ios .beleg-knopf { min-height: 46px; margin: 0; padding: 0 12px; gap: 9px; border: 0; border-radius: 23px; background: var(--flaeche); font-size: 17px; font-weight: 500; }
+html.ios .erf-knoepfe .beleg-knopf { --i: var(--i-kamera); }
+html.ios .erf-knoepfe #sprechen { --i: var(--i-mikro); }
+html.ios .erf-knoepfe .beleg-knopf > [aria-hidden] { display: none; }
+html.ios #sprechen.hoert { color: #fff; background: #FF383C; }
+html.ios .betragseingabe { margin: 12px 0 6px; align-items: center; }
+html.ios .betragseingabe input { font-family: var(--zahlenschrift); font-size: 58px; line-height: 66px; letter-spacing: -.02em; width: 5.4ch; padding: 0; }
+@supports (field-sizing: content) { html.ios .betragseingabe input { field-sizing: content; width: auto; min-width: 2.2ch; max-width: 7.4ch; } }
+html.ios .betragseingabe input::placeholder { color: var(--blass); }
+html.ios .betragseingabe select { min-height: 36px; padding: 0 30px 0 13px; border-radius: 18px; background-color: var(--fuell-zart); background-position: right 9px center; font-size: 17px; font-weight: 500; color: var(--tinte); }
+html.ios .umrechnung:empty { display: none; }
+html.ios .umrechnung { font-size: 15px; margin-bottom: 8px; }
+html.ios .vorzeichen { margin: 4px 0 18px; }
+html.ios .vorzeichen .segment { width: 100% !important; }
+html.ios #vorschlaege { margin: -10px 0 14px; }
+html.ios #vorschlaege:empty { margin: 0; }
+html.ios .schnell-info { font-size: 15px; line-height: 20px; margin: -10px 16px 14px; }
+html.ios .katgitter { grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 12px 4px; margin: 0 0 18px; padding: 16px 8px 14px; border-radius: 26px; background: var(--flaeche); }
+html.ios .katgitter button { min-height: 0; padding: 0; gap: 6px; border: 0; border-radius: 16px; background: none; justify-content: flex-start; font-size: 12px; line-height: 15px; overflow-wrap: anywhere; hyphens: auto; }
+html.ios .katgitter button span { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; font-size: 27px; background: color-mix(in srgb, var(--kf, var(--leise)) 17%, transparent); transition: box-shadow .18s; }
+html.ios.dunkel .katgitter button span { background: color-mix(in srgb, var(--kf, var(--leise)) 34%, transparent); }
+html.ios .katgitter button.aktiv { background: none; color: var(--akzent); }
+html.ios .katgitter button.aktiv span { box-shadow: 0 0 0 2.5px var(--flaeche), 0 0 0 5px var(--akzent); }
+html.ios .katgitter button.kat-neu { border: 0; color: var(--leise); }
+html.ios .katgitter button.kat-neu span { background: var(--fuell-zart); font-size: 25px; }
+html.ios .katgitter button.gedrueckt { background: none; }
+html.ios .kat-neu-form { border-radius: 26px; padding: 16px 16px 14px; margin: -8px 0 18px; }
+html.ios .kat-neu-form .knopfreihe { margin-top: 0; }
+html.ios .herkunft { border-radius: 26px; padding: 13px 16px; font-size: 14px; line-height: 19px; margin: 0 0 18px; }
+html.ios .anteil-info { margin: -10px 16px 14px; font-size: 14px; }
+html.ios .ha-anteil p.leise { margin-left: 16px !important; margin-right: 16px !important; }
+html.ios #anteil-optionen > div { margin-left: 0 !important; }
+html.ios :is(#sheet, .blatt) > .knopfreihe { margin: 0 0 12px; }
+html.ios :is(#sheet, .blatt) > .knopfreihe + .knopfreihe { margin-top: 0; }
+html.ios :is(#sheet, .blatt) .summenzeile { margin: 0 16px 14px; font-size: 15px; }
+html.ios :is(#sheet, .blatt) > .chips { margin-bottom: 14px; padding-top: 2px; }
+html.ios :is(#sheet, .blatt) > .segment { margin: 2px 0 16px !important; }
+html.ios :is(#sheet, .blatt) > .suchfeld { margin: 2px 0 14px !important; }
+
+/* Kategorie/Konto bearbeiten: großes Symbol auf der gewählten Farbe, Name darunter */
+html.ios .symbolname { display: flex !important; flex-direction: column; align-items: center; gap: 16px; margin: 0 0 18px; padding: 20px 16px 16px; border-radius: 26px; background: var(--flaeche); }
+html.ios .symbolname .feld { width: 100%; margin: 0; text-align: center; }
+html.ios .symbolname .feld > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+html.ios .symbolname .feld input { text-align: center; font-size: 22px; font-weight: 600; background-color: var(--fuell-zart); }
+html.ios .symbolname .feld:first-child input { width: 92px; height: 92px; padding: 0; border-radius: 50%; font-size: 46px !important; background-color: color-mix(in srgb, var(--kf, var(--akzent)) 26%, transparent); }
+html.ios .farbwahl { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 12px 0; justify-items: center; padding: 16px 8px; border-radius: 26px; background: var(--flaeche); }
+html.ios .farbwahl button { width: 38px; height: 38px; border: 0; }
+html.ios .farbwahl button.aktiv { box-shadow: 0 0 0 3px var(--flaeche), 0 0 0 6px var(--blass); }
+html.ios .teil { gap: 8px; margin: 0 0 14px; }
+html.ios .teil select { margin: 0; }
+html.ios .teil button { height: 52px; font-size: 24px; line-height: 1; color: var(--rot); }
+html.ios .teil button:disabled { color: var(--blass); }
+
+/* ---------- Prüfen, Bilanz, Banken, Version ---------- */
+html.ios .pruefkarte { padding: 14px 16px 12px; margin: 0 0 14px; }
+html.ios .wisch.wisch-karte { margin: 0 0 14px; }
+html.ios .wisch-karte .pruefkarte { margin: 0; }
+html.ios .pruefkarte :is(.titel, .wert) b { font-weight: 600; }
+html.ios .pruefkarte .roh { font-size: 14px; line-height: 18px; margin-top: 2px; }
+html.ios .pruefkarte .chip { background: var(--fuell-zart); }
+html.ios .pruefkarte .chip.vorschlag { background: var(--akzent); color: var(--auf-akzent); }
+html.ios .fv-kacheln { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0 14px; }
+html.ios :is(.fv-kachel, .ki-kachel) { border-radius: 26px; padding: 14px 16px; }
+html.ios .fv-kachel .leise { font-size: 15px; line-height: 20px; }
+html.ios .fv-wert { font-family: var(--zahlenschrift); font-size: 26px; line-height: 32px; letter-spacing: 0; margin: 0; }
+html.ios .fv-block { padding: 4px 16px; }
+html.ios details.fv-gruppe[open] > summary::after { transform: rotate(90deg); }
+html.ios .katzeile::after { transition: transform .2s; }
+html.ios .fv-zeilen { margin: 0 0 8px 48px; border-left: 0; }
+html.ios .fv-zeile { min-height: 50px; padding: 6px 0; gap: 8px; border-top: var(--haar) solid var(--linie); }
+html.ios .fv-zeile + .fv-zeile { border-top: var(--haar) solid var(--linie); }
+html.ios .fv-zeile .fv-name { font-size: 16px; line-height: 20px; }
+html.ios .fv-zeile small { font-size: 13px; line-height: 17px; }
+html.ios .fv-zeile .zahl { font-size: 16px; font-weight: 400; }
+html.ios .fv-diagramm .ein-linie { stroke-width: 2.5; }
+html.ios .block h2:has(.fv-legende) { display: block; }
+html.ios .block h2 .fv-legende { display: block; text-align: left; margin-top: 3px; }
+html.ios .fv-legende .fv-punkt.fix { margin-left: 0; }
+html.ios #fv-ein p { font-size: 15px !important; line-height: 20px; }
+html.ios :is(.version-kopf, .update-box) { padding: 16px; margin: 0 0 16px; }
+html.ios .version-nr { font-family: var(--zahlenschrift); }
+html.ios details.version { margin: 0 0 10px; padding: 0 16px; }
+html.ios details.version summary { min-height: 52px; padding: 0; }
+html.ios :is(details.version, .update-box) ul { font-size: 15px; line-height: 21px; }
+html.ios details.erweitert summary { font-size: 17px; font-weight: 400; min-height: 44px; padding: 10px 16px; }
+html.ios .ha-box { border-radius: 26px; padding: 16px; }
+html.ios .ha-box input[type="search"] { border: 0; border-radius: 22px; min-height: 44px; padding: 0 16px; background: var(--fuell-zart); }
+html.ios .anleitung { margin: 0 12px 16px; }
+html.ios pre.klein { border-radius: 20px; padding: 14px 16px; }
+html.ios .nh-leiste { bottom: calc(62px + 6px + var(--unten-leiste)); }
+html.ios .zeile-logo { margin: 0 0 18px !important; padding: 10px 16px; border-radius: 26px; background: var(--flaeche); }
+
+/* ---------- Mehr ---------- */
+html.ios .mehr-liste > [id^="m-"] > .ic, html.ios #inhalt .ic:empty { --ig: 21px; color: #fff; background: var(--if, #8E8E93); }
+html.ios #m-app { min-height: 84px; gap: 14px; }
+html.ios #m-app img { flex: none; width: 60px; height: 60px; border-radius: 14px; }
+html.ios #m-app b { display: block; font-size: 22px; line-height: 28px; font-weight: 600; }
+html.ios #m-app span { flex: 1; }
+html.ios :is(#m-wk, #m-fv, #m-bericht, #m-diagnose) .rechts { display: none; }
+html.ios :is(#m-wk, #m-fv, #m-bericht, #m-diagnose, #m-dup, #m-regeln, #m-anteile, #m-export, #m-import)::after { margin-left: auto; }
+html.ios #m-kat { --i: var(--i-kat); --if: #FF2D55; }
+html.ios #m-konten { --i: var(--i-konten); --if: #0088FF; }
+html.ios #m-nach { --i: var(--i-nach); --if: #00C3D0; }
+html.ios #m-dup { --i: var(--i-dup); --if: #8E8E93; }
+html.ios #m-einnahmen { --i: var(--i-euro); --if: #34C759; }
+html.ios #m-fv { --i: var(--i-waage); --if: #00C0E8; }
+html.ios #m-wk { --i: var(--i-kreis); --if: #CB30E0; }
+html.ios #m-regeln { --i: var(--i-lampe); --if: #FFB800; }
+html.ios #m-anteile { --i: var(--i-anteil); --if: #AC7F5E; }
+html.ios #m-bericht { --i: var(--i-brief); --if: #0088FF; }
+html.ios :is(#m-pruefen, #zum-pruefen) { --i: var(--i-lupe); --if: #FF8D28; }
+html.ios :is(#m-offen, #zum-offen) { --i: var(--i-uhr); --if: #6155F5; }
+html.ios #m-banken { --i: var(--i-bank); --if: #0088FF; }
+html.ios #m-ki { --i: var(--i-funken); --if: #6155F5; }
+html.ios #m-export { --i: var(--i-teilen); --if: #0088FF; }
+html.ios #m-import { --i: var(--i-rein); --if: #0088FF; }
+html.ios #m-design { --i: var(--i-farbe); --if: #6155F5; }
+html.ios #m-offline { --i: var(--i-funk); --if: #34C759; }
+html.ios #m-start { --i: var(--i-haus); --if: #FF8D28; }
+html.ios #m-version { --i: var(--i-info); --if: #8E8E93; }
+html.ios #m-diagnose { --i: var(--i-puls); --if: #FF383C; }
+html.ios #m-reset { --i: var(--i-papierkorb); --if: #FF383C; color: var(--rot) !important; }
+
+/* ---------- Design-Seite ---------- */
+html.ios .layout-wahl { gap: 12px; padding: 18px 16px 14px; border-radius: 26px; background: var(--flaeche); }
+html.ios .layout-karte { border: 0; padding: 0; background: none; align-items: center; gap: 8px; }
+html.ios .layout-karte .name { font-size: 17px; font-weight: 400; margin: 0; }
+html.ios .layout-karte .lk-punkt { display: block; width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--blass); }
+html.ios .layout-karte.aktiv .lk-punkt { box-shadow: none; background: var(--akzent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 12.5 4 4 8-9' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 17px no-repeat; }
+html.ios .design-gitter { gap: 12px; }
+html.ios .design-karte { border-radius: 26px; padding: 10px; border-width: 2.5px; }
+html.ios .design-karte.aktiv { border-color: var(--akzent); }
+html.ios .design-karte .vorschau { border-radius: 16px; }
+html.ios .design-karte .name { font-size: 17px; font-weight: 400; margin: 8px 6px 2px; }
+
+/* ---------- Meldungen ---------- */
+html.ios #toast { bottom: calc(62px + 14px + var(--unten-leiste)); width: max-content; max-width: calc(100vw - 42px); padding: 13px 20px; border-radius: 26px; font-size: 15px; line-height: 20px; font-weight: 500;
+  color: var(--tinte); background: var(--glas-dicht); -webkit-backdrop-filter: var(--glas-filter); backdrop-filter: var(--glas-filter); box-shadow: var(--glas-kante), 0 10px 34px rgba(0, 0, 0, .18); }
+html.ios #toast button { color: var(--akzent); font-weight: 600; }
+html.ios #offline-leiste { bottom: calc(62px + 12px + var(--unten-leiste)); padding: 9px 16px; font-size: 14px; box-shadow: var(--glas-schatten); }
+html.ios.mit-offline-leiste #toast { bottom: calc(62px + 58px + var(--unten-leiste)); }
+html.ios.mit-offline-leiste #ansicht { padding-bottom: calc(62px + 84px + var(--unten-leiste)); }
+html.ios #ziehen { background: none; box-shadow: none; }
+
+/* ---------- Drücken: Glas wächst leicht, statt zu verblassen ---------- */
+html.ios :is(.kopf > #zurueck, .kopf .knopf.klein, .sheet-kopf .symbol, .sheet-kopf .fett, .tabs .plus).gedrueckt { opacity: 1; transform: scale(1.08); transition: transform .12s ease-out !important; }
+html.ios .tabs [data-tab].gedrueckt { opacity: 1; transform: scale(1.06); transition: transform .12s ease-out !important; }
+html.ios :is(.layout-karte, .design-karte).gedrueckt { opacity: .7; }
+html.ios :is(#sheet, .blatt).menue .mehr-liste > button.gedrueckt { background-color: var(--fuell) !important; }
+
+/* ---------- Breite Bildschirme (Rechner, iPad, Tesla) ---------- */
+@media (max-width: 389px) {
+  html.ios .fv-wert { font-size: clamp(19px, 6vw, 24px); }
+  html.ios .ein-vergleich { gap: 6px; }
+  html.ios .ein-vergleich b { font-size: clamp(14px, 4.2vw, 16px); }
+  html.ios .segment button { font-size: clamp(12.5px, 3.8vw, 15px); padding: 0 4px; }
+}
+@media (max-width: 359px) {
+  html.ios .kopf h1 { font-size: 28px; }
+  html.ios .kopf .knopf.klein { padding: 0 13px; font-size: 15px; }
+  html.ios .sheet-kopf button.fett:not(.symbol) { padding: 0 14px; font-size: 15px; }
+  html.ios .tabs [data-tab] { font-size: 9.5px; }
+  html.ios .auswahl-leiste { left: 14px; right: 14px; }
+  html.ios .auswahl-leiste button { padding: 0 3px; font-size: 12.5px; }
+}
+@media (min-width: 700px) {
+  html.ios #ansicht { max-width: 720px; }
+  html.ios .gesamt .betrag { font-size: 48px; line-height: 54px; }
+  html.ios :is(#sheet, .blatt):not(.menue) { inset: 0; margin: auto; width: 560px; height: fit-content; max-height: min(88%, 900px); border-radius: 38px; padding-bottom: 24px; box-shadow: 0 24px 80px rgba(0, 0, 0, .3); }
+}
+
+/* ---------- Bedienungshilfen ---------- */
+@media (prefers-reduced-transparency: reduce) { html.ios { --glas: var(--flaeche); --glas-dicht: var(--flaeche); --glas-filter: none; } }
+@media (prefers-contrast: more) {
+  html.ios { --glas: var(--flaeche); --glas-dicht: var(--flaeche); --blass: var(--leise); --linie: var(--leise); --glas-kante: 0 0 0 1px var(--leise); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.ios :is(#sheet, .blatt, #sheet-hintergrund, .blatt-hintergrund) { animation: none; }
+  html.ios .tabs::after, html.ios input[type="checkbox"]::before, html.ios #titelleiste div { transition: none; }
+}
+
+/* ---------- Symbole (selbst gezeichnet, 24×24) ---------- */
+html.ios {
+  --i-zurueck: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.8 4.8 7.6 12l7.2 7.2'/%3E%3C/svg%3E");
+  --i-vor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.2 4.8 16.4 12l-7.2 7.2'/%3E%3C/svg%3E");
+  --i-pfeil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8.5 4.5 16 12l-7.5 7.5'/%3E%3C/svg%3E");
+  --i-auswahl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7.5 9 4.5-4.5L16.5 9M7.5 15l4.5 4.5 4.5-4.5'/%3E%3C/svg%3E");
+  --i-zu: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.8 5.8l12.4 12.4M18.2 5.8 5.8 18.2'/%3E%3C/svg%3E");
+  --i-ok: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.8 12.9 4.7 4.7L19.4 6.9'/%3E%3C/svg%3E");
+  --i-teilen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 14.5V3.8M8.2 7.4 12 3.6l3.8 3.8'/%3E%3Cpath d='M8 10.5H6.8A1.8 1.8 0 0 0 5 12.3v6.4a1.8 1.8 0 0 0 1.8 1.8h10.4a1.8 1.8 0 0 0 1.8-1.8v-6.4a1.8 1.8 0 0 0-1.8-1.8H16'/%3E%3C/svg%3E");
+  --i-kamera: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 9A2 2 0 0 1 5.5 7h2l1.3-2a1.3 1.3 0 0 1 1.1-.6h4.2a1.3 1.3 0 0 1 1.1.6l1.3 2h2a2 2 0 0 1 2 2v8.2a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z'/%3E%3Ccircle cx='12' cy='12.9' r='3.4'/%3E%3C/svg%3E");
+  --i-mikro: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='3.4' width='6' height='10.8' rx='3'/%3E%3Cpath d='M5.7 11.6a6.3 6.3 0 0 0 12.6 0M12 17.9v2.9M9 20.8h6'/%3E%3C/svg%3E");
+  --i-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+  --i-t-uebersicht: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='%23000' stroke='none' d='M11 4.3v7.2A1.5 1.5 0 0 0 12.500 13h7.200A8.700 8.700 0 1 1 11 4.300Z'/%3E%3Cpath d='M13.900 3.600a7.800 7.800 0 0 1 6.500 6.500h-6.500Z' fill='%23000' stroke-width='1.200'/%3E%3C/svg%3E");
+  --i-t-eintraege: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.4 6h10.8M9.4 12h10.8M9.4 18h10.8'/%3E%3Cg fill='%23000' stroke='none'%3E%3Ccircle cx='4.600' cy='6' r='1.600'/%3E%3Ccircle cx='4.600' cy='12' r='1.600'/%3E%3Ccircle cx='4.600' cy='18' r='1.600'/%3E%3C/g%3E%3C/svg%3E");
+  --i-t-verlauf: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg fill='%23000' stroke='none'%3E%3Crect x='3' y='12.600' width='4.600' height='8' rx='1.500'/%3E%3Crect x='9.700' y='8' width='4.600' height='12.600' rx='1.500'/%3E%3Crect x='16.400' y='3.600' width='4.600' height='17' rx='1.500'/%3E%3C/g%3E%3C/svg%3E");
+  --i-t-mehr: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg fill='%23000' stroke='none'%3E%3Ccircle cx='4.800' cy='12' r='2.200'/%3E%3Ccircle cx='12' cy='12' r='2.200'/%3E%3Ccircle cx='19.200' cy='12' r='2.200'/%3E%3C/g%3E%3C/svg%3E");
+  --i-kat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.6 11V5.200a1.600 1.600 0 0 1 1.600-1.600H11a2 2 0 0 1 1.400.6l7.400 7.400a2 2 0 0 1 0 2.800l-5.400 5.400a2 2 0 0 1-2.800 0l-7.400-7.400A2 2 0 0 1 3.600 11Z'/%3E%3Ccircle fill='%23000' stroke='none' cx='8.200' cy='8.200' r='1.500'/%3E%3C/svg%3E");
+  --i-konten: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5.400' width='18' height='13.200' rx='2.600'/%3E%3Cpath d='M3 10h18M6.600 14.600h3.600'/%3E%3C/svg%3E");
+  --i-nach: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 6.500h9M11 12h9M11 17.500h9M3.600 6.500l1.500 1.500 2.700-3M3.600 12l1.500 1.500 2.700-3M3.600 17.500 5.100 19l2.700-3'/%3E%3C/svg%3E");
+  --i-dup: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8.600' y='8.600' width='11.800' height='11.800' rx='2.600'/%3E%3Cpath d='M15.400 5.600a2.200 2.200 0 0 0-2.100-2H5.800a2.200 2.200 0 0 0-2.200 2.200v7.500a2.200 2.200 0 0 0 2 2.100'/%3E%3C/svg%3E");
+  --i-euro: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6.300a7.200 7.200 0 1 0 0 11.400M3.800 10.300h9.600M3.800 13.700h8.600'/%3E%3C/svg%3E");
+  --i-waage: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v16M8.200 20h7.600M5 7h14M5 7l-2.500 6.200a2.700 2.700 0 0 0 5 0L5 7ZM19 7l-2.500 6.200a2.700 2.700 0 0 0 5 0L19 7Z'/%3E%3C/svg%3E");
+  --i-kreis: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.600 11V9.600a3.600 3.600 0 0 1 3.600-3.600h11M16.400 3 19.400 6l-3 3M19.400 13v1.400a3.600 3.600 0 0 1-3.600 3.600h-11M7.600 21l-3-3 3-3'/%3E%3C/svg%3E");
+  --i-lampe: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.200 17.600h5.600M10.400 20.800h3.200M8.600 14.700a6 6 0 1 1 6.800 0c-.5.4-.7 1-.7 1.700v1.200H9.300v-1.200c0-.7-.2-1.300-.7-1.700Z'/%3E%3C/svg%3E");
+  --i-anteil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18'/%3E%3Ccircle cx='7.400' cy='7.400' r='2.500'/%3E%3Ccircle cx='16.600' cy='16.600' r='2.500'/%3E%3C/svg%3E");
+  --i-brief: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5.400' width='18' height='13.200' rx='2.600'/%3E%3Cpath d='m3.800 7.200 7 5.500a2 2 0 0 0 2.400 0l7-5.500'/%3E%3C/svg%3E");
+  --i-lupe: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10.600' cy='10.600' r='6.200'/%3E%3Cpath d='m15.300 15.300 4.900 4.900'/%3E%3C/svg%3E");
+  --i-uhr: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.400'/%3E%3Cpath d='M12 7.400V12l3.100 2'/%3E%3C/svg%3E");
+  --i-bank: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.400 9.600 12 4.400l8.600 5.200ZM6.400 12.600v4.200M10.100 12.600v4.200M13.900 12.600v4.200M17.600 12.600v4.200M4 19.800h16'/%3E%3C/svg%3E");
+  --i-funken: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg fill='%23000' stroke='none'%3E%3Cpath d='M10.400 4c.8 4.600 2.500 6.300 7.100 7.100-4.600.8-6.300 2.500-7.100 7.100-.8-4.600-2.500-6.300-7.100-7.100 4.600-.8 6.300-2.500 7.100-7.100Z'/%3E%3Cpath d='M18.200 14.600c.3 2 1.100 2.800 3.100 3.100-2 .3-2.800 1.100-3.100 3.100-.3-2-1.100-2.800-3.100-3.100 2-.3 2.800-1.100 3.100-3.100Z'/%3E%3C/g%3E%3C/svg%3E");
+  --i-rein: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.600v10.800M8.200 10.700l3.800 3.800 3.800-3.800'/%3E%3Cpath d='M8 10.5H6.8A1.8 1.8 0 0 0 5 12.3v6.4a1.8 1.8 0 0 0 1.8 1.8h10.4a1.8 1.8 0 0 0 1.8-1.8v-6.4a1.8 1.8 0 0 0-1.8-1.8H16'/%3E%3C/svg%3E");
+  --i-farbe: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.200'/%3E%3Cpath fill='%23000' stroke='none' d='M12 3.800a8.200 8.200 0 0 1 0 16.400Z'/%3E%3C/svg%3E");
+  --i-funk: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.200 9.400a12.600 12.600 0 0 1 17.600 0M6.400 12.900a8 8 0 0 1 11.200 0M9.500 16.300a3.700 3.700 0 0 1 5 0'/%3E%3Ccircle fill='%23000' stroke='none' cx='12' cy='19.400' r='1.400'/%3E%3C/svg%3E");
+  --i-haus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.800 11.400 12 4.400l8.200 7M6 9.900v8.300a1.400 1.400 0 0 0 1.400 1.400h9.200a1.400 1.400 0 0 0 1.400-1.400V9.900M10 19.600v-5h4v5'/%3E%3C/svg%3E");
+  --i-info: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.400'/%3E%3Cpath d='M12 11.300v5'/%3E%3Ccircle fill='%23000' stroke='none' cx='12' cy='8' r='1.300'/%3E%3C/svg%3E");
+  --i-puls: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.800 12.600h4.400l2.400-6.200 4.300 11.600 2.300-5.400h5'/%3E%3C/svg%3E");
+  --i-papierkorb: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.400 7h15.200M9.400 6.800V5.300A1.300 1.300 0 0 1 10.700 4h2.600a1.300 1.300 0 0 1 1.300 1.300v1.500M6.400 7l.8 11.300A1.900 1.900 0 0 0 9.100 20h5.800a1.900 1.900 0 0 0 1.900-1.700L17.600 7M10.200 10.800v5.400M13.800 10.800v5.400'/%3E%3C/svg%3E");
+  --i-auswahl-grau: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238E8E93' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7.5 9 4.5-4.5L16.5 9M7.5 15l4.5 4.5 4.5-4.5'/%3E%3C/svg%3E");
+}
