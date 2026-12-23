@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.53.0
+
+- Spracheingabe: Beim Erfassen gibt es neben „Kassenbon“ den Knopf „🎤 Sprechen“. „Fleischerei 12 Euro 50“ füllt Bezeichnung und Betrag aus und sucht die Kategorie – danach nur noch sichern.
+- Gesprochene Beträge werden verstanden: „12 Euro 50“, „zwölf Euro“, „80 Cent“, „für 3,80 €“, „1.200 €“. Das gilt auch beim Diktieren über die Tastatur.
+- Lässt der Browser keine Spracherkennung zu, springt der Knopf ins Textfeld – dort hilft das Mikrofon der Tastatur.
+- Datenschutz: Die Umwandlung macht der Browser, die Aufnahme kann dabei an dessen Anbieter gehen (iPhone: Apple, Chrome: Google). Die App selbst speichert keinen Ton.
+
 ## 1.52.2
 
 - Tesla-Browser: Weil die Bildschirmtastatur dort keine erkennbare Leertaste zeigt, erscheint beim Tippen in Bezeichnung, Notiz, Suche und anderen Textfeldern rechts im Feld ein Knopf „Leerzeichen“. Auf iPhone und Rechner ändert sich nichts.
