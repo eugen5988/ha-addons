@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.54.2
+
+- Schnelleingabe: Vor dem erkannten Eintrag steht jetzt 📝 statt ⚡, damit es nicht mit der Kategorie „Tanken & Laden“ verwechselt wird
+
 ## 1.54.1
 
 - Spracheingabe versteht Beträge auch als Wörter mit Komma: „Weihnachtsmarkt siebzehn Komma fünf“ wird zu 17,50 €. Ebenso „siebzehn fünfzig“, „fünf“ ohne „Euro“, „zweihundertfünfzig“ und „Zwölf Euro fünfzig Fleischerei“
