@@ -3166,37 +3166,51 @@ async function reihenfolgeSichern(ids) {
     const pos = new Map(ids.map((id, i) => [+id, i]));
     S.meta.kategorien.forEach((k) => { if (pos.has(k.id)) k.sortierung = (pos.get(k.id) + 1) * 10; });
     S.meta.kategorien.sort((a, b) => (a.archiviert - b.archiviert) || (a.sortierung - b.sortierung) || a.name.localeCompare(b.name, "de"));
+    const auto = S.meta.kat_auto;
+    S.meta.kat_auto = "aus";
     try { localStorage.setItem(META_KEY, JSON.stringify(S.meta)); } catch (_) { /* egal */ }
+    if (auto && auto !== "aus") toast("Eigene Reihenfolge – automatisches Sortieren ist aus", { label: "Rückgängig", fn: async () => {
+      try {
+        await api("kategorien/nach_haeufigkeit", { method: "POST", body: { zeitraum: auto } }); await metaLaden();
+        const reihe = new Map(S.meta.kategorien.map((k, i) => [k.id, i])); // sichtbare Kacheln bzw. Zeilen zurücksetzen
+        for (const eltern of new Set($$("#katgitter [data-k], #kat-listen [data-k]").map((b) => b.parentElement))) {
+          const ende = $("#kat-neu", eltern) || null;
+          [...eltern.querySelectorAll(":scope > [data-k]")].sort((a, b) => reihe.get(+a.dataset.k) - reihe.get(+b.dataset.k)).forEach((b) => eltern.insertBefore(b, ende));
+        }
+      } catch (err) { toast(err.message); }
+    } });
   } catch (err) { toast(err.offline ? "Reihenfolge ändern geht nur mit Verbindung" : err.message); }
 }
 function kategorienVerwalten() {
   const m = S.meta;
-  unterseite("Kategorien", `<div class="knopfreihe" style="margin:0 0 6px"><button class="knopf zweit" id="haeufigkeit">Nach Häufigkeit sortieren</button><button class="knopf" id="neu">Neue Kategorie</button></div>
+  unterseite("Kategorien", `<div class="knopfreihe" style="margin:0 0 6px"><button class="knopf zweit" id="haeufigkeit">Sortierung</button><button class="knopf" id="neu">Neue Kategorie</button></div>
     <div id="kat-listen">${[["Ausgaben", m.kategorien.filter((k) => !k.einnahme)], ["Einnahmen", m.kategorien.filter((k) => k.einnahme)]].map(([titel, liste]) => liste.length ? `
     <div class="abschnitt">${titel}</div>
     <div class="mehr-liste">${liste.map((k) => `<button data-k="${k.id}" style="${k.archiviert ? "opacity:.5" : ""}"><span class="ic" style="${icFarbe(k.farbe)}">${esc(k.icon)}</span>${esc(k.name)}<span class="rechts">${k.anzahl.toLocaleString("de-DE")}${k.ausblenden ? ", ausgeblendet" : ""}${k.archiviert ? ", archiviert" : ""}</span></button>`).join("")}</div>` : "").join("")}</div>
-    <p class="leise" style="font-size:13px;margin:10px 4px">Gedrückt halten und ziehen ändert die Reihenfolge – auch beim Erfassen. Die Beschreibung hilft der KI beim Einordnen. Archivierte Kategorien bleiben in alten Einträgen erhalten, tauchen aber nicht mehr bei der Erfassung auf.</p>`);
+    <p class="leise" style="font-size:13px;margin:10px 4px">${m.kat_auto === "aus" ? "Eigene Reihenfolge." : `Die häufigsten stehen automatisch vorne (${m.kat_auto === "alle" ? "alle Einträge" : "letzte 12 Monate"}; die Zahl rechts zählt alle Einträge).`} Gedrückt halten und ziehen legt eine eigene Reihenfolge fest – auch beim Erfassen. Die Beschreibung hilft der KI beim Einordnen. Archivierte Kategorien bleiben in alten Einträgen erhalten, tauchen aber nicht mehr bei der Erfassung auf.</p>`);
   $("#neu").onclick = () => kategorieBearbeiten(null);
   $("#haeufigkeit").onclick = () => nachHaeufigkeitSortieren();
   $$("[data-k]").forEach((b) => (b.onclick = () => kategorieBearbeiten(kat(+b.dataset.k))));
   sortierbar($("#kat-listen"), ".mehr-liste > button[data-k]", reihenfolgeSichern);
 }
-// Reihenfolge einmalig nach Anzahl der Einträge setzen (danach weiter per Ziehen änderbar), mit Rückgängig
+// Reihenfolge der Kategorien: laufend nach Häufigkeit (der Server sortiert /api/meta) oder eigene per Ziehen
 function nachHaeufigkeitSortieren() {
-  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Nach Häufigkeit</h3><span style="width:60px"></span></div>
-    <p style="font-size:14px;margin:4px 4px 12px">Die Kategorien, die du am häufigsten benutzt, kommen nach vorne – in der Liste und beim Erfassen. Ausgaben und Einnahmen werden je für sich sortiert.</p>
+  const jetzt = S.meta.kat_auto;
+  const zeile = (z, ic, titel, text) => `<button data-z="${z}"><span class="ic">${ic}</span><span style="flex:1">${titel}<br><small class="leise">${text}</small></span>${jetzt === z ? '<span class="rechts">✓</span>' : ""}</button>`;
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Sortierung</h3><span style="width:60px"></span></div>
+    <p style="font-size:14px;margin:4px 4px 12px">Gilt überall, wo du eine Kategorie auswählst: beim Erfassen, beim Ändern und in der Liste. Ausgaben und Einnahmen werden je für sich sortiert.</p>
     <div class="mehr-liste">
-      <button data-z="12m"><span class="ic">📅</span><span style="flex:1">Letzte 12 Monate<br><small class="leise">deine aktuellen Gewohnheiten</small></span></button>
-      <button data-z="alle"><span class="ic">🗂️</span><span style="flex:1">Alle Einträge<br><small class="leise">seit Beginn, inkl. Altdaten</small></span></button>
-    </div>
-    <p class="leise" style="font-size:12.5px;margin:10px 4px">Einmalig – neue Einträge verschieben nichts. Danach kannst du weiter per Gedrückthalten umsortieren oder hier neu sortieren.</p>`);
+      ${zeile("12m", "📅", "Häufigste zuerst – letzte 12 Monate", "passt sich laufend deinen Gewohnheiten an")}
+      ${zeile("alle", "🗂️", "Häufigste zuerst – alle Einträge", "seit Beginn, inkl. Altdaten")}
+      ${zeile("aus", "✋", "Eigene Reihenfolge", "per Gedrückthalten und Ziehen")}
+    </div>`);
   $$("#sheet [data-z]").forEach((b) => (b.onclick = async () => {
     try {
       const r = await api("kategorien/nach_haeufigkeit", { method: "POST", body: { zeitraum: b.dataset.z } });
       sheetSchliessen();
       await metaLaden(); kategorienVerwalten();
-      toast(`Sortiert – vorne: ${r.reihenfolge.slice(0, 3).map((k) => k.name).join(", ")}`, { label: "Rückgängig", fn: async () => {
-        await reihenfolgeSichern(r.vorher); await metaLaden(); kategorienVerwalten(); toast("Alte Reihenfolge wiederhergestellt");
+      toast(b.dataset.z === "aus" ? "Eigene Reihenfolge" : `Sortiert – vorne: ${r.reihenfolge.slice(0, 3).map((k) => k.name).join(", ")}`, { label: "Rückgängig", fn: async () => {
+        try { await api("kategorien/nach_haeufigkeit", { method: "POST", body: { zeitraum: r.vorher } }); await metaLaden(); kategorienVerwalten(); } catch (err) { toast(err.message); }
       } });
     } catch (err) { toast(err.offline ? "Sortieren geht nur mit Verbindung" : err.message); }
   }));
@@ -3209,7 +3223,7 @@ function kategorieBearbeiten(k, zurueck = kategorienVerwalten, vorgabe = {}) {
       <label class="feld"><span>Name</span><input id="name" value="${esc(d.name)}"></label></div>
     <div class="feld"><span>Farbe</span><div class="farbwahl">${FARBEN.map((f) => `<button data-f="${f}" class="${f === d.farbe ? "aktiv" : ""}" style="background:${f}" aria-label="Farbe ${f}"></button>`).join("")}</div></div>
     <label class="feld"><span>Beschreibung für die KI</span><input id="beschreibung" value="${esc(d.beschreibung || "")}" placeholder="z. B. Baumarkt, Möbel, Deko"></label>
-    <label class="feld"><span>Reihenfolge (kleiner = weiter vorne)</span><input id="sortierung" inputmode="numeric" value="${d.sortierung}"></label>
+    <label class="feld" ${S.meta.kat_auto === "aus" ? "" : "hidden"}><span>Reihenfolge (kleiner = weiter vorne)</span><input id="sortierung" inputmode="numeric" value="${d.sortierung}"></label>
     ${checkZeile("einnahme", !!d.einnahme, "<b>Einnahme-Kategorie</b> – z. B. Gehalt, Elterngeld, Kindergeld. Zählt nie als Ausgabe, sondern getrennt als Einnahme.")}
     <label class="feld" id="begriffe-feld" ${d.einnahme ? "" : "hidden"}><span>Bank-Gutschriften erkennen an (Komma-getrennt, z. B. Absender oder Verwendungszweck)</span><input id="begriffe" value="${esc(d.begriffe || "")}" placeholder="z. B. gehalt, lohn, familienkasse" autocapitalize="off"></label>
     <p class="leise" id="begriffe-info" style="font-size:12.5px;margin:-4px 4px 10px" ${d.einnahme ? "" : "hidden"}>Gutschriften ohne passenden Begriff (z. B. Rückzahlungen von Freunden) werden nicht übernommen.</p>

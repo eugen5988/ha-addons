@@ -70,16 +70,23 @@ with TestClient(app) as c:
         db.x("INSERT INTO eintraege(datum, betrag, waehrung, betrag_eur, kategorie_id, bezeichnung) VALUES (date('now'), 1, 'EUR', 1, ?, 'x')", (oft,))
     for i in range(9):
         db.x("INSERT INTO eintraege(datum, betrag, waehrung, betrag_eur, kategorie_id, bezeichnung) VALUES ('2015-01-01', 1, 'EUR', 1, ?, 'x')", (alt,))
-    vorher = [k["id"] for k in db.q("SELECT id FROM kategorien ORDER BY archiviert, sortierung, name")]
-    r = c.post("/api/kategorien/nach_haeufigkeit", headers=H, json={"zeitraum": "12m"}).json()
-    neu = [k["id"] for k in db.q("SELECT id, einnahme FROM kategorien WHERE archiviert=0 AND einnahme=0 ORDER BY sortierung")]
-    pruef("12 Monate: häufigste vorne, Altes zählt nicht", neu[0] == oft and neu.index(alt) > 0 and r["vorher"] == vorher)
+    meta = lambda: c.get("/api/meta", headers=H).json()
+    ids_jetzt = lambda: [k["id"] for k in meta()["kategorien"]]
+    pruef("Ohne Zutun: 12 Monate, häufigste vorne", meta()["kat_auto"] == "12m" and ids_jetzt()[0] == oft)
+    dritte = aus[-3]
+    for i in range(6):
+        db.x("INSERT INTO eintraege(datum, betrag, waehrung, betrag_eur, kategorie_id, bezeichnung) VALUES (date('now'), 1, 'EUR', 1, ?, 'x')", (dritte,))
+    pruef("Passt sich neuen Einträgen von selbst an", ids_jetzt()[:2] == [dritte, oft])
     r = c.post("/api/kategorien/nach_haeufigkeit", headers=H, json={"zeitraum": "alle"}).json()
-    neu = [k["id"] for k in db.q("SELECT id, einnahme FROM kategorien ORDER BY archiviert, sortierung")]
-    pruef("Alle: 9 alte vor 5 neuen", neu.index(alt) < neu.index(oft))
-    ein = [k["einnahme"] for k in db.q("SELECT einnahme FROM kategorien WHERE archiviert=0 ORDER BY sortierung")]
+    pruef("Alle: 9 alte ganz vorne", ids_jetzt()[0] == alt and r["vorher"] == "12m" and r["reihenfolge"][0]["id"] == alt)
+    ein = [k["einnahme"] for k in meta()["kategorien"] if not k["archiviert"]]
     pruef("Einnahmen bleiben hinter den Ausgaben", ein == sorted(ein))
-    c.post("/api/kategorien/reihenfolge", headers=H, json={"ids": vorher})
-    pruef("Rückgängig", [k["id"] for k in db.q("SELECT id FROM kategorien ORDER BY archiviert, sortierung, name")] == vorher)
+    eigene = [k["id"] for k in db.q("SELECT id FROM kategorien ORDER BY archiviert, sortierung, name")]
+    c.post("/api/kategorien/reihenfolge", headers=H, json={"ids": eigene})
+    pruef("Ziehen: eigene Reihenfolge, Automatik aus", meta()["kat_auto"] == "aus" and ids_jetzt() == eigene)
+    c.post("/api/kategorien/nach_haeufigkeit", headers=H, json={"zeitraum": "12m"})
+    c.post("/api/kategorien/nach_haeufigkeit", headers=H, json={"zeitraum": "aus"})
+    pruef("Eigene Reihenfolge bleibt erhalten", ids_jetzt() == eigene)
+    pruef("Unbekannter Zeitraum abgelehnt", c.post("/api/kategorien/nach_haeufigkeit", headers=H, json={"zeitraum": "x"}).status_code == 422)
 
 print("Alle Markieren-Tests bestanden")

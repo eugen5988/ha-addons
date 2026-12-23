@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.55.0
+
+- Kategorien stehen jetzt immer nach Häufigkeit sortiert: die meistbenutzten der letzten 12 Monate oben links, nach rechts und unten seltener. Gilt beim Erfassen, beim Ändern eines Eintrags und in der Kategorienliste und passt sich laufend an, auch bei neuen Kategorien (bisher war das Sortieren eine einmalige Aktion)
+- Mehr → Kategorien → „Sortierung“: Umschalten auf „alle Einträge“ oder „Eigene Reihenfolge“. Wer eine Kachel gedrückt hält und verschiebt, wechselt automatisch zur eigenen Reihenfolge – mit „Rückgängig“
+
 ## 1.54.2
 
 - Schnelleingabe: Vor dem erkannten Eintrag steht jetzt 📝 statt ⚡, damit es nicht mit der Kategorie „Tanken & Laden“ verwechselt wird

@@ -149,13 +149,26 @@ def auth(daten: dict = Body(...)):
 
 # ---------------------------------------------------------------- Meta & Status
 
+def kategorien_sortiert():
+    """Kategorien in Anzeige-Reihenfolge. Einstellung kat_auto: „12m“ (Standard) bzw. „alle“ = laufend nach Anzahl der
+    Einträge, „aus“ = eigene Reihenfolge (kategorien.sortierung, entscheidet sonst nur bei Gleichstand)."""
+    kats = db.q("SELECT k.*, (SELECT COUNT(*) FROM eintraege e WHERE e.kategorie_id=k.id) anzahl "
+                "FROM kategorien k ORDER BY archiviert, sortierung, name")
+    art = db.einstellung("kat_auto") or "12m"
+    if art == "aus":
+        return kats
+    seit = (date.today() - timedelta(days=365)).isoformat() if art == "12m" else "0000"
+    n = {r["kategorie_id"]: r["n"] for r in db.q(
+        "SELECT kategorie_id, COUNT(*) n FROM eintraege WHERE datum >= ? AND kategorie_id IS NOT NULL GROUP BY kategorie_id", (seit,))}
+    return sorted(kats, key=lambda k: (k["archiviert"], k["einnahme"], -n.get(k["id"], 0)))
+
+
 @app.get("/api/meta")
 def meta():
     opt = optionen()
-    kats = db.q("SELECT k.*, (SELECT COUNT(*) FROM eintraege e WHERE e.kategorie_id=k.id) anzahl "
-                "FROM kategorien k ORDER BY archiviert, sortierung, name")
     return {
-        "kategorien": kats,
+        "kategorien": kategorien_sortiert(),
+        "kat_auto": db.einstellung("kat_auto") or "12m",
         "konten": db.q("SELECT * FROM konten ORDER BY archiviert, id"),
         "waehrungen": waehrung.WAEHRUNGEN,
         "kennzahlen": auswertung.kennzahlen(),
@@ -597,23 +610,20 @@ def kategorien_reihenfolge(d: dict = Body(...)):
         raise HTTPException(422, "Keine Kategorien angegeben")
     db.transaktion(lambda c: c.executemany("UPDATE kategorien SET sortierung=? WHERE id=?",
                                            [((n + 1) * 10, i) for n, i in enumerate(ids)]))
+    db.setze_einstellung("kat_auto", "aus")  # von Hand sortiert: nicht mehr automatisch
     return {"anzahl": len(ids)}
 
 
 @app.post("/api/kategorien/nach_haeufigkeit")
 def kategorien_nach_haeufigkeit(d: dict = Body(default={})):
-    """Reihenfolge nach Anzahl der Einträge: {"zeitraum": "12m"|"alle"}. Ausgaben und Einnahmen je für sich,
-    archivierte ans Ende, Gleichstand behält die bisherige Reihenfolge. Antwort mit "vorher" (IDs) für Rückgängig."""
-    seit = (date.today() - timedelta(days=365)).isoformat() if d.get("zeitraum", "12m") == "12m" else "0000"
-    anzahl = {r["kategorie_id"]: r["n"] for r in db.q(
-        "SELECT kategorie_id, COUNT(*) n FROM eintraege WHERE datum >= ? AND kategorie_id IS NOT NULL GROUP BY kategorie_id", (seit,))}
-    kats = db.q("SELECT id, einnahme, archiviert, sortierung, name FROM kategorien ORDER BY archiviert, sortierung, name")
-    vorher = [k["id"] for k in kats]
-    neu = sorted(kats, key=lambda k: (k["archiviert"], k["einnahme"], -anzahl.get(k["id"], 0), vorher.index(k["id"])))
-    ids = [k["id"] for k in neu]
-    db.transaktion(lambda c: c.executemany("UPDATE kategorien SET sortierung=? WHERE id=?",
-                                           [((n + 1) * 10, i) for n, i in enumerate(ids)]))
-    return {"anzahl": len(ids), "vorher": vorher, "reihenfolge": [{"id": k["id"], "name": k["name"], "eintraege": anzahl.get(k["id"], 0)} for k in neu]}
+    """Laufend nach Häufigkeit sortieren: {"zeitraum": "12m"|"alle"|"aus"}; die eigene Reihenfolge bleibt gespeichert.
+    Antwort mit "vorher" (bisherige Einstellung) für Rückgängig."""
+    art = d.get("zeitraum", "12m")
+    if art not in ("12m", "alle", "aus"):
+        raise HTTPException(422, "Unbekannter Zeitraum")
+    vorher = db.einstellung("kat_auto") or "12m"
+    db.setze_einstellung("kat_auto", art)
+    return {"vorher": vorher, "reihenfolge": [{"id": k["id"], "name": k["name"]} for k in kategorien_sortiert()]}
 
 
 def _auswahl_ids(d):
