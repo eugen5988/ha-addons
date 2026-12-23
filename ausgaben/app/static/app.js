@@ -22,7 +22,6 @@ const S = {
   liste: { eintraege: [], offset: 0, fertig: false, summe: 0, anzahl: 0 },
   verlauf: { einheit: "monat", kategorie: "" },
   letzteWaehrung: localStorage.getItem("ausgaben_waehrung") || "EUR",
-  letztesKonto: localStorage.getItem("ausgaben_konto") || "",
 };
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -58,6 +57,11 @@ function tagLabel(iso) {
   const jahr = d.getFullYear() !== heute.getFullYear() ? ` ${d.getFullYear()}` : "";
   return `${WT_LANG[d.getDay()]}, ${d.getDate()}. ${MONATE[d.getMonth()]}${jahr}`;
 }
+// Von Hand erfasst = bar: Kartenzahlungen und Abbuchungen kommen automatisch über Trade Republic und die Banken
+const barKonto = () => {
+  const l = (S.meta?.konten || []).filter((k) => !k.archiviert);
+  return l.find((k) => k.name === "Bargeld") || l.find((k) => /\bbar(geld)?\b/i.test(k.name)) || l.find((k) => k.typ === "manuell") || l[0];
+};
 const kat = (id) => S.meta?.kategorien.find((k) => k.id === id);
 const icFarbe = (farbe) => `background:${farbe}22;`;
 // Schnelleingabe: Betrag am Ende („Glühwein 12“, „Pizza 8,50 €“) oder am Anfang („12 Glühwein“)
@@ -1535,7 +1539,7 @@ function erfassen(e = null) {
   const jetzt = new Date();
   const d = e ? { ...e } : {
     datum: `${isoTag(jetzt)}T${pad(jetzt.getHours())}:${pad(jetzt.getMinutes())}`, betrag: "", waehrung: S.letzteWaehrung,
-    kategorie_id: null, bezeichnung: "", notiz: "", konto_id: +S.letztesKonto || S.meta.konten.find((k) => k.name === "Bargeld")?.id,
+    kategorie_id: null, bezeichnung: "", notiz: "", konto_id: barKonto()?.id,
   };
   const erstattung = d.betrag !== "" && d.betrag < 0;
   const istEinnahmeKat = (id) => !!kat(id)?.einnahme;
@@ -1965,8 +1969,7 @@ function erfassen(e = null) {
           return;
         }
         localStorage.setItem("ausgaben_waehrung", daten.waehrung);
-        localStorage.setItem("ausgaben_konto", daten.konto_id);
-        S.letzteWaehrung = daten.waehrung; S.letztesKonto = String(daten.konto_id);
+        S.letzteWaehrung = daten.waehrung;
       } else {
         await api(`eintraege/${e.id}`, { method: "PUT", body: daten });
       }

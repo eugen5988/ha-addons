@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.53.2
+
+- Neue Einträge von Hand (auch per Sprache) stehen immer auf „Bargeld“ – bisher merkte sich die App das zuletzt benutzte Konto. Im Eintrag lässt sich das Konto weiter ändern; beim Kassenbon-Scan zählt die erkannte Zahlungsart.
+
 ## 1.53.1
 
 - Spracheingabe hängt nicht mehr bei „Ich höre …“: Durch einen iOS-Fehler klappt in Home-Bildschirm-Apps oft nur die erste Aufnahme. Vor jeder weiteren sagt das iPhone jetzt kurz „Ja?“ – das soll die Erkennung wieder wecken; danach sprechen.
