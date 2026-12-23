@@ -13,7 +13,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import aktualisierung, anteile, auswertung, beleg, db, diagnose, tls, export, fints_sync, kategorisierung, ki_nutzung, logos, next_import, tr_sync, waehrung
+from . import aktualisierung, anteile, auswertung, beleg, db, diagnose, tls, export, fints_sync, kategorisierung, ki_nutzung, logos, monatsbericht, next_import, tr_sync, waehrung
 from .einstellungen import optionen
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -56,6 +56,7 @@ async def _sensor_schleife():
                 await asyncio.to_thread(anteile.ha_lesen_und_merken)
             await asyncio.to_thread(auswertung.sensoren_senden)
             await asyncio.to_thread(waehrung.offene_kurse_nachholen)
+            await asyncio.to_thread(monatsbericht.faellig_senden)
         except Exception:  # noqa: BLE001
             log.exception("Sensor-Schleife")
         _sensor_flag.clear()
@@ -163,6 +164,8 @@ def meta():
                "kosten_monat_eur": ki_nutzung.monat_eur()},
         "tr": tr_sync.konfig(),
         "einstellungen": {"mehrdeutig": kategorisierung.mehrdeutige_muster(), "wohnort": db.einstellung("ki_wohnort") or "",
+                          "wk_fix": json.loads(db.einstellung("wk_fix") or "null"),
+                          "wk_ignoriert": json.loads(db.einstellung("wk_ignoriert") or "null"),
                           "paypal_me": db.einstellung("paypal_me") or "",
                           "bargeld_ignorieren": kategorisierung.bargeld_ignorieren(),
                           "einnahmen_erfassen": kategorisierung.einnahmen_erfassen(),
@@ -809,7 +812,61 @@ def einstellungen_speichern(d: dict = Body(...)):
         db.setze_einstellung("bargeld_ignorieren", "1" if d["bargeld_ignorieren"] else "0")
     if "paypal_me" in d:
         db.setze_einstellung("paypal_me", paypal_me_name(d["paypal_me"]))
+    for liste in ("wk_fix", "wk_ignoriert"):  # Wiederkehrende: von Hand fix / ignoriert (auch für den Monatsbericht)
+        if isinstance(d.get(liste), list):
+            db.setze_einstellung(liste, json.dumps([str(x)[:200] for x in d[liste]][:2000]))
     return meta()
+
+
+# ---------------------------------------------------------------- Monatsbericht
+
+@app.get("/api/monatsbericht")
+def monatsbericht_lesen(monat: str = ""):
+    if monat and not re.fullmatch(r"\d{4}-\d{2}", monat):
+        raise HTTPException(422, "Monat bitte als JJJJ-MM")
+    d = monatsbericht.daten(monat or None)
+    return {"aktiv": db.einstellung("monatsbericht_aktiv") == "1", "dienst": db.einstellung("monatsbericht_dienst") or "",
+            "zeit": db.einstellung("monatsbericht_zeit") or "08:00", "gesendet": db.einstellung("monatsbericht_gesendet") or "",
+            "daten": d, "text": monatsbericht.text(d)}
+
+
+@app.get("/api/monatsbericht/dienste")
+def monatsbericht_dienste():
+    try:
+        return monatsbericht.dienste()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(503, f"Home Assistant nicht erreichbar: {e}")
+
+
+@app.put("/api/monatsbericht")
+def monatsbericht_einstellen(d: dict = Body(...)):
+    if "dienst" in d:
+        if d["dienst"] and not monatsbericht.DIENST.match(d["dienst"]):
+            raise HTTPException(422, "Unbekannter Dienst")
+        db.setze_einstellung("monatsbericht_dienst", d["dienst"] or "")
+    if "zeit" in d:
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(d["zeit"])):
+            raise HTTPException(422, "Uhrzeit bitte als HH:MM")
+        db.setze_einstellung("monatsbericht_zeit", d["zeit"])
+    if "aktiv" in d:
+        if d["aktiv"] and not db.einstellung("monatsbericht_dienst"):
+            raise HTTPException(422, "Bitte zuerst einen Dienst wählen")
+        db.setze_einstellung("monatsbericht_aktiv", "1" if d["aktiv"] else "0")
+        if d["aktiv"] and not db.einstellung("monatsbericht_gesendet"):
+            # beim Einschalten nicht sofort den letzten Monat nachschicken – erst am nächsten 1.
+            db.setze_einstellung("monatsbericht_gesendet", monatsbericht.vormonat())
+    return monatsbericht_lesen()
+
+
+@app.post("/api/monatsbericht/senden")
+def monatsbericht_testen(d: dict = Body(default={})):
+    try:
+        daten = monatsbericht.senden(d.get("monat") or None, d.get("dienst") or None)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(503, f"Senden fehlgeschlagen: {e}")
+    return {"monat": daten["monat"]}
 
 
 def paypal_me_name(text):
