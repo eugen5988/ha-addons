@@ -1,0 +1,43 @@
+// Gesprochene Beträge: nimmt die echten Funktionen aus app.js. Aufruf: node tests/test_gesprochen.js
+const fs = require("fs"), path = require("path");
+const s = fs.readFileSync(path.join(__dirname, "../ausgaben/app/static/app.js"), "utf8");
+const block = s.slice(s.indexOf("const ZAHLWORT"), s.indexOf("function toast("));
+const { schnellLesen, gesprochenLesen } = new Function(block + "return { schnellLesen, gesprochenLesen };")();
+let fehler = 0;
+const pruef = (text, name, betrag, mikrofon = true) => {
+  const r = schnellLesen(mikrofon ? gesprochenLesen(text, true) : text);
+  const ok = name === null ? r === null : r && r.name === name && Math.abs(r.betrag - betrag) < 0.001;
+  if (!ok) fehler++;
+  console.log((ok ? "OK   " : "FEHL ") + (mikrofon ? "🎤 " : "⌨️ ") + text + (ok ? "" : " → " + JSON.stringify(r)));
+};
+pruef("Weihnachtsmarkt siebzehn Komma fünf.", "Weihnachtsmarkt", 17.5);
+pruef("Weihnachtsmarkt siebzehn Komma fünf Euro.", "Weihnachtsmarkt", 17.5);
+pruef("Weihnachtsmarkt 17 Komma 5", "Weihnachtsmarkt", 17.5);
+pruef("Weihnachtsmarkt 17,5.", "Weihnachtsmarkt", 17.5);
+pruef("Bäcker drei Komma null fünf", "Bäcker", 3.05);
+pruef("Bäcker 3 Komma 05", "Bäcker", 3.05);
+pruef("Bäcker drei Komma neun neun", "Bäcker", 3.99);
+pruef("Bäcker drei Komma fünf null", "Bäcker", 3.5);
+pruef("Bäcker drei Komma fünfundneunzig Euro", "Bäcker", 3.95);
+pruef("Siebzehn Komma fünf Euro Weihnachtsmarkt.", "Weihnachtsmarkt", 17.5);
+pruef("Siebzehn Komma fünf Weihnachtsmarkt.", "Weihnachtsmarkt", 17.5);
+pruef("Bäcker siebzehn fünfzig", "Bäcker", 17.5);
+pruef("Bäcker fünf.", "Bäcker", 5);
+pruef("Zwölf Euro fünfzig Fleischerei", "Fleischerei", 12.5);
+pruef("Zwölf Euro Fleischerei am Markt", "Fleischerei am Markt", 12);
+pruef("Schuhe zweihundertfünfzig Euro", "Schuhe", 250);
+pruef("Schuhe zwei hundert", "Schuhe", 200);
+pruef("Reise tausendzweihundert Euro", "Reise", 1200);
+pruef("Reise 1.200 Euro", "Reise", 1200);
+pruef("Fleischerei zwölf Euro", "Fleischerei", 12);
+pruef("Fleischerei 12 Euro 50.", "Fleischerei", 12.5);
+pruef("Kaugummi achtzig Cent", "Kaugummi", 0.8);
+pruef("Essen für fünfundzwanzig Euro", "Essen", 25);
+pruef("Gute Nacht", null);
+pruef("Formel eins", null, 0, false);
+pruef("Glühwein 12", "Glühwein", 12, false);
+pruef("Pizza 8,50 €", "Pizza", 8.5, false);
+pruef("12 Glühwein", "Glühwein", 12, false);
+pruef("Bäcker drei Komma fünf", "Bäcker", 3.5, false);
+if (fehler) { console.log(fehler + " Fehler"); process.exit(1); }
+console.log("Alle Tests zu gesprochenen Beträgen bestanden");

@@ -66,18 +66,38 @@ const kat = (id) => S.meta?.kategorien.find((k) => k.id === id);
 const icFarbe = (farbe) => `background:${farbe}22;`;
 // Schnelleingabe: Betrag am Ende („Glühwein 12“, „Pizza 8,50 €“) oder am Anfang („12 Glühwein“)
 // Gesprochene Beträge (Mikrofon-Knopf oder Diktat der Tastatur): „12 Euro 50“, „zwölf Euro“, „80 Cent“ → „12,50 €“ …
-const ZAHLWORT = { ein: 1, einen: 1, eins: 1, zwei: 2, zwo: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10,
+const ZAHLWORT = { null: 0, ein: 1, einen: 1, eins: 1, zwei: 2, zwo: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10,
   elf: 11, zwölf: 12, dreizehn: 13, vierzehn: 14, fünfzehn: 15, sechzehn: 16, siebzehn: 17, achtzehn: 18, neunzehn: 19,
-  zwanzig: 20, dreißig: 30, vierzig: 40, fünfzig: 50, sechzig: 60, siebzig: 70, achtzig: 80, neunzig: 90, hundert: 100, einhundert: 100 };
+  zwanzig: 20, dreißig: 30, vierzig: 40, fünfzig: 50, sechzig: 60, siebzig: 70, achtzig: 80, neunzig: 90 };
 function zahlwort(w) {
   w = String(w).toLowerCase();
   if (/^\d+$/.test(w)) return +w;
-  if (ZAHLWORT[w]) return ZAHLWORT[w];
+  if (Object.hasOwn(ZAHLWORT, w)) return ZAHLWORT[w];
+  for (const [wort, wert] of [["tausend", 1000], ["hundert", 100]]) { // „zweihundertfünfzig“
+    const k = w.indexOf(wort);
+    if (k < 0) continue;
+    const vor = k ? zahlwort(w.slice(0, k)) : 1, nach = w.slice(k + wort.length).replace(/^und/, "");
+    const rest = nach ? zahlwort(nach) : 0;
+    return vor && vor < wert && rest !== null && rest < wert ? vor * wert + rest : null;
+  }
   const m = w.match(/^(.+)und(.+ig|dreißig)$/); // „fünfundzwanzig“
   return m && ZAHLWORT[m[1]] < 10 && ZAHLWORT[m[2]] ? ZAHLWORT[m[1]] + ZAHLWORT[m[2]] : null;
 }
-function gesprochenLesen(text) {
-  const t = String(text || "").trim().replace(/[.!?]+$/, "")
+// „siebzehn Komma fünf“ → 17,50, „Komma null fünf“ → ,05, „Komma neun neun“ → ,99
+function kommaLesen(t) {
+  return t.replace(/(\d+|[a-zäöüß]+)\s+komma\s+(\d+|[a-zäöüß]+)(?:\s+(\d|[a-zäöüß]+)(?![a-zäöüß\d]))?/gi, (alles, vor, a, b) => {
+    const e = zahlwort(vor), x = zahlwort(a), y = b === undefined ? null : zahlwort(b);
+    if (e === null || x === null || x > 99) return alles;
+    if (String(a).length === 2 && /^\d+$/.test(a)) return `${e},${a}${b ? " " + b : ""}`;
+    if (x < 10 && y !== null && y < 10) return `${e},${x}${y}`;
+    return `${e},${x < 10 ? x + "0" : x}${b ? " " + b : ""}`;
+  });
+}
+// mikrofon=true: Text kommt sicher aus der Spracherkennung, dann zählt auch ein Zahlwort ohne „Euro“ („Bäcker fünf“).
+// Beim Tippen nicht, sonst würde aus „Formel eins“ ein Betrag.
+function gesprochenLesen(text, mikrofon = false) {
+  const roh = String(text || "").trim();
+  const t = kommaLesen(roh.replace(/[.!?]+$/, "").replace(/(^|\s)(ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun)\s+(?=hundert|tausend)/gi, "$1$2"))
     .replace(/(?<![\d.,])(\d{1,3})\.(\d{3})(?=(?:,\d{1,2})?\s*(?:€|euro))/gi, "$1$2"); // „1.200 €“ → 1200
   const ohneFuer = (n) => n.replace(/\s+(?:für|kostet|kosten|macht)$/i, "").replace(/,$/, "");
   const cent = (c) => String(c).padStart(2, "0");
@@ -88,11 +108,26 @@ function gesprochenLesen(text) {
   }
   m = t.match(/^(\d+)\s*(?:€|euro)\s+(\d{2})(?:\s*cent)?\s+(\D.*)$/i); // „12 Euro 50 Fleischerei“
   if (m) return `${m[1]},${m[2]} € ${m[3]}`;
+  m = t.match(/^([a-zäöüß]+)\s*(?:€|euro)\s+(?:([a-zäöüß]+|\d{2})\s+)?(\S.*)$/i); // „Zwölf Euro fünfzig Fleischerei“
+  if (m && zahlwort(m[1]) !== null) {
+    const c = m[2] === undefined ? null : zahlwort(m[2]);
+    return c !== null && c < 100 ? `${zahlwort(m[1])},${cent(c)} € ${m[3]}` : `${zahlwort(m[1])} € ${m[2] ? m[2] + " " : ""}${m[3]}`;
+  }
   m = t.match(/^(.*?\S)\s+(\d{1,2}|[a-zäöüß]+)\s*cent$/i);
   if (m && zahlwort(m[2]) !== null && zahlwort(m[2]) < 100) return `${ohneFuer(m[1])} 0,${cent(zahlwort(m[2]))} €`;
   m = t.match(/^(.*?\S)\s+(\d+[.,]\d{1,2})\s*(?:€|euro)$/i);
   if (m) return `${ohneFuer(m[1])} ${m[2]} €`;
-  return String(text || "").trim();
+  if (mikrofon) {
+    m = t.match(/^(.*?\S)\s+(\d+|[a-zäöüß]+)\s+(\d{2}|[a-zäöüß]+)$/i); // „Bäcker siebzehn fünfzig“
+    if (m && !/^\d+$/.test(m[2] + m[3])) {
+      const e = zahlwort(m[2]), c = zahlwort(m[3]);
+      if (e !== null && e < 1000 && c >= 10 && c < 100) return `${ohneFuer(m[1])} ${e},${c} €`;
+    }
+    m = t.match(/^(.*?\S)\s+([a-zäöüß]+)$/i);
+    if (m && !/^einen?$/i.test(m[2]) && zahlwort(m[2])) return `${ohneFuer(m[1])} ${zahlwort(m[2])} €`;
+    return t;
+  }
+  return / komma /i.test(roh) && !/ komma /i.test(t) ? t : roh;
 }
 function schnellLesen(text) {
   const t = gesprochenLesen(text);
@@ -1827,7 +1862,7 @@ function erfassen(e = null) {
     sprachePruefen();
     $("#sprechen").onclick = () => spracheingabe((text) => {
       const feld = $("#bezeichnung");
-      feld.value = text;
+      feld.value = gesprochenLesen(text, true);
       feld.dispatchEvent(new Event("input", { bubbles: true }));
       schnellAbschliessen();
       if (!schnellName) toast(`Verstanden: „${text}“ – Betrag bitte ergänzen`);
