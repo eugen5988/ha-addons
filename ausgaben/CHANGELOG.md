@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.54.0
+
+- Spracheingabe über Home Assistant: Ist dort eine Spracherkennung mit Deutsch eingerichtet (z. B. das Whisper-Add-on), nimmt die App selbst auf und Home Assistant wandelt in Text um. Das umgeht den iPhone-Fehler, durch den nach der ersten Aufnahme nichts mehr erkannt wurde
+- Die Aufnahme endet nach einer kurzen Sprechpause oder beim zweiten Tippen auf den Knopf. Die App speichert den Ton nicht
+- Ohne Spracherkennung in Home Assistant: Auf dem iPhone führt der Knopf ab der zweiten Aufnahme direkt zur Tastatur mit ihrem Mikrofon, statt hängen zu bleiben
+
 ## 1.53.3
 
 - Nur Text: Hinweis zu gescannten Kassenbons in den Änderungen von 1.53.2 berichtigt.
