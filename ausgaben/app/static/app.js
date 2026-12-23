@@ -1790,7 +1790,7 @@ function erfassen(e = null) {
     el.hidden = !schnellName;
     if (!schnellName) return;
     const b = zahlLesen(betragFeld.value), k = katId ? kat(katId) : null;
-    el.innerHTML = `⚡ <b>${esc(schnellName)}</b>${b ? ` · <span class="zahl">${geld(b, $("#waehrung").value)}</span>` : ""}`
+    el.innerHTML = `📝 <b>${esc(schnellName)}</b>${b ? ` · <span class="zahl">${geld(b, $("#waehrung").value)}</span>` : ""}`
       + (k ? ` · ${esc(k.icon)} ${esc(k.name)} <span class="leise">(${katManuell ? "gewählt" : quelleText[schnellQuelle] || "gewählt"})</span>`
         : laedt ? ' · <span class="leise">Kategorie wird gesucht …</span>' : ' · <span class="leise">Kategorie bitte unten wählen</span>');
   };
