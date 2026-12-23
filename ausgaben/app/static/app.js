@@ -4384,38 +4384,75 @@ async function start() {
 }
 // Spracheingabe beim Erfassen: „Fleischerei 12 Euro“. Nutzt die Spracherkennung des Browsers (iPhone: Apple/Siri,
 // Chrome: Google). Wo es sie nicht gibt oder sie blockiert ist, führt der Knopf zum Mikrofon der Tastatur.
-const SPRACHE = { klasse: window.SpeechRecognition || window.webkitSpeechRecognition, gesperrt: false, laeuft: null };
-function spracheingabe(fertig) {
+//
+// iOS-Fehler (WebKit 321436): In Home-Bildschirm-Apps klappt oft nur die erste Aufnahme nach dem Start. Danach geht das
+// Mikrofon an, es kommt aber weder Text noch ein Ende. Deshalb: vor jeder weiteren Aufnahme kurz „Ja?“ sprechen lassen
+// (weckt die Audiositzung), nie auf „onend“ warten und nach stummer Aufnahme eine Weile direkt zur Tastatur führen.
+const SPRACHE = { klasse: window.SpeechRecognition || window.webkitSpeechRecognition, gesperrt: false, laeuft: null, alt: null, anzahl: 0, stummBis: 0 };
+const IST_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+function spracheWecken() {
+  if (!IST_IOS || !SPRACHE.anzahl || !window.speechSynthesis) return Promise.resolve();
+  return new Promise((ok) => {
+    const u = new SpeechSynthesisUtterance("Ja?");
+    u.lang = "de-DE"; u.rate = 1.3; u.volume = 0.5;
+    const zeit = setTimeout(ok, 1800); // falls iOS auch hier nichts meldet
+    u.onend = u.onerror = () => { clearTimeout(zeit); ok(); };
+    SPRACHE.ton = u; // Referenz halten, sonst räumt Safari sie vor „onend“ weg
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  });
+}
+async function spracheingabe(fertig) {
   const knopf = $("#sprechen"), beschriftung = $("#sprechen-text"), feld = $("#bezeichnung");
-  if (SPRACHE.laeuft) { SPRACHE.laeuft.stop(); return; } // zweiter Tipp: fertig gesprochen
+  if (SPRACHE.laeuft) { SPRACHE.laeuft(); return; } // zweiter Tipp: fertig gesprochen
   const zurTastatur = () => { feld.focus(); toast("Tippe auf das Mikrofon der Tastatur und sag z. B. „Bäcker 5 Euro“"); };
-  if (!SPRACHE.klasse || SPRACHE.gesperrt) { zurTastatur(); return; }
-  const r = new SPRACHE.klasse();
-  r.lang = "de-DE"; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
-  let text = "", fehler = null, beendet = false;
-  const wacht = setInterval(() => { if (!knopf.isConnected) r.abort(); }, 300); // Eingabe geschlossen: Mikrofon aus
-  const frist = setTimeout(() => r.stop(), 12000);
-  const ende = () => {
+  if (!SPRACHE.klasse || SPRACHE.gesperrt || Date.now() < SPRACHE.stummBis) { zurTastatur(); return; }
+  let r = null, text = "", fehler = null, beendet = false, gehoert = false, ruhe = null, frist = null, beginn = 0;
+  const abbrechen = (x) => { try { x.abort(); } catch (_) { /* schon zu Ende */ } };
+  const ende = (vonHand = false) => {
     if (beendet) return;
     beendet = true;
-    clearInterval(wacht); clearTimeout(frist);
+    clearInterval(wacht); clearTimeout(frist); clearTimeout(ruhe);
     SPRACHE.laeuft = null;
+    if (r) {
+      // Mikrofon freigeben: erst von selbst enden lassen (schont die nächste Aufnahme), sonst nach 1,5 s abbrechen
+      const alt = SPRACHE.alt = r;
+      alt.onresult = alt.onerror = null;
+      const aus = setTimeout(() => abbrechen(alt), text ? 1500 : 0);
+      alt.onend = () => { clearTimeout(aus); if (SPRACHE.alt === alt) SPRACHE.alt = null; };
+    }
     if (!knopf.isConnected) return;
     knopf.classList.remove("hoert"); beschriftung.textContent = "Sprechen";
     if (text.trim()) { fertig(text.trim()); return; }
-    if (fehler === "service-not-allowed" || fehler === "network" || fehler === "language-not-supported") { SPRACHE.gesperrt = true; zurTastatur(); }
+    if (["service-not-allowed", "network", "language-not-supported"].includes(fehler)) { SPRACHE.gesperrt = true; zurTastatur(); }
     else if (fehler === "not-allowed" || fehler === "audio-capture") toast("Kein Zugriff aufs Mikrofon – bitte erlauben oder das Mikrofon der Tastatur nutzen");
-    else if (fehler !== "aborted") toast("Nichts verstanden – bitte noch mal");
+    else if (r && !gehoert && IST_IOS && SPRACHE.anzahl > 1 && Date.now() - beginn > 2500) {
+      SPRACHE.stummBis = Date.now() + 90000;
+      toast("Das iPhone hört gerade nicht zu (iOS-Fehler). Nimm das Mikrofon der Tastatur oder starte die App neu.");
+    } else if (!vonHand && fehler !== "aborted") toast("Nichts verstanden – bitte noch mal");
   };
+  const wacht = setInterval(() => { if (!knopf.isConnected) ende(); }, 300); // Eingabe geschlossen: Mikrofon aus
+  SPRACHE.laeuft = () => ende(true);
+  knopf.classList.add("hoert"); beschriftung.textContent = "Moment …";
+  if (SPRACHE.alt) abbrechen(SPRACHE.alt);
+  await spracheWecken();
+  if (beendet) return;
+  r = new SPRACHE.klasse();
+  r.lang = "de-DE"; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+  r.onspeechstart = r.onsoundstart = () => { gehoert = true; };
   r.onresult = (ev) => {
+    gehoert = true;
     text = [...ev.results].map((x) => x[0].transcript).join(" ");
     if (knopf.isConnected) beschriftung.textContent = text || "Ich höre …";
+    clearTimeout(ruhe); clearTimeout(frist);
+    // fertig, wenn das Ergebnis endgültig ist oder sich nichts mehr ändert – iOS meldet das Ende nicht immer
+    ruhe = setTimeout(ende, ev.results[ev.results.length - 1].isFinal ? 150 : 1800);
   };
-  r.onerror = (ev) => { fehler = ev.error; setTimeout(ende, 300); };
-  r.onend = ende;
+  r.onerror = (ev) => { fehler = ev.error; setTimeout(ende, 200); };
+  r.onend = () => ende();
   try { r.start(); } catch (_) { fehler = "service-not-allowed"; ende(); return; }
-  SPRACHE.laeuft = r;
-  knopf.classList.add("hoert"); beschriftung.textContent = "Ich höre …";
+  SPRACHE.anzahl++; beginn = Date.now();
+  frist = setTimeout(ende, 8000); // nichts gehört
+  beschriftung.textContent = "Ich höre …";
 }
 
 // Tesla-Browser: Die Bildschirmtastatur hat dort keine erkennbare Leertaste. Beim Tippen in ein Textfeld erscheint
