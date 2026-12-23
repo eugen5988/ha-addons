@@ -553,3 +553,8 @@ button, summary, .tabs, .sheet-kopf { -webkit-user-select: none; user-select: no
 .zurueck-vorschau { position: fixed; inset: 0; z-index: 1; overflow: hidden; background: var(--grund); pointer-events: none; }
 .zurueck-vorschau .zv-inhalt { position: absolute; inset: var(--oben) 0 0 0; will-change: transform; }
 .zurueck-vorschau .zv-dimmer { position: absolute; inset: 0; background: #000; opacity: .22; }
+
+/* Leerzeichen-Knopf im Textfeld (nur Tesla-Browser) */
+#leertaste { position: fixed; z-index: 55; border: 0; border-radius: 9px; padding: 9px 14px; font: inherit; font-size: 14px;
+  font-weight: 600; background: var(--akzent); color: var(--grund); }
+#leertaste[hidden] { display: none; }

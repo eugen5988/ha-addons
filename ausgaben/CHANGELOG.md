@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.52.2
+
+- Tesla-Browser: Weil die Bildschirmtastatur dort keine erkennbare Leertaste zeigt, erscheint beim Tippen in Bezeichnung, Notiz, Suche und anderen Textfeldern rechts im Feld ein Knopf „Leerzeichen“. Auf iPhone und Rechner ändert sich nichts.
+
 ## 1.52.1
 
 - Suche versteht Monatsnamen: „März 2024“, „Mär 24“, „maerz 2024“ oder „März 2024 - Mai 2024“. Ein Monatsname allein („Dezember“) sucht den letzten Dezember bis heute. In Anführungszeichen bleibt er normaler Text.
