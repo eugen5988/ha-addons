@@ -10,7 +10,7 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - **Slug `ausgaben` nie ändern.** Daran hängen Datenspeicher (`/data`) und Panel-Adresse.
   Der Anzeigename (`name`, `panel_title`, `manifest.json`, `<title>`) darf sich ändern.
 - **Cache-Busting:** Bei Änderungen an `app/static/*` die Zahl `?v=N` in `app/static/index.html`
-  erhöhen (beide Vorkommen).
+  erhöhen (alle drei Vorkommen: `app.css`, `ios.css`, `app.js`).
 - Keine persönlichen Daten in den Code (Namen, Orte, Telefonnummern, IBANs). Solche Dinge sind
   Einstellungen in der App.
 - Zugangsdaten (Banken, PINs) liegen in der SQLite-Datenbank, API-Key und Token in den Add-on-Optionen.
@@ -63,6 +63,12 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   `/api/eintraege/bezeichnung` (Name, optional `merken` → Regel je Händler, Rückgängig per `vorher`)
 - `next_import.py`, `export.py`, `auswertung.py`, `waehrung.py`, `einstellungen.py`
 - `static/` – Web-App ohne Build-Schritt (`index.html`, `app.js`, `app.css`, Symbole)
+- Zwei Layouts (Mehr → Design): „Klassisch“ = nur `app.css`, „iOS“ = zusätzlich `ios.css`, das ausschließlich unter `html.ios`
+  wirkt (prüft `tests/test_design.py`). Umschalten: `designAnwenden(farbe, modus, layout)`, Server `main.darstellung()` (`LAYOUTS`,
+  je Layout eine eigene Farbe). In `app.js`: `istIos()`; `.nur-ios`/`.nur-klassisch` für Textteile, `.gruppe` = Felder, die im
+  iOS-Layout eine gemeinsame Karte bilden, `checkZeile` mit „<b>Titel</b> – Erklärung“, Auswahllisten als Menü über
+  `sheetOeffnen(html, { menue: knopf })`, kleiner Titel beim Scrollen `#titelleiste`. Symbole sind selbst gezeichnet (`--i-…` in
+  `ios.css`), keine SF Symbols. **Neue Oberflächenteile immer in beiden Layouts ansehen**, hell und dunkel
 - Drück-Feedback wie in iOS: `druckFeedback()` in `app.js` setzt `.gedrueckt`/`.losgelassen` auf Knöpfe; das Aussehen je
   Knopfart (Listenzeile grau, Textknopf blass, Kachel gibt nach) steht in `app.css` unter „Drück-Feedback“ – neue
   Listen- oder Kachel-Klassen dort ergänzen
@@ -114,6 +120,7 @@ python tests/test_markieren.py
 python tests/test_anteil_ha.py
 python tests/test_monatsbericht.py
 python tests/test_sprache.py
+python tests/test_design.py
 node tests/test_gesprochen.js
 python tests/test_whatsapp_archiv.py
 ```

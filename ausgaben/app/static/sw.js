@@ -6,6 +6,7 @@ const DATEN = "api-daten";
 const SHELL_DATEIEN = [
   "./",
   `static/app.css?v=${VERSION}`,
+  `static/ios.css?v=${VERSION}`,
   `static/app.js?v=${VERSION}`,
   "static/manifest.json",
   "static/icon-180.png",

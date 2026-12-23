@@ -29,4 +29,5 @@ jobs:
       - run: python tests/test_anteil_ha.py
       - run: python tests/test_monatsbericht.py
       - run: python tests/test_sprache.py
+      - run: python tests/test_design.py
       - run: node tests/test_gesprochen.js
