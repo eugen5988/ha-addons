@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.52.0
+
+- Neu: Monatsbericht (Mehr → Monatsbericht). Am 1. jedes Monats schickt die App über Home Assistant eine Zusammenfassung des Vormonats, z. B. per Telegram: Einnahmen, Ausgaben (fix/variabel), Differenz mit Sparquote, Ø Differenz der letzten 12 Monate, Vergleich mit Vormonat und Durchschnitt, die 5 größten variablen Ausgaben (ohne Miete), die größten Kategorien mit Abweichung zum Schnitt und offene Prüfungen.
+- Dienst (notify.… oder telegram_bot.send_message) und Uhrzeit wählbar, mit Vorschau und „Jetzt testweise senden“. War Home Assistant um die Uhrzeit nicht erreichbar, wird bis zum 3. nachgeholt.
+- „Von Hand fix“ und „ignoriert“ bei den wiederkehrenden Ausgaben werden jetzt auf dem Server gespeichert (bisher nur im Gerät) – damit gelten sie auch im Bericht und auf allen Geräten.
+
 ## 1.51.3
 
 - Am Rechner (Maus/Trackpad) brechen die Filter-Knöpfe jetzt in eine zweite Zeile um, statt seitlich weiterzulaufen – so sind alle Filter erreichbar. Auf dem iPhone bleibt die wischbare Reihe.

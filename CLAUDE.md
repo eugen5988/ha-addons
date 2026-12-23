@@ -31,6 +31,9 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - Anteil aus HA: `anteil_regeln.art='ha'` mit `ha_entitaeten` (Summe) und `ab`; `anteile.ha_lesen_und_merken` (Sensor-Schleife)
   speichert je Regel den Wert als Vormonat in `ha_monatswerte`, `ha_anwenden` setzt `eintraege.anteil` + `anteil_info`
   („HA JJJJ-MM: Wert“) für Buchungen im Folgemonat; Handänderung löscht `anteil_info`. Core-Zugriff `anteile._core_get`
+- `monatsbericht.py` – Bericht des Vormonats am 1. über einen HA-Dienst (`notify.*` / `telegram_bot.send_message`, Text in
+  HTML), `faellig_senden` aus der Sensor-Schleife; Fix-Erkennung als Port von `wiederkehrendErkennen` (app.js) – gleich halten.
+  Listen „von Hand fix“/„ignoriert“ als Einstellungen `wk_fix`/`wk_ignoriert`
 - `ki_nutzung.py` – Tokenzählung und Kostenrechnung (Listenpreise in `STANDARD_PREISE`)
 - `tr_sync.py` – Trade Republic über pytr; Zugangsdaten in der DB, Sitzung im pytr-Verzeichnis
 - `fints_sync.py` – DKB, comdirect, andere über python-fints (Jobs mit TAN/App-Freigabe, Nachholen)
@@ -102,6 +105,7 @@ python tests/test_logos.py
 python tests/test_suche.py
 python tests/test_markieren.py
 python tests/test_anteil_ha.py
+python tests/test_monatsbericht.py
 python tests/test_whatsapp_archiv.py
 ```
 

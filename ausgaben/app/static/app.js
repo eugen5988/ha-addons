@@ -284,6 +284,13 @@ async function metaLaden() {
     S.meta = alt;
   }
   $(".tabs [data-tab=mehr]")?.classList.toggle("punkt", !!S.meta.update?.verfuegbar);
+  // einmalig: bisher nur auf diesem Gerät gespeicherte Listen der wiederkehrenden Ausgaben zum Server bringen
+  for (const [k, lokal] of [["wk_fix", "ausgaben_wk_fix"], ["wk_ignoriert", "ausgaben_wk_ignoriert"]]) {
+    if (S.meta.einstellungen && S.meta.einstellungen[k] == null) {
+      let l = []; try { l = JSON.parse(localStorage.getItem(lokal) || "[]"); } catch (_) { /* leer */ }
+      if (l.length) api("einstellungen", { method: "PUT", body: { [k]: l } }).then(() => { S.meta.einstellungen[k] = l; }).catch(() => {});
+    }
+  }
   const d = S.meta.darstellung;
   if (d && (d.design !== S.design.id || d.modus !== S.design.modus)) designAnwenden(d.design, d.modus);
   return S.meta;
@@ -2070,6 +2077,7 @@ async function mehrAnsicht() {
       <button id="m-wk"><span class="ic">🔁</span>Wiederkehrende Ausgaben<span class="rechts">Abos, Lastschriften</span></button>
       <button id="m-regeln"><span class="ic">🧠</span>Gelernte Zuordnungen</button>
       <button id="m-anteile"><span class="ic">➗</span>Eigenanteile</button>
+      <button id="m-bericht"><span class="ic">📨</span>Monatsbericht<span class="rechts">per Telegram</span></button>
       <button id="m-pruefen"><span class="ic">🔎</span>Zu prüfen<span class="rechts">${m.kennzahlen.pruefen}</span></button>
       <button id="m-offen"><span class="ic">⏳</span>Noch offen<span class="rechts">${m.kennzahlen.offen || 0}</span></button>
     </div>
@@ -2106,6 +2114,7 @@ async function mehrAnsicht() {
   $("#m-konten").onclick = kontenVerwalten;
   $("#m-regeln").onclick = regelnAnsicht;
   $("#m-anteile").onclick = anteileAnsicht;
+  $("#m-bericht").onclick = monatsberichtAnsicht;
   $("#m-wk").onclick = wiederkehrendAnsicht;
   $("#m-fv").onclick = fixVariabelAnsicht;
   $("#m-einnahmen").onclick = einnahmenEinstellungen;
@@ -2449,8 +2458,12 @@ const RHYTHMEN = [
 ];
 const median = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const tageZwischen = (a, b) => Math.round((ausIso(b) - ausIso(a)) / 86400000);
-function wkIgnoriert() { try { return JSON.parse(localStorage.getItem("ausgaben_wk_ignoriert") || "[]"); } catch (_) { return []; } }
-function wkIgnorieren(liste) { try { localStorage.setItem("ausgaben_wk_ignoriert", JSON.stringify(liste)); } catch (_) { /* egal */ } }
+function wkIgnoriert() { const m = S.meta?.einstellungen?.wk_ignoriert; if (Array.isArray(m)) return m; try { return JSON.parse(localStorage.getItem("ausgaben_wk_ignoriert") || "[]"); } catch (_) { return []; } }
+function wkIgnorieren(liste) {
+  try { localStorage.setItem("ausgaben_wk_ignoriert", JSON.stringify(liste)); } catch (_) { /* egal */ }
+  if (S.meta) S.meta.einstellungen.wk_ignoriert = liste;
+  api("einstellungen", { method: "PUT", body: { wk_ignoriert: liste } }).catch(() => {});
+}
 
 function wiederkehrendErkennen(eintraege, stichtag = null) {
   const gruppen = new Map();
@@ -2519,8 +2532,13 @@ async function zweiJahreLaden(bisMonat = null) {
   S._zweiJahre = { von, zeit: Date.now(), daten: alle };
   return alle;
 }
-function wkFix() { try { return JSON.parse(localStorage.getItem("ausgaben_wk_fix") || "[]"); } catch (_) { return []; } }
-function wkFixSetzen(liste) { try { localStorage.setItem("ausgaben_wk_fix", JSON.stringify(liste)); } catch (_) { /* egal */ } }
+// „Von Hand fix“ und „ignoriert“ liegen auf dem Server (für den Monatsbericht), lokal als Zwischenspeicher
+function wkFix() { const m = S.meta?.einstellungen?.wk_fix; if (Array.isArray(m)) return m; try { return JSON.parse(localStorage.getItem("ausgaben_wk_fix") || "[]"); } catch (_) { return []; } }
+function wkFixSetzen(liste) {
+  try { localStorage.setItem("ausgaben_wk_fix", JSON.stringify(liste)); } catch (_) { /* egal */ }
+  if (S.meta) S.meta.einstellungen.wk_fix = liste;
+  api("einstellungen", { method: "PUT", body: { wk_fix: liste } }).catch(() => {});
+}
 const wkSchluessel = (e) => (e.bezeichnung || e.haendler_roh || "").trim().toLowerCase();
 const katFix = (e) => !!kat(e.kategorie_id)?.fix; // Kategorie „immer als Fixkosten zählen“
 
@@ -3212,6 +3230,37 @@ async function haAnteilOeffnen(e, fertig) {
   };
   $("#ha-ok").onclick = () => (gewaehlt.size ? senden([...gewaehlt]) : toast("Bitte Werte auswählen"));
   $("#ha-weg")?.addEventListener("click", () => senden([]));
+}
+// ---- Monatsbericht: am 1. per Home Assistant (z. B. Telegram) – Einstellungen, Vorschau, Test
+async function monatsberichtAnsicht() {
+  const r = await api("monatsbericht");
+  const html = (t) => esc(t).replace(/&lt;b&gt;/g, "<b>").replace(/&lt;\/b&gt;/g, "</b>").replace(/\n/g, "<br>");
+  unterseite("Monatsbericht", `<p class="leise" style="font-size:14px;margin:0 4px 10px">Am 1. jedes Monats schickt die App über Home Assistant eine Zusammenfassung des Vormonats – z. B. per Telegram.</p>
+    <div class="block" style="padding:12px 14px">
+      <label style="display:flex;gap:10px;align-items:center;font-size:15px;margin-bottom:10px"><input type="checkbox" id="mb-aktiv" ${r.aktiv ? "checked" : ""}> Monatsbericht verschicken</label>
+      <label class="feld"><span>Über diesen Dienst aus Home Assistant</span><select id="mb-dienst"><option value="">Lade …</option></select></label>
+      <label class="feld"><span>Uhrzeit am 1.</span><input type="time" id="mb-zeit" value="${esc(r.zeit)}"></label>
+      <div class="knopfreihe"><button class="knopf zweit" id="mb-test">Jetzt testweise senden</button></div>
+      ${r.gesendet ? `<p class="leise" style="font-size:12.5px;margin:8px 2px 0">Zuletzt verschickt: ${esc(r.gesendet === r.daten.monat ? r.daten.name : r.gesendet)}</p>` : ""}
+    </div>
+    <div class="abschnitt">Vorschau – ${esc(r.daten.name)}</div>
+    <div class="block" style="padding:14px;font-size:14px;line-height:1.5">${html(r.text)}</div>`);
+  const sel = $("#mb-dienst");
+  api("monatsbericht/dienste").then((l) => {
+    if (r.dienst && !l.includes(r.dienst)) l.unshift(r.dienst);
+    sel.innerHTML = '<option value="">– bitte wählen –</option>' + l.map((d) => `<option ${d === r.dienst ? "selected" : ""}>${esc(d)}</option>`).join("");
+  }).catch((e) => { sel.innerHTML = r.dienst ? `<option selected>${esc(r.dienst)}</option>` : '<option value="">Home Assistant nicht erreichbar</option>'; toast(e.message); });
+  const speichern = async (body) => { try { await api("monatsbericht", { method: "PUT", body }); } catch (e) { toast(e.message); monatsberichtAnsicht(); } };
+  sel.onchange = () => speichern({ dienst: sel.value });
+  $("#mb-zeit").onchange = (ev) => speichern({ zeit: ev.target.value });
+  $("#mb-aktiv").onchange = (ev) => speichern({ aktiv: ev.target.checked }).then(() => toast(ev.target.checked ? "Kommt ab dem nächsten 1. automatisch" : "Monatsbericht aus"));
+  $("#mb-test").onclick = async (ev) => {
+    if (!sel.value) { toast("Bitte zuerst einen Dienst wählen"); return; }
+    ev.currentTarget.disabled = true;
+    try { await api("monatsbericht/senden", { method: "POST", body: { dienst: sel.value }, zeitlimit: 30000 }); toast("Gesendet – schau in Telegram"); }
+    catch (e) { toast(e.message); }
+    ev.currentTarget.disabled = false;
+  };
 }
 async function anteileAnsicht() {
   const r = await api("anteile");
