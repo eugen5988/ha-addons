@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.53.1
+
+- Spracheingabe hängt nicht mehr bei „Ich höre …“: Durch einen iOS-Fehler klappt in Home-Bildschirm-Apps oft nur die erste Aufnahme. Vor jeder weiteren sagt das iPhone jetzt kurz „Ja?“ – das soll die Erkennung wieder wecken; danach sprechen.
+- Ein zweiter Tipp auf den Knopf beendet die Aufnahme immer sofort. Kommt 8 Sekunden nichts an, endet sie von selbst.
+- Hört das iPhone trotzdem nicht zu, sagt die App das und führt für 90 Sekunden direkt zum Textfeld mit dem Mikrofon der Tastatur.
+
 ## 1.53.0
 
 - Spracheingabe: Beim Erfassen gibt es neben „Kassenbon“ den Knopf „🎤 Sprechen“. „Fleischerei 12 Euro 50“ füllt Bezeichnung und Betrag aus und sucht die Kategorie – danach nur noch sichern.
