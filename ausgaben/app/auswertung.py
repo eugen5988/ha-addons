@@ -56,10 +56,37 @@ def _tag_spanne(text):
 _BETRAG = re.compile(r"(?<![\w.,])(?:€\s*(\d+(?:[.,]\d{1,2})?)|(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur\b|euro\b))", re.I)
 
 
+# Monatsnamen: „März 2024“, „Mär 2024“, „maerz 24“ → 03.2024; ganzer Name allein („März“) = letzter März bis heute
+_MONATSNAMEN = [("januar", "jan"), ("februar", "feb"), ("märz|maerz|marz", "mär|mrz|mar"), ("april", "apr"), ("mai", "mai"),
+                ("juni", "jun"), ("juli", "jul"), ("august", "aug"), ("september", "sept|sep"), ("oktober", "okt"),
+                ("november", "nov"), ("dezember", "dez")]
+_MONAT_JAHR = re.compile(r"(?<![\w.])(" + "|".join(f"{v}|{k}" for v, k in _MONATSNAMEN) + r")\.?\s+((?:19|20)?\d{2})(?![\w.])", re.I)
+_MONAT_ALLEIN = re.compile(r"(?<![\w.])(" + "|".join(v for v, _ in _MONATSNAMEN) + r")(?![\w.])", re.I)
+
+
+def _monatsnummer(name):
+    name = name.lower()
+    return next(i for i, (v, k) in enumerate(_MONATSNAMEN, 1) if re.fullmatch(f"{v}|{k}", name))
+
+
+def _monatsnamen_ersetzen(q, heute=None):
+    def mit_jahr(m):
+        j = int(m.group(2))
+        return f"{_monatsnummer(m.group(1)):02d}.{j + 2000 if j < 100 else j}"
+
+    def allein(m):
+        h = heute or date.today()
+        n = _monatsnummer(m.group(1))
+        return f"{n:02d}.{h.year if n <= h.month else h.year - 1}"
+    return _MONAT_ALLEIN.sub(allein, _MONAT_JAHR.sub(mit_jahr, q))
+
+
 def suche_zerlegen(q):
     """Suchtext → (von, bis, titel, worte, betraege). Betrag mit € („22€“) sucht genau diesen Betrag (ohne Vorzeichen). Datum „22.02.2023“, Zeitraum „22.02.2023 - 25.02.2023“ (auch „bis“),
     Monat „02.2023“; Text in Anführungszeichen sucht nur in der Bezeichnung; der Rest wie bisher (Wörter, Betrag)."""
     q = str(q or "")
+    teile = re.split(r'(["„“”«»][^"„“”«»]+["„“”«»])', q)  # Monatsnamen nicht in Anführungszeichen ersetzen
+    q = "".join(t if i % 2 else _monatsnamen_ersetzen(t) for i, t in enumerate(teile))
     q = _PHRASE.sub(lambda m: m.group(1) if _BETRAG.fullmatch(m.group(1).strip()) else m.group(0), q)  # "22€" → 22€
     betraege = [float((m.group(1) or m.group(2)).replace(",", ".")) for m in _BETRAG.finditer(q)]
     q = _BETRAG.sub(" ", q)

@@ -876,7 +876,7 @@ async function eintraegeAnsicht() {
     <div class="kopf"><h1>Einträge</h1><span style="display:flex;gap:8px"><button class="knopf zweit klein" id="waehlen">${S.auswahl ? "Fertig" : "Auswählen"}</button>${S.auswahl ? "" : '<button class="knopf zweit klein" id="export">Exportieren</button>'}</span></div>
     <div class="suche">
       <div class="suchfeld"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--leise)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="q" type="search" placeholder="Suchen: Name, 22€, Datum, „Titel“" value="${esc(s.q)}" enterkeyhint="search">
+        <input id="q" type="search" placeholder="Suchen: Name, 22€, März 2024, „Titel“" value="${esc(s.q)}" enterkeyhint="search">
         <button type="button" class="such-weg" id="q-weg" aria-label="Suche löschen" ${s.q ? "" : "hidden"}>✕</button></div>
       <div id="such-vorschlaege" class="such-vorschlaege" hidden></div>
       <div class="chips">
@@ -1080,6 +1080,16 @@ function sucheZerlegen(q) {
     return [iso(new Date(j, m - 1, 1)), iso(new Date(j, m, 0))];
   };
   q = String(q || "");
+  // Monatsnamen wie auswertung._monatsnamen_ersetzen: „März 2024“ → 03.2024, „März“ allein = letzter März bis heute
+  const MN = [["januar", "jan"], ["februar", "feb"], ["märz|maerz|marz", "mär|mrz|mar"], ["april", "apr"], ["mai", "mai"], ["juni", "jun"],
+    ["juli", "jul"], ["august", "aug"], ["september", "sept|sep"], ["oktober", "okt"], ["november", "nov"], ["dezember", "dez"]];
+  const nr = (n) => MN.findIndex(([v, k]) => new RegExp(`^(?:${v}|${k})$`, "i").test(n)) + 1;
+  const MJ = new RegExp(String.raw`(?<![\wäöüß.])(${MN.map(([v, k]) => `${v}|${k}`).join("|")})\.?\s+((?:19|20)?\d{2})(?![\wäöüß.])`, "gi");
+  const MA = new RegExp(String.raw`(?<![\wäöüß.])(${MN.map(([v]) => v).join("|")})(?![\wäöüß.])`, "gi");
+  const heute = new Date();
+  q = q.split(/(["„“”«»][^"„“”«»]+["„“”«»])/).map((t, i) => (i % 2 ? t : t
+    .replace(MJ, (_, n, j) => `${String(nr(n)).padStart(2, "0")}.${+j < 100 ? 2000 + +j : j}`)
+    .replace(MA, (_, n) => `${String(nr(n)).padStart(2, "0")}.${nr(n) <= heute.getMonth() + 1 ? heute.getFullYear() : heute.getFullYear() - 1}`))).join("");
   // Betrag mit Euro-Zeichen = genaue Betragssuche („22€“, „22 €“, „€22“, „22,50 EUR“, auch in Anführungszeichen)
   const BT = /(?<![\w.,])(?:€\s*(\d+(?:[.,]\d{1,2})?)|(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur\b|euro\b))/gi;
   const nurBetrag = (t) => new RegExp(`^${BT.source}$`, "i").test(t.trim());
