@@ -558,3 +558,11 @@ button, summary, .tabs, .sheet-kopf { -webkit-user-select: none; user-select: no
 #leertaste { position: fixed; z-index: 55; border: 0; border-radius: 9px; padding: 9px 14px; font: inherit; font-size: 14px;
   font-weight: 600; background: var(--akzent); color: var(--grund); }
 #leertaste[hidden] { display: none; }
+
+/* Kassenbon und Sprechen nebeneinander */
+.erf-knoepfe { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.erf-knoepfe .beleg-knopf { min-width: 0; }
+#sprechen-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sprechen.hoert { border-style: solid; border-color: #D93A2F; color: #D93A2F; animation: hoert 1.2s ease-in-out infinite; }
+@keyframes hoert { 50% { background: rgba(217, 58, 47, .14); } }
+@media (prefers-reduced-motion: reduce) { #sprechen.hoert { animation: none; } }

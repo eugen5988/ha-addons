@@ -61,8 +61,37 @@ function tagLabel(iso) {
 const kat = (id) => S.meta?.kategorien.find((k) => k.id === id);
 const icFarbe = (farbe) => `background:${farbe}22;`;
 // Schnelleingabe: Betrag am Ende („Glühwein 12“, „Pizza 8,50 €“) oder am Anfang („12 Glühwein“)
+// Gesprochene Beträge (Mikrofon-Knopf oder Diktat der Tastatur): „12 Euro 50“, „zwölf Euro“, „80 Cent“ → „12,50 €“ …
+const ZAHLWORT = { ein: 1, einen: 1, eins: 1, zwei: 2, zwo: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10,
+  elf: 11, zwölf: 12, dreizehn: 13, vierzehn: 14, fünfzehn: 15, sechzehn: 16, siebzehn: 17, achtzehn: 18, neunzehn: 19,
+  zwanzig: 20, dreißig: 30, vierzig: 40, fünfzig: 50, sechzig: 60, siebzig: 70, achtzig: 80, neunzig: 90, hundert: 100, einhundert: 100 };
+function zahlwort(w) {
+  w = String(w).toLowerCase();
+  if (/^\d+$/.test(w)) return +w;
+  if (ZAHLWORT[w]) return ZAHLWORT[w];
+  const m = w.match(/^(.+)und(.+ig|dreißig)$/); // „fünfundzwanzig“
+  return m && ZAHLWORT[m[1]] < 10 && ZAHLWORT[m[2]] ? ZAHLWORT[m[1]] + ZAHLWORT[m[2]] : null;
+}
+function gesprochenLesen(text) {
+  const t = String(text || "").trim().replace(/[.!?]+$/, "")
+    .replace(/(?<![\d.,])(\d{1,3})\.(\d{3})(?=(?:,\d{1,2})?\s*(?:€|euro))/gi, "$1$2"); // „1.200 €“ → 1200
+  const ohneFuer = (n) => n.replace(/\s+(?:für|kostet|kosten|macht)$/i, "").replace(/,$/, "");
+  const cent = (c) => String(c).padStart(2, "0");
+  let m = t.match(/^(.*?\S)\s+(\d+|[a-zäöüß]+)\s*(?:€|euro)(?:\s+(?:und\s+)?(\d{1,2}|[a-zäöüß]+)(?:\s*cent)?)?$/i);
+  if (m) {
+    const e = zahlwort(m[2]), c = m[3] === undefined ? 0 : zahlwort(m[3]);
+    if (e !== null && c !== null && c < 100) return `${ohneFuer(m[1])} ${e}${c ? "," + cent(c) : ""} €`;
+  }
+  m = t.match(/^(\d+)\s*(?:€|euro)\s+(\d{2})(?:\s*cent)?\s+(\D.*)$/i); // „12 Euro 50 Fleischerei“
+  if (m) return `${m[1]},${m[2]} € ${m[3]}`;
+  m = t.match(/^(.*?\S)\s+(\d{1,2}|[a-zäöüß]+)\s*cent$/i);
+  if (m && zahlwort(m[2]) !== null && zahlwort(m[2]) < 100) return `${ohneFuer(m[1])} 0,${cent(zahlwort(m[2]))} €`;
+  m = t.match(/^(.*?\S)\s+(\d+[.,]\d{1,2})\s*(?:€|euro)$/i);
+  if (m) return `${ohneFuer(m[1])} ${m[2]} €`;
+  return String(text || "").trim();
+}
 function schnellLesen(text) {
-  const t = String(text || "").trim();
+  const t = gesprochenLesen(text);
   let m = t.match(/^(.*?\S)\s+(?:€\s*)?(\d{1,6}(?:[.,]\d{0,2})?)\s*(?:€|eur|euro)?$/i);
   if (m && /\D/.test(m[1])) return { name: m[1].trim(), betrag: zahlLesen(m[2]), zahl: m[2].replace(/[.,]$/, "") };
   m = t.match(/^(?:€\s*)?(\d{1,6}(?:[.,]\d{0,2})?)\s*(?:€|eur|euro)?\s+(\D.*)$/i);
@@ -1523,7 +1552,7 @@ function erfassen(e = null) {
     </div>` : "";
   sheetOeffnen(`<div class="griff"></div>
     <div class="sheet-kopf"><button data-zu>Abbrechen</button><h3 id="erf-titel">${neu ? (modusStart === "einnahme" ? "Neue Einnahme" : "Neue Ausgabe") : "Eintrag"}</h3><button class="fett" id="speichern">Sichern</button></div>
-    ${neu ? `<button class="beleg-knopf" id="beleg"><span aria-hidden="true">📷</span>Kassenbon scannen</button><input type="file" id="beleg-datei" accept="image/*" hidden><div id="beleg-info"></div>` : ""}
+    ${neu ? `<div class="erf-knoepfe"><button class="beleg-knopf" id="beleg"><span aria-hidden="true">📷</span>Kassenbon</button><button class="beleg-knopf" id="sprechen" type="button"><span aria-hidden="true">🎤</span><span id="sprechen-text">Sprechen</span></button></div><input type="file" id="beleg-datei" accept="image/*" hidden><div id="beleg-info"></div>` : ""}
     <div class="betragseingabe"><input id="betrag" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${d.betrag === "" ? "" : esc(Math.abs(d.betrag).toFixed(2).replace(".", ","))}" aria-label="Betrag">
       <select id="waehrung" aria-label="Währung">${S.meta.waehrungen.map((w) => `<option ${w === d.waehrung ? "selected" : ""}>${w}</option>`).join("")}</select></div>
     <div class="umrechnung" id="umrechnung"></div>
@@ -1791,6 +1820,13 @@ function erfassen(e = null) {
   };
   schnellInfoNeu = () => schnellInfo();
   if (neu) {
+    $("#sprechen").onclick = () => spracheingabe((text) => {
+      const feld = $("#bezeichnung");
+      feld.value = text;
+      feld.dispatchEvent(new Event("input", { bubbles: true }));
+      schnellAbschliessen();
+      if (!schnellName) toast(`Verstanden: „${text}“ – Betrag bitte ergänzen`);
+    });
     $("#bezeichnung").setAttribute("autocapitalize", "sentences");
     $("#bezeichnung").addEventListener("blur", schnellAbschliessen);
     $("#bezeichnung").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); ev.target.blur(); } });
@@ -4346,6 +4382,42 @@ async function start() {
   }
   else tabWechseln(ANSICHTEN[hash] ? hash : (S.meta.darstellung.startseite || "uebersicht"));
 }
+// Spracheingabe beim Erfassen: „Fleischerei 12 Euro“. Nutzt die Spracherkennung des Browsers (iPhone: Apple/Siri,
+// Chrome: Google). Wo es sie nicht gibt oder sie blockiert ist, führt der Knopf zum Mikrofon der Tastatur.
+const SPRACHE = { klasse: window.SpeechRecognition || window.webkitSpeechRecognition, gesperrt: false, laeuft: null };
+function spracheingabe(fertig) {
+  const knopf = $("#sprechen"), beschriftung = $("#sprechen-text"), feld = $("#bezeichnung");
+  if (SPRACHE.laeuft) { SPRACHE.laeuft.stop(); return; } // zweiter Tipp: fertig gesprochen
+  const zurTastatur = () => { feld.focus(); toast("Tippe auf das Mikrofon der Tastatur und sag z. B. „Bäcker 5 Euro“"); };
+  if (!SPRACHE.klasse || SPRACHE.gesperrt) { zurTastatur(); return; }
+  const r = new SPRACHE.klasse();
+  r.lang = "de-DE"; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+  let text = "", fehler = null, beendet = false;
+  const wacht = setInterval(() => { if (!knopf.isConnected) r.abort(); }, 300); // Eingabe geschlossen: Mikrofon aus
+  const frist = setTimeout(() => r.stop(), 12000);
+  const ende = () => {
+    if (beendet) return;
+    beendet = true;
+    clearInterval(wacht); clearTimeout(frist);
+    SPRACHE.laeuft = null;
+    if (!knopf.isConnected) return;
+    knopf.classList.remove("hoert"); beschriftung.textContent = "Sprechen";
+    if (text.trim()) { fertig(text.trim()); return; }
+    if (fehler === "service-not-allowed" || fehler === "network" || fehler === "language-not-supported") { SPRACHE.gesperrt = true; zurTastatur(); }
+    else if (fehler === "not-allowed" || fehler === "audio-capture") toast("Kein Zugriff aufs Mikrofon – bitte erlauben oder das Mikrofon der Tastatur nutzen");
+    else if (fehler !== "aborted") toast("Nichts verstanden – bitte noch mal");
+  };
+  r.onresult = (ev) => {
+    text = [...ev.results].map((x) => x[0].transcript).join(" ");
+    if (knopf.isConnected) beschriftung.textContent = text || "Ich höre …";
+  };
+  r.onerror = (ev) => { fehler = ev.error; setTimeout(ende, 300); };
+  r.onend = ende;
+  try { r.start(); } catch (_) { fehler = "service-not-allowed"; ende(); return; }
+  SPRACHE.laeuft = r;
+  knopf.classList.add("hoert"); beschriftung.textContent = "Ich höre …";
+}
+
 // Tesla-Browser: Die Bildschirmtastatur hat dort keine erkennbare Leertaste. Beim Tippen in ein Textfeld erscheint
 // deshalb rechts im Feld ein Knopf „Leerzeichen“. Erkennung über die Browserkennung, sonst Linux mit Touchscreen.
 const IST_TESLA = /Tesla|QtCarBrowser/i.test(navigator.userAgent)
