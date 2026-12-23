@@ -51,6 +51,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   `GEHEIME_EINSTELLUNGEN` eintragen!
 - `kategorien.fix=1`: Kategorie zählt in „Fix & variabel“ immer als fix (`katFix` in `app.js`); Massenänderung über
   `POST /api/eintraege/kategorie` (Filter wie die Liste, Rückgängig per `vorher`)
+- Reihenfolge der Kategorien: `main.kategorien_sortiert()` (Einstellung `kat_auto`: 12m = Standard, alle, aus = eigene `sortierung`);
+  `app.js` übernimmt die Reihenfolge aus `/api/meta`, Ziehen schaltet auf „aus“
 - Suche: `auswertung.suche_zerlegen` (Datum/Zeitraum/Monat, „Titel“ nur in der Bezeichnung, „22€“ genauer Betrag, „2023“ Jahr, „März 2024“ Monat, Rest Wörter/Betrag);
   Vorschläge unter dem Suchfeld: `suchVorschlaege()` (`/api/vorschlaege`, Kategorien aus `S.meta`);
   gleiche Regeln offline in `sucheZerlegen` (`app.js`) – beide gleich halten
