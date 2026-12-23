@@ -1528,7 +1528,7 @@ function erfassen(e = null) {
       <select id="waehrung" aria-label="Währung">${S.meta.waehrungen.map((w) => `<option ${w === d.waehrung ? "selected" : ""}>${w}</option>`).join("")}</select></div>
     <div class="umrechnung" id="umrechnung"></div>
     <div class="vorzeichen"><div class="segment" style="width:330px;max-width:100%"><button data-v="aus" class="${modusStart === "aus" ? "aktiv" : ""}">Ausgabe</button><button data-v="ein" class="${modusStart === "ein" ? "aktiv" : ""}">Erstattung</button><button data-v="einnahme" class="${modusStart === "einnahme" ? "aktiv" : ""}">Einnahme</button></div></div>
-    <label class="feld"><span>Bezeichnung</span><input id="bezeichnung" autocomplete="off" value="${esc(d.bezeichnung)}" placeholder="${neu ? "z. B. Glühwein 12 – Betrag wird erkannt" : "z. B. Bäcker, Tanken, Geschenk"}" ${neu ? 'enterkeyhint="done"' : ""}></label>
+    <label class="feld"><span>Bezeichnung</span><input id="bezeichnung" type="text" inputmode="text" autocomplete="off" value="${esc(d.bezeichnung)}" placeholder="${neu ? "z. B. Glühwein 12 – Betrag wird erkannt" : "z. B. Bäcker, Tanken, Geschenk"}" ${neu ? 'enterkeyhint="done"' : ""}></label>
     <div id="schnell-info" class="schnell-info" hidden></div>
     <div id="vorschlaege"></div>
     <div class="katgitter" id="katgitter">${kats.map((k) => `<button data-k="${k.id}" ${k.einnahme ? 'data-einnahme="1"' : ""} class="${k.id === d.kategorie_id ? "aktiv" : ""}" ${!!k.einnahme !== (modusStart === "einnahme") ? "hidden" : ""}><span>${esc(k.icon)}</span>${esc(k.name)}</button>`).join("")}<button class="kat-neu" id="kat-neu" type="button"><span>＋</span>Neue Kategorie</button></div>
@@ -4346,6 +4346,43 @@ async function start() {
   }
   else tabWechseln(ANSICHTEN[hash] ? hash : (S.meta.darstellung.startseite || "uebersicht"));
 }
+// Tesla-Browser: Die Bildschirmtastatur hat dort keine erkennbare Leertaste. Beim Tippen in ein Textfeld erscheint
+// deshalb rechts im Feld ein Knopf „Leerzeichen“. Erkennung über die Browserkennung, sonst Linux mit Touchscreen.
+const IST_TESLA = /Tesla|QtCarBrowser/i.test(navigator.userAgent)
+  || (/X11;.*Linux/i.test(navigator.userAgent) && !/Android|CrOS/i.test(navigator.userAgent) && navigator.maxTouchPoints > 0);
+function leertasteFuerTesla() {
+  if (!IST_TESLA) return;
+  const knopf = document.createElement("button");
+  knopf.type = "button"; knopf.id = "leertaste"; knopf.textContent = "␣ Leerzeichen"; knopf.hidden = true;
+  document.body.appendChild(knopf);
+  let feld = null;
+  const istText = (el) => (el?.tagName === "TEXTAREA" || (el?.tagName === "INPUT" && ["text", "search"].includes(el.type)))
+    && !["decimal", "numeric", "url", "email", "tel"].includes(el.inputMode) && !el.readOnly;
+  const zeigen = () => {
+    if (!feld?.isConnected || document.activeElement !== feld) { knopf.hidden = true; feld = null; return; }
+    const r = feld.getBoundingClientRect();
+    knopf.hidden = r.height === 0;
+    const rechts = feld.type === "search" ? 44 : 6; // Platz für das ✕ im Suchfeld
+    knopf.style.left = `${r.right - knopf.offsetWidth - rechts}px`;
+    knopf.style.top = `${r.top + (Math.min(r.height, 52) - knopf.offsetHeight) / 2}px`;
+  };
+  document.addEventListener("focusin", (ev) => { feld = istText(ev.target) ? ev.target : null; zeigen(); });
+  document.addEventListener("focusout", () => setTimeout(zeigen, 0));
+  document.addEventListener("scroll", zeigen, true);
+  window.addEventListener("resize", zeigen);
+  // Das Sheet fährt animiert ein: Position kurz danach noch einmal nachziehen
+  document.addEventListener("focusin", () => [120, 400].forEach((ms) => setTimeout(zeigen, ms)));
+  // Das Feld darf den Fokus nicht verlieren, sonst klappt die Tastatur zu
+  for (const art of ["pointerdown", "mousedown"]) knopf.addEventListener(art, (ev) => ev.preventDefault());
+  knopf.addEventListener("click", () => {
+    if (!feld?.isConnected) return;
+    feld.focus();
+    feld.setRangeText(" ", feld.selectionStart, feld.selectionEnd, "end");
+    feld.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+leertasteFuerTesla();
+
 // Drück-Feedback wie in iOS-Apps (Aussehen in app.css unter „Drück-Feedback“): Beim Berühren wird der Knopf nach
 // kurzer Verzögerung hervorgehoben, damit beim Scrollen nichts aufblitzt; Bewegung oder Scrollen bricht ab.
 // Kurzes Antippen zeigt die Hervorhebung trotzdem kurz; beim Loslassen blendet sie weich aus.
