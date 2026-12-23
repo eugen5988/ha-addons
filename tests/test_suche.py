@@ -31,6 +31,13 @@ pruef("Jahr allein", z("2023 Wez") == ("2023-01-01", "2023-12-31", [], ["Wez"], 
 pruef("Jahre als Zeitraum", z("2022 - 2023")[:2] == ("2022-01-01", "2023-12-31"))
 pruef("Datum bleibt Datum", z("22.02.2023")[:2] == ("2023-02-22", "2023-02-22") and z("2023-02")[:2] == ("2023-02-01", "2023-02-28"))
 pruef("Andere Zahlen bleiben Zahlen", z("1234")[3] == ["1234"] and z("2023€")[4] == [2023.0])
+pruef("Monatsname mit Jahr", z("März 2024") == ("2024-03-01", "2024-03-31", [], [], []))
+pruef("Abkürzung und kurzes Jahr", z("feb. 24 Wez")[:2] == ("2024-02-01", "2024-02-29") and z("maerz 2024")[0] == "2024-03-01")
+pruef("Monatsbereich", z("März 2024 - Mai 2024")[:2] == ("2024-03-01", "2024-05-31"))
+from datetime import date as _d
+pruef("Monat allein = letzter bis heute", auswertung._monatsnamen_ersetzen("Dezember", _d(2026, 12, 23)) == "12.2026"
+      and auswertung._monatsnamen_ersetzen("Dezember", _d(2026, 11, 2)) == "12.2025")
+pruef("Monatsname im Titel bleibt", z('"Mai Bar"') == (None, None, ["Mai Bar"], [], []) and z("Maibaum")[3] == ["Maibaum"])
 pruef("Betrag mit Cent und Wort", z("Wez 12,50€") == (None, None, [], ["Wez"], [12.5]))
 pruef("Ungültiges Datum bleibt Text", z("31.02.2023")[:2] == (None, None))
 

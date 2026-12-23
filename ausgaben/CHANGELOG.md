@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.52.1
+
+- Suche versteht Monatsnamen: „März 2024“, „Mär 24“, „maerz 2024“ oder „März 2024 - Mai 2024“. Ein Monatsname allein („Dezember“) sucht den letzten Dezember bis heute. In Anführungszeichen bleibt er normaler Text.
+
 ## 1.52.0
 
 - Neu: Monatsbericht (Mehr → Monatsbericht). Am 1. jedes Monats schickt die App über Home Assistant eine Zusammenfassung des Vormonats, z. B. per Telegram: Einnahmen, Ausgaben (fix/variabel), Differenz mit Sparquote, Ø Differenz der letzten 12 Monate, Vergleich mit Vormonat und Durchschnitt, die 5 größten variablen Ausgaben (ohne Miete), die größten Kategorien mit Abweichung zum Schnitt und offene Prüfungen.
