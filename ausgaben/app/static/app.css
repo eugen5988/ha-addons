@@ -80,6 +80,7 @@ button { cursor: pointer; }
   box-shadow: 0 1px 2px rgba(0,0,0,.08); }
 .zeitraum { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 4px; }
 .zeitraum .label { font-weight: 600; font-size: 17px; text-align: center; flex: 1; }
+.zeitraum button.label { min-height: 44px; margin: -8px 0; padding: 0; border: 0; background: none; color: var(--akzent); } /* springt zum laufenden Zeitraum */
 .rund { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--flaeche);
   display: grid; place-items: center; font-size: 18px; color: var(--tinte); }
 .rund:disabled { opacity: .35; }

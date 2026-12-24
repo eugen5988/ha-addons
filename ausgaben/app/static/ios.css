@@ -164,6 +164,7 @@ html.ios :is(.wisch-loeschen, .wisch-offen) span { flex-basis: 74px; }
 html.ios .gesamtkarte { padding: 8px 16px 14px; margin: 14px 0 20px; }
 html.ios .gesamtkarte .zeitraum { margin: 0 -10px 0 0; gap: 0; }
 html.ios .gesamtkarte .zeitraum .label { text-align: left; color: var(--leise); font-weight: 600; }
+html.ios .gesamtkarte .zeitraum button.label { color: var(--akzent); }
 html.ios .zeitraum { margin: 12px 0 6px; }
 html.ios .zeitraum .label { font-size: 17px; }
 html.ios .zeitraum .rund { --i: var(--i-vor); --ig: 21px; width: 44px; height: 44px; color: var(--akzent); background: none; }

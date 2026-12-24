@@ -533,6 +533,10 @@ function designAnsicht() {
 
 
 // ---------------------------------------------------------------- Zeitraum
+// Zeitraum zwischen ‹ und ›: In der Vergangenheit ein Knopf (#zu-heute), der zum laufenden Zeitraum zurückspringt
+const HEUTE_NAME = { tag: "Zu heute", woche: "Zur aktuellen Woche", monat: "Zum aktuellen Monat", jahr: "Zum aktuellen Jahr" };
+const zeitLabel = (text, laufend, sprung) => (laufend ? `<div class="label">${esc(text)}</div>`
+  : `<button class="label" id="zu-heute" title="${sprung}" aria-label="${esc(text)}. ${sprung}">${esc(text)}</button>`);
 function zeitraum(einheit = S.zeitraum.einheit, anker = S.zeitraum.anker) {
   const a = new Date(anker.getFullYear(), anker.getMonth(), anker.getDate());
   let von, bis, label, sub, vor;
@@ -669,17 +673,18 @@ async function uebersicht() {
     <div class="kopf"><h1>Ausgaben</h1></div>
     <div class="segment" role="tablist">${["tag", "woche", "monat", "jahr"].map((e) =>
       `<button data-e="${e}" class="${S.zeitraum.einheit === e ? "aktiv" : ""}">${{ tag: "Tag", woche: "Woche", monat: "Monat", jahr: "Jahr" }[e]}</button>`).join("")}</div>
-    ${ios ? `<section class="block gesamtkarte"><div class="zeitraum"><div class="label">${esc(z.label)}</div>
+    ${ios ? `<section class="block gesamtkarte"><div class="zeitraum">${zeitLabel(z.label, z.laufend, HEUTE_NAME[z.einheit])}
       <button class="rund" id="zurueck" aria-label="Vorheriger Zeitraum">‹</button><button class="rund" id="vor" aria-label="Nächster Zeitraum" ${z.laufend ? "disabled" : ""}>›</button></div>
       <div id="gesamtplatz" style="min-height:${hoehen[z.einheit] || (z.einheit === "tag" ? 80 : 300)}px"></div></section>` : `
     <div class="zeitraum"><button class="rund" id="zurueck" aria-label="Vorheriger Zeitraum">‹</button>
-      <div class="label">${esc(z.label)}</div>
+      ${zeitLabel(z.label, z.laufend, HEUTE_NAME[z.einheit])}
       <button class="rund" id="vor" aria-label="Nächster Zeitraum" ${z.laufend ? "disabled" : ""}>›</button></div>`}
     <div id="inhalt" ${S._uebersichtHalten ? `style="min-height:${S._uebersichtHalten}px"` : ""}><div class="leer">Lade …</div></div>`;
   S._uebersichtHalten = null;
   $$(".segment button").forEach((b) => (b.onclick = () => { S.zeitraum.einheit = b.dataset.e; S.bandAuswahl = null; uebersicht(); }));
   $("#zurueck").onclick = () => { verschieben(-1); uebersicht(); };
   $("#vor").onclick = () => { verschieben(1); uebersicht(); };
+  $("#zu-heute")?.addEventListener("click", () => { S.zeitraum.anker = new Date(); S.bandAuswahl = null; uebersicht(); });
 
   const [kats, vor, reihe, liste] = await Promise.all([
     api("auswertung/kategorien?" + qs({ von: z.von, bis: z.bis })),
@@ -2841,7 +2846,7 @@ async function fixVariabelAnsicht() {
   unterseite("Haushaltsbilanz", `<div class="segment" role="tablist">${["monat", "jahr"].map((e) =>
       `<button data-fe="${e}" class="${f.einheit === e ? "aktiv" : ""}">${e === "monat" ? "Monat" : "Jahr"}</button>`).join("")}</div>
     <div class="zeitraum"><button class="rund" id="fv-zurueck" aria-label="Zurück">‹</button>
-      <div class="label">${jahr ? f.monat.getFullYear() : `${MONATE[f.monat.getMonth()]} ${f.monat.getFullYear()}`}</div>
+      ${zeitLabel(jahr ? f.monat.getFullYear() : `${MONATE[f.monat.getMonth()]} ${f.monat.getFullYear()}`, laufend, HEUTE_NAME[f.einheit])}
       <button class="rund" id="fv-vor" aria-label="Weiter" ${laufend ? "disabled" : ""}>›</button></div>
     <div id="fv-inhalt"><div class="leer">Analysiere die Buchungen …</div></div>`);
   S.unterseiteAktiv = fixVariabelAnsicht;
@@ -2851,6 +2856,7 @@ async function fixVariabelAnsicht() {
     f.monat = neu > jetzt ? jetzt : neu;
     fixVariabelAnsicht();
   };
+  $("#zu-heute")?.addEventListener("click", () => { f.monat = new Date(new Date().getFullYear(), new Date().getMonth(), 1); fixVariabelAnsicht(); });
   $("#fv-zurueck").onclick = () => navi(-1);
   $("#fv-vor").onclick = () => navi(1);
   $$("[data-fe]").forEach((b) => (b.onclick = () => { f.einheit = b.dataset.fe; fixVariabelAnsicht(); }));
