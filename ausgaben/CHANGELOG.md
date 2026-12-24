@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.59.0
+
+- Haushaltsbilanz und Übersicht: Tippen auf den Monat oder das Jahr zwischen den Pfeilen springt zurück zum aktuellen Zeitraum. Solange du in der Vergangenheit bist, ist der Text dafür farbig
+
 ## 1.58.0
 
 - Haushaltsbilanz: Einnahmen stehen jetzt als große Karte ganz oben, mit Balken und dem, was übrig bleibt. Fix und Variabel zeigen ihren Anteil an den Einnahmen
