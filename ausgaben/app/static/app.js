@@ -1251,8 +1251,20 @@ function sucheZerlegen(q) {
   }
   return { von, bis, titel, betraege, worte: rest.toLowerCase().split(/\s+/).filter(Boolean) };
 }
+// Passt ein Eintrag oder Bankumsatz zur zerlegten Suche? text = alles, worin die Wörter vorkommen dürfen
+function suchePasst(such, { tag, titel, betrag, text }) {
+  if (such.von && tag < such.von) return false;
+  if (such.bis && tag > such.bis) return false;
+  if (such.titel.some((t) => !titel.toLowerCase().includes(t))) return false;
+  if (such.betraege.some((b) => Math.abs(Math.abs(betrag || 0) - b) >= 0.005)) return false;
+  text = text.toLowerCase();
+  return such.worte.every((w) => {
+    const z = parseFloat(w.replace(",", "."));
+    return text.includes(w) || (!isNaN(z) && Math.abs((betrag || 0) - z) < 0.005);
+  });
+}
 function offlineFiltern(liste, s) {
-  const such = sucheZerlegen(s.q), worte = such.worte;
+  const such = sucheZerlegen(s.q);
   const kats = s.kategorie ? String(s.kategorie).split(",") : null;
   const von = (s.von || "").slice(0, 10), bis = (s.bis || "").slice(0, 10);
   const l = liste.filter((e) => {
@@ -1264,18 +1276,7 @@ function offlineFiltern(liste, s) {
     const tag = (e.datum || "").slice(0, 10);
     if (von && tag < von) return false;
     if (bis && tag > bis) return false;
-    if (such.von && tag < such.von) return false;
-    if (such.bis && tag > such.bis) return false;
-    if (such.titel.some((t) => !(e.bezeichnung || "").toLowerCase().includes(t))) return false;
-    if (such.betraege.some((b) => Math.abs(Math.abs(e.betrag || 0) - b) >= 0.005)) return false;
-    if (worte.length) {
-      const text = [e.bezeichnung, e.notiz, e.haendler_roh, e.kategorie].join(" ").toLowerCase();
-      for (const w of worte) {
-        const z = parseFloat(w.replace(",", "."));
-        if (!text.includes(w) && !(!isNaN(z) && Math.abs((e.betrag || 0) - z) < 0.005)) return false;
-      }
-    }
-    return true;
+    return suchePasst(such, { tag, titel: e.bezeichnung || "", betrag: e.betrag, text: [e.bezeichnung, e.notiz, e.haendler_roh, e.kategorie].join(" ") });
   });
   const wert = (e) => (e.betrag_eur || 0) * (e.anteil ?? 1);
   const ein = (e) => !!kat(e.kategorie_id)?.einnahme;
@@ -4193,68 +4194,141 @@ function auftragStarten(id, body, danach, pinGespeichert = true) {
 }
 
 // ---------------------------------------------------------------- Nachholen: Durchsicht
-async function nachholenAnsicht(bankId = 0) {
+// Mit Suchtext gilt alles nur für die Treffer: „Alle an/aus“ und der Knopf unten; alles andere bleibt offen.
+// Auswahl und Änderungen (S.nach) bleiben erhalten, bis entschieden ist – auch beim Verlassen der Seite.
+let nachLauf = 0;
+async function nachholenAnsicht(bankId = 0, neuGezeichnet = false) {
+  const lauf = ++nachLauf, nr = ansichtNr;
   const zeilen = await api("nachholen?" + qs({ bank_id: bankId || "" }));
-  const N = (S.nach = { zeilen, auswahl: new Set(), aend: {}, bankId, offen: S.nach?.offen || {} });
+  if (lauf !== nachLauf || nr !== ansichtNr) return; // neuerer Abruf unterwegs oder inzwischen woanders hin
+  const N = (S.nach ??= { q: "", auswahl: new Set(), aend: {}, offen: {}, bekannt: new Map() });
+  if (!neuGezeichnet) N.q = "";
   // „anders“: gleicher Tag und Betrag wie ein vorhandener Eintrag, laut Prüfung aber ein anderer Kauf → wie neu
   const wieNeu = (z) => !z.duplikat_id || z.abgleich === "anders";
-  for (const z of zeilen) if ((z.art === "ausgabe" || z.art === "einnahme") && wieNeu(z)) N.auswahl.add(z.id);
-  const gruppen = [
-    ["neu", "Neue Ausgaben", zeilen.filter((z) => z.art === "ausgabe" && wieNeu(z)), "Ausgewählt: werden übernommen. Mit „≠“ markiert: gleicher Tag und Betrag wie ein vorhandener Eintrag, inhaltlich aber ein anderer Kauf."],
-    ["dup", "Vermutlich schon erfasst", zeilen.filter((z) => z.art === "ausgabe" && !wieNeu(z)), "Gleicher Betrag wie ein vorhandener Eintrag, aber nicht am selben Tag (±2 Tage, bei PayPal, Klarna & Co. ±14), auf einem anderen Konto oder ohne Prüfung des Inhalts – kurz prüfen. Nicht ausgewählt."],
-    ["einnahmen", "Einnahmen", zeilen.filter((z) => z.art === "einnahme"), "Von einer Einnahme-Kategorie erkannt (z. B. Gehalt, Kindergeld). Ausgewählt: werden als Einnahme übernommen; schon von Hand erfasste sind abgewählt."],
-    ["weitere", "Weitere Gutschriften", zeilen.filter((z) => z.art === "gutschrift"), "Nicht erkannt – z. B. Rückzahlungen von Freunden oder Erstattungen. Nur auswählen, was wirklich eine Einnahme ist (kommt als „Sonstige Einnahmen“; antippen zum Ändern). Tipp: den Absender als Begriff bei der Einnahme-Kategorie eintragen, dann klappt es künftig automatisch."],
-    ["andere", "Umbuchungen", zeilen.filter((z) => z.art === "umbuchung"), "Überweisungen zwischen eigenen Konten – zählen normalerweise nicht als Ausgabe."],
+  for (const z of zeilen) {
+    if (N.bekannt.get(z.id) === z.ref) continue;
+    N.bekannt.set(z.id, z.ref);
+    delete N.aend[z.id];
+    if ((z.art === "ausgabe" || z.art === "einnahme") && wieNeu(z)) N.auswahl.add(z.id); else N.auswahl.delete(z.id);
+  }
+  const GRUPPEN = [
+    ["neu", "Neue Ausgaben", (z) => z.art === "ausgabe" && wieNeu(z), "Ausgewählt: werden übernommen. Mit „≠“ markiert: gleicher Tag und Betrag wie ein vorhandener Eintrag, inhaltlich aber ein anderer Kauf."],
+    ["dup", "Vermutlich schon erfasst", (z) => z.art === "ausgabe" && !wieNeu(z), "Gleicher Betrag wie ein vorhandener Eintrag, aber nicht am selben Tag (±2 Tage, bei PayPal, Klarna & Co. ±14), auf einem anderen Konto oder ohne Prüfung des Inhalts – kurz prüfen. Nicht ausgewählt."],
+    ["einnahmen", "Einnahmen", (z) => z.art === "einnahme", "Von einer Einnahme-Kategorie erkannt (z. B. Gehalt, Kindergeld). Ausgewählt: werden als Einnahme übernommen; schon von Hand erfasste sind abgewählt."],
+    ["weitere", "Weitere Gutschriften", (z) => z.art === "gutschrift", "Nicht erkannt – z. B. Rückzahlungen von Freunden oder Erstattungen. Nur auswählen, was wirklich eine Einnahme ist (kommt als „Sonstige Einnahmen“; antippen zum Ändern). Tipp: den Absender als Begriff bei der Einnahme-Kategorie eintragen, dann klappt es künftig automatisch."],
+    ["andere", "Umbuchungen", (z) => z.art === "umbuchung", "Überweisungen zwischen eigenen Konten – zählen normalerweise nicht als Ausgabe."],
   ];
+  let such = null, treffer = zeilen; // such: zerlegte Suche, treffer: worüber der Knopf unten entscheidet
+  const kategorie = (z) => kat(N.aend[z.id]?.kategorie_id ?? z.kategorie_id);
+  const name = (z) => N.aend[z.id]?.bezeichnung || z.bezeichnung || z.gegenpartei || "Bankumsatz";
+  const passt = (z) => suchePasst(such, { tag: z.datum.slice(0, 10), titel: name(z), betrag: Math.abs(z.betrag),
+    text: [name(z), z.bezeichnung, z.gegenpartei, z.zweck, z.buchungstext, kategorie(z)?.name, z.konto, z.bank].join(" ") });
+  // Steht ein gesuchtes Wort nur im Verwendungszweck, zeigt die Zeile die Stelle – sonst wäre unklar, warum sie passt
+  const fundstelle = (z) => {
+    const zweck = z.zweck || "", sichtbar = `${name(z)} ${kategorie(z)?.name || ""}`.toLowerCase();
+    const wort = such?.worte.find((w) => !sichtbar.includes(w) && zweck.toLowerCase().includes(w));
+    if (!wort) return "";
+    const ab = Math.max(0, zweck.toLowerCase().indexOf(wort) - 16);
+    return `<small class="leise">${ab ? "…" : ""}${esc(zweck.slice(ab, ab + 90))}</small>`;
+  };
   const zeile = (z) => {
-    const k = kat(N.aend[z.id]?.kategorie_id ?? z.kategorie_id);
-    const bez = N.aend[z.id]?.bezeichnung ?? z.bezeichnung;
+    const k = kategorie(z);
     return `<div class="nh-zeile" data-id="${z.id}">
       <input type="checkbox" data-cb="${z.id}" ${N.auswahl.has(z.id) ? "checked" : ""} aria-label="Auswählen">
-      <button class="nh-text" data-ed="${z.id}"><span class="titel">${esc(bez || z.gegenpartei || "Bankumsatz")}</span>
-        <small class="leise">${ausIso(z.datum).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "2-digit" })} · ${k ? esc(k.icon + " " + k.name) : '<span style="color:var(--pruefen)">Kategorie wählen</span>'}${z.duplikat_id ? ` · ${z.abgleich === "anders" ? "≠" : "wie"} „${esc(z.dup_bezeichnung || "")}“ (${ausIso(z.dup_datum).toLocaleDateString("de-DE")})` : ""}</small></button>
+      <button class="nh-text" data-ed="${z.id}"><span class="titel">${esc(name(z))}</span>
+        <small class="leise">${ausIso(z.datum).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "2-digit" })} · ${k ? esc(k.icon + " " + k.name) : '<span style="color:var(--pruefen)">Kategorie wählen</span>'}${z.duplikat_id ? ` · ${z.abgleich === "anders" ? "≠" : "wie"} „${esc(z.dup_bezeichnung || "")}“ (${ausIso(z.dup_datum).toLocaleDateString("de-DE")})` : ""}</small>${fundstelle(z)}</button>
       <span class="zahl nh-betrag ${z.betrag < 0 ? "gut" : ""}">${z.betrag < 0 ? "+" + geld(-z.betrag, z.waehrung) : geld(z.betrag, z.waehrung)}</span></div>`;
   };
-  ansicht.innerHTML = `<div class="kopf"><button class="rund" id="zurueck" aria-label="Zurück">‹</button><h1>Durchsicht</h1></div>
-    ${zeilen.length ? `<p class="leise" style="font-size:13.5px;margin:0 4px 6px">${zeilen.length} nachgeholte Bankumsätze. Was es schon genau so gibt (gleicher Tag, Betrag und passender Inhalt), ist gar nicht erst aufgeführt. Tippe auf einen Umsatz, um Bezeichnung oder Kategorie zu ändern.</p>` : '<div class="leer">Nichts offen. Altbestand holst du unter Mehr → Banken → Bank → „Altbestand nachholen“.</div>'}
-    ${gruppen.filter((g) => g[2].length).map(([key, titel, liste, info]) => `<div class="block" style="padding:12px 14px">
-      <h2><span>${titel} <span class="leise">(${liste.length})</span></span><button class="knopf zweit klein" data-alle="${key}">Alle an/aus</button></h2>
-      <p class="leise" style="font-size:12.5px;margin:-4px 0 6px">${info}</p>
-      ${key === "andere" && !N.offen.andere ? `<button class="knopf zweit klein" data-aufklappen="andere">Anzeigen</button>` : `<div class="nh-liste">${liste.slice(0, N.offen[key] ? 5000 : 300).map(zeile).join("")}</div>
-      ${liste.length > 300 && !N.offen[key] ? `<button class="knopf zweit klein" data-aufklappen="${key}">Alle ${liste.length} anzeigen</button>` : ""}`}</div>`).join("")}
-    ${zeilen.length ? `<div class="nh-leiste"><button class="knopf" id="nh-ueb"></button></div>` : ""}`;
+  unterseite("Durchsicht", `<div id="nh-gruppen"></div>${zeilen.length ? '<div class="nh-leiste"><p class="nh-hinweis" id="nh-hinweis" aria-live="polite"></p><button class="knopf" id="nh-ueb"></button></div>' : ""}`);
+  S.unterseiteAktiv = () => nachholenAnsicht(bankId, true);
   $("#zurueck").onclick = () => (bankId ? bankDetail(bankId) : mehrAnsicht());
-  const knopf = () => { const b = $("#nh-ueb"); if (b) b.textContent = `${N.auswahl.size} übernehmen, ${zeilen.length - N.auswahl.size} verwerfen`; };
-  knopf();
-  $$("[data-cb]").forEach((c) => (c.onchange = () => { c.checked ? N.auswahl.add(+c.dataset.cb) : N.auswahl.delete(+c.dataset.cb); knopf(); }));
-  $$("[data-alle]").forEach((b) => (b.onclick = () => {
-    const liste = gruppen.find((g) => g[0] === b.dataset.alle)[2];
-    const alleAn = liste.every((z) => N.auswahl.has(z.id));
-    liste.forEach((z) => (alleAn ? N.auswahl.delete(z.id) : N.auswahl.add(z.id)));
-    $$("[data-cb]").forEach((c) => (c.checked = N.auswahl.has(+c.dataset.cb)));
-    knopf();
-  }));
-  $$("[data-aufklappen]").forEach((b) => (b.onclick = () => { N.offen[b.dataset.aufklappen] = true; const ausw = new Set(N.auswahl), aend = N.aend; nachholenAnsicht(bankId).then(() => { S.nach.auswahl = ausw; S.nach.aend = aend; $$("[data-cb]").forEach((c) => (c.checked = ausw.has(+c.dataset.cb))); knopf(); }); }));
-  $$("[data-ed]").forEach((b) => (b.onclick = () => nachholenBearbeiten(zeilen.find((z) => z.id === +b.dataset.ed), (neu) => {
-    N.aend[neu.id] = neu; N.auswahl.add(neu.id);
-    const alt = $(`.nh-zeile[data-id="${neu.id}"]`);
-    alt.outerHTML = zeile(zeilen.find((z) => z.id === neu.id));
-    const c = $(`[data-cb="${neu.id}"]`);
-    c.onchange = () => { c.checked ? N.auswahl.add(neu.id) : N.auswahl.delete(neu.id); knopf(); };
-    $(`[data-ed="${neu.id}"]`).onclick = b.onclick;
-    knopf();
-  })));
-  $("#nh-ueb")?.addEventListener("click", async () => {
-    const ohneKat = zeilen.filter((z) => N.auswahl.has(z.id) && !(N.aend[z.id]?.kategorie_id ?? z.kategorie_id)).length;
-    if (ohneKat && !confirm(`${ohneKat} ausgewählte Umsätze haben noch keine Kategorie. Sie werden übernommen und landen in „Prüfen“. Fortfahren?`)) return;
-    const eintraege = zeilen.filter((z) => N.auswahl.has(z.id)).map((z) => ({ id: z.id, ...(N.aend[z.id] || {}) }));
-    const verwerfen = zeilen.filter((z) => !N.auswahl.has(z.id)).map((z) => z.id);
-    try {
-      const r = await api("nachholen/uebernehmen", { method: "POST", body: { eintraege, verwerfen } });
-      toast(`${r.uebernommen} übernommen, ${r.verworfen} verworfen`);
-      await metaLaden(); nachholenAnsicht(bankId);
-    } catch (err) { toast(err.message); }
+  const box = $("#nh-gruppen"), knopf = $("#nh-ueb");
+  if (!zeilen.length) { box.innerHTML = '<div class="leer">Nichts offen. Altbestand holst du unter Mehr → Banken → Bank → „Altbestand nachholen“.</div>'; return; }
+  $(".kopf").insertAdjacentHTML("beforeend", `<div class="suchfeld"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--leise)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="nh-q" type="search" placeholder="Suchen: Name, Zweck, 22€, März 2024" value="${esc(N.q)}" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Umsätze durchsuchen">
+    <button type="button" class="such-weg" id="nh-q-weg" aria-label="Suche löschen" ${N.q ? "" : "hidden"}>✕</button></div>`);
+
+  const ausgewaehlt = () => treffer.filter((z) => N.auswahl.has(z.id));
+  const stand = () => {
+    const an = ausgewaehlt().length, rest = zeilen.length - treffer.length;
+    knopf.hidden = !treffer.length;
+    knopf.textContent = `${an} übernehmen, ${treffer.length - an} verwerfen`;
+    $("#nh-hinweis").textContent = rest && treffer.length ? `Gilt nur für ${treffer.length} Treffer, ${rest === 1 ? "1 anderer bleibt" : `${rest} andere bleiben`} offen` : "";
+  };
+  // Summe der Treffer wie unter „Einträge“: Gutschriften grün, daneben die Ausgaben (nur bei einheitlicher Währung)
+  const summen = () => {
+    const waehrung = treffer[0]?.waehrung || "EUR";
+    if (treffer.some((z) => (z.waehrung || "EUR") !== waehrung)) return "";
+    const ein = treffer.reduce((a, z) => a - Math.min(0, z.betrag), 0), aus = treffer.reduce((a, z) => a + Math.max(0, z.betrag), 0);
+    return [ein ? `<span class="gut-text">+${geld(ein, waehrung)}</span>` : "", aus ? geld(aus, waehrung) : ""].filter(Boolean).join(" · ");
+  };
+  const zeichnen = () => {
+    such = N.q.trim() ? sucheZerlegen(N.q) : null;
+    treffer = such ? zeilen.filter(passt) : zeilen;
+    box.innerHTML = (such
+      ? `<div class="summenzeile"><span>${treffer.length} von ${zeilen.length} Umsätzen</span><span class="zahl">${summen()}</span></div>
+        ${treffer.length ? "" : '<div class="leer">Kein Umsatz passt zu dieser Suche.</div>'}`
+      : `<p class="leise" style="font-size:13.5px;margin:0 4px 6px">${zeilen.length} nachgeholte Bankumsätze. Was es schon genau so gibt (gleicher Tag, Betrag und passender Inhalt), ist gar nicht erst aufgeführt. Tippe auf einen Umsatz, um Bezeichnung oder Kategorie zu ändern.</p>`)
+      + GRUPPEN.map(([key, titel, gehoert, info]) => {
+        const liste = treffer.filter(gehoert), alle = N.offen[key];
+        return !liste.length ? "" : `<div class="block" style="padding:12px 14px">
+      <h2><span>${titel} <span class="leise">(${liste.length})</span></span><button class="knopf zweit klein" data-alle="${key}">Alle an/aus</button></h2>
+      ${such ? "" : `<p class="leise" style="font-size:12.5px;margin:-4px 0 6px">${info}</p>`}
+      ${key === "andere" && !alle && !such ? `<button class="knopf zweit klein" data-aufklappen="andere">Anzeigen</button>` : `<div class="nh-liste">${liste.slice(0, alle ? 5000 : 300).map(zeile).join("")}</div>
+      ${liste.length > 300 && !alle ? `<button class="knopf zweit klein" data-aufklappen="${key}">Alle ${liste.length} anzeigen</button>` : ""}`}</div>`;
+      }).join("");
+    stand();
+  };
+  zeichnen();
+
+  const feld = $("#nh-q");
+  let timer;
+  const suchen = () => { clearTimeout(timer); if (feld.value === N.q) return; N.q = feld.value; zeichnen(); window.scrollTo(0, 0); };
+  feld.oninput = () => { $("#nh-q-weg").hidden = !feld.value; clearTimeout(timer); timer = setTimeout(suchen, 200); };
+  feld.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { suchen(); feld.blur(); } });
+  // pointerdown statt click, damit die Tastatur offen bleibt (wie unter „Einträge“)
+  $("#nh-q-weg").addEventListener("pointerdown", (ev) => { ev.preventDefault(); feld.value = ""; $("#nh-q-weg").hidden = true; suchen(); feld.focus(); });
+
+  box.addEventListener("change", (ev) => {
+    const id = +ev.target.dataset.cb;
+    if (!id) return;
+    if (ev.target.checked) N.auswahl.add(id); else N.auswahl.delete(id);
+    stand();
   });
+  box.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button");
+    if (!b) return;
+    if (b.dataset.alle) {
+      const liste = treffer.filter(GRUPPEN.find((g) => g[0] === b.dataset.alle)[2]);
+      const alleAn = liste.every((z) => N.auswahl.has(z.id));
+      liste.forEach((z) => (alleAn ? N.auswahl.delete(z.id) : N.auswahl.add(z.id)));
+      $$("[data-cb]", box).forEach((c) => (c.checked = N.auswahl.has(+c.dataset.cb)));
+      stand();
+    } else if (b.dataset.aufklappen) { N.offen[b.dataset.aufklappen] = true; zeichnen(); }
+    else if (b.dataset.ed) {
+      const z = zeilen.find((x) => x.id === +b.dataset.ed);
+      nachholenBearbeiten(z, (neu) => {
+        N.aend[z.id] = neu; N.auswahl.add(z.id);
+        const alt = $(`.nh-zeile[data-id="${z.id}"]`, box);
+        if (alt) alt.outerHTML = zeile(z);
+        stand();
+      });
+    }
+  });
+  knopf.onclick = async () => {
+    if (feld.value !== N.q) { suchen(); return; } // gerade erst getippt: erst zeigen, worüber entschieden wird
+    const an = ausgewaehlt(), rest = zeilen.length - treffer.length;
+    const ohneKat = an.filter((z) => !(N.aend[z.id]?.kategorie_id ?? z.kategorie_id)).length;
+    if (ohneKat && !confirm(`${ohneKat} ausgewählte Umsätze haben noch keine Kategorie. Sie werden übernommen und landen in „Prüfen“. Fortfahren?`)) return;
+    knopf.disabled = true;
+    try {
+      const r = await api("nachholen/uebernehmen", { method: "POST", body: { eintraege: an.map((z) => ({ id: z.id, ...(N.aend[z.id] || {}) })),
+        verwerfen: treffer.filter((z) => !N.auswahl.has(z.id)).map((z) => z.id) } });
+      for (const z of treffer) { N.bekannt.delete(z.id); N.auswahl.delete(z.id); delete N.aend[z.id]; }
+      toast(`${r.uebernommen} übernommen, ${r.verworfen} verworfen${rest ? `, ${rest} noch offen` : ""}`);
+      await metaLaden(); await nachholenAnsicht(bankId); window.scrollTo(0, 0);
+    } catch (err) { knopf.disabled = false; toast(err.message); }
+  };
 }
 
 function nachholenBearbeiten(z, fertig) {

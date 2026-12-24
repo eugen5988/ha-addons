@@ -115,6 +115,13 @@ with TestClient(app) as c:
     pruef("Umbuchung bleibt Umbuchung", o[50.0]["art"] == "umbuchung")
     pruef("Nichts direkt übernommen", db.q1("SELECT COUNT(*) n FROM eintraege WHERE quelle='bank'")["n"] == 1)
 
+    # Durchsicht mit Suche: nur über die Treffer entscheiden, der Rest bleibt offen
+    vorher = len(c.get(f"/api/nachholen?bank_id={bank_id}", headers=H).json())
+    r = c.post("/api/nachholen/uebernehmen", headers=H, json={"eintraege": [], "verwerfen": [o[50.0]["id"]]}).json()
+    pruef("Teilentscheidung lässt den Rest offen", r == {"uebernommen": 0, "verworfen": 1}
+          and len(c.get(f"/api/nachholen?bank_id={bank_id}", headers=H).json()) == vorher - 1)
+    db.x("UPDATE bank_nachholen SET status='offen' WHERE id=?", (o[50.0]["id"],))
+
     r2 = hochladen(BANKING4).json()
     pruef("Dieselbe Datei nochmal: nichts doppelt", r2["neu"] == 0)
 

@@ -70,6 +70,8 @@ button { cursor: pointer; }
 .kopf:has(> #zurueck) { position: sticky; top: var(--oben); z-index: 20; background: var(--grund);
   margin: -12px -16px 6px; padding: 18px 16px 8px; }
 .kopf:has(> #zurueck) h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kopf:has(> .suchfeld) { flex-wrap: wrap; } /* Suchfeld als zweite Zeile, bleibt mit dem Kopf stehen */
+.kopf > .suchfeld { flex: 1 0 100%; }
 :root.eingebettet .kopf:has(> #zurueck) { margin-top: -4px; padding-top: 6px; }
 .segment { display: flex; background: var(--flaeche-2); border-radius: 11px; padding: 3px; gap: 2px; }
 .segment button { flex: 1; border: 0; background: transparent; padding: 7px 10px; border-radius: 8px;
@@ -370,6 +372,9 @@ pre.klein { font-size: 12px; white-space: pre-wrap; background: var(--flaeche); 
 .nh-betrag.gut { color: var(--gutschrift); }
 .nh-leiste { position: sticky; bottom: calc(78px + var(--unten-leiste)); padding: 10px 0; background: linear-gradient(transparent, var(--grund) 30%); }
 .nh-leiste .knopf { width: 100%; box-shadow: 0 6px 18px rgba(0,0,0,.15); }
+.nh-hinweis { margin: 0 0 8px; text-align: center; font-size: 13px; color: var(--leise); }
+.nh-hinweis:empty { display: none; }
+.nh-leiste:has(.nh-hinweis:not(:empty)) { padding-top: 26px; background: linear-gradient(transparent, var(--grund) 22px); }
 .mehr-liste label.zeile input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--akzent); }
 
 /* Nur für das iOS-Layout (ios.css) nötig, im klassischen ohne Wirkung */

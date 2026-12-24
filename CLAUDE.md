@@ -56,6 +56,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - Suche: `auswertung.suche_zerlegen` (Datum/Zeitraum/Monat, „Titel“ nur in der Bezeichnung, „22€“ genauer Betrag, „2023“ Jahr, „März 2024“ Monat, Rest Wörter/Betrag);
   Vorschläge unter dem Suchfeld: `suchVorschlaege()` (`/api/vorschlaege`, Kategorien aus `S.meta`);
   gleiche Regeln offline in `sucheZerlegen` (`app.js`) – beide gleich halten
+- Durchsicht (`nachholenAnsicht`): Suche im Browser mit `sucheZerlegen` + `suchePasst` (auch von `offlineFiltern` genutzt). Mit Suchtext
+  entscheidet der Knopf nur über die Treffer, nie über ausgeblendete Umsätze; `S.nach` hält Auswahl/Änderungen bis zur Entscheidung
 - Filter „Herkunft“: `auswertung.HERKUNFT` (hand/csv/bank/tr/next; CSV = `quelle='bank'` mit `quelle_ref LIKE 'datei%'`),
   offline `herkunftPasst` in `app.js` – beide gleich halten
 - Markieren: `S.auswahl` + `auswahlStarten/auswahlZeigen` in `app.js` (Leiste `#auswahl-leiste`, `body.markieren`);
@@ -122,6 +124,7 @@ python tests/test_monatsbericht.py
 python tests/test_sprache.py
 python tests/test_design.py
 node tests/test_gesprochen.js
+node tests/test_suche_app.js
 python tests/test_whatsapp_archiv.py
 ```
 

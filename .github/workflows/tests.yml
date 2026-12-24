@@ -31,3 +31,4 @@ jobs:
       - run: python tests/test_sprache.py
       - run: python tests/test_design.py
       - run: node tests/test_gesprochen.js
+      - run: node tests/test_suche_app.js
