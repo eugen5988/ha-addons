@@ -447,9 +447,6 @@ html.ios .fv-zeile .fv-name { font-size: 16px; line-height: 20px; }
 html.ios .fv-zeile small { font-size: 13px; line-height: 17px; }
 html.ios .fv-zeile .zahl { font-size: 16px; font-weight: 400; }
 html.ios .fv-diagramm .ein-linie { stroke-width: 2.5; }
-html.ios .block h2:has(.fv-legende) { display: block; }
-html.ios .block h2 .fv-legende { display: block; text-align: left; margin-top: 3px; }
-html.ios .fv-legende .fv-punkt.fix { margin-left: 0; }
 html.ios #fv-ein p { font-size: 15px !important; line-height: 20px; }
 html.ios :is(.version-kopf, .update-box) { padding: 16px; margin: 0 0 16px; }
 html.ios .version-nr { font-family: var(--zahlenschrift); }
@@ -528,6 +525,8 @@ html.ios :is(#sheet, .blatt).menue .mehr-liste > button.gedrueckt { background-c
 /* ---------- Breite Bildschirme (Rechner, iPad, Tesla) ---------- */
 @media (max-width: 389px) {
   html.ios .fv-wert { font-size: clamp(19px, 6vw, 24px); }
+  html.ios .fv-kachel .leise { font-size: 13.5px; }
+  html.ios .fv-legende { font-size: 14px; }
   html.ios .ein-vergleich { gap: 6px; }
   html.ios .ein-vergleich b { font-size: clamp(14px, 4.2vw, 16px); }
   html.ios .segment button { font-size: clamp(12.5px, 3.8vw, 15px); padding: 0 4px; }
