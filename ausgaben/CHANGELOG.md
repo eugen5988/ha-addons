@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.57.0
+
+- Durchsicht der nachgeholten Bankumsätze: Suchfeld oben, filtert nach Name, Verwendungszweck, Kategorie, Betrag („22€“) und Datum („März 2024“) wie unter „Einträge“, mit Anzahl und Summe der Treffer
+- Mit Suchtext gelten „Alle an/aus“ und der Knopf unten nur für die Treffer, alle anderen Umsätze bleiben offen. So lässt sich eine lange Liste Stück für Stück abarbeiten
+- Durchsicht: Auswahl und Änderungen bleiben erhalten, wenn du die Seite verlässt oder kurz die App wechselst; vorher landete man danach wieder auf „Mehr“
+- Durchsicht: Die Seite öffnet sich oben statt mitten in der Liste, und der Knopf ist im iOS-Layout unten nicht mehr verblasst
+
 ## 1.56.0
 
 - Neues Layout „iOS“: Die App sieht damit aus wie die aktuellen Apps von Apple – schwebende Leiste aus Glas, große Titel, die beim Scrollen klein nach oben wandern, Listen in Karten, breite Schalter und Menüs, die am angetippten Knopf aufklappen. Umschalten unter Mehr → Design → Layout, das bisherige Aussehen heißt dort „Klassisch“ und bleibt wie es war
