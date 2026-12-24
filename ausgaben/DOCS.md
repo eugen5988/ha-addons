@@ -34,6 +34,13 @@ Alle Zugangsdaten werden in der App eingerichtet (Mehr → Banken):
 - Überweisungen an eigene Konten erkennt die App an der IBAN und an den Umbuchungsbegriffen
   (Mehr → Banken). Den eigenen Namen dort eintragen, damit Überträge nicht als Ausgabe zählen.
 
+## Kontostand
+
+Bei jedem Abruf kommt auch der Kontostand mit (gleiche Anmeldung). Die Summe steht in der Übersicht, die einzelnen
+Konten unter Mehr → Kontostand. Bei Trade Republic zählt das Guthaben, nicht das Depot. Verlangt eine Bank für den
+Kontostand eine eigene Freigabe, fragt die App ihn nicht weiter ab. Die Stände liegen wie alles andere unverschlüsselt in der
+Datenbank und in Backups.
+
 ## Kategorien
 
 Reihenfolge: gelernte Zuordnung → eigener Verlauf → Claude. Unsichere Fälle und mehrdeutige Händler

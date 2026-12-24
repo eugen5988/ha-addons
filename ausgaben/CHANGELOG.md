@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.60.0
+
+- Neu: Kontostand aller Konten. Die Summe steht in der Übersicht, Antippen zeigt jedes Konto einzeln mit Uhrzeit des letzten Abrufs. Auch unter Mehr → Kontostand
+- Der Stand kommt beim normalen Abruf der Banken und von Trade Republic mit, ohne zusätzliche Anmeldung. Bei Trade Republic ist es das Guthaben ohne Wertpapiere
+- Konten lassen sich umbenennen und aus der Summe nehmen; die Zeile in der Übersicht ist abschaltbar
+
 ## 1.59.1
 
 - Haushaltsbilanz: überall einheitlich „Fixkosten“ und „Variable Ausgaben“ statt „Fix“ und „Variabel“

@@ -11,8 +11,8 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER); sys.path.insert(0, os.path.join(HIER, "..", "ausgaben"))
 import fake_pytr, pytr.api
 pytr.api.TradeRepublicApi = fake_pytr.TradeRepublicApi
-from app import db, tr_sync, fints_sync
-db.verbindung(); fints_sync.schema_anlegen()
+from app import db, tr_sync, fints_sync, kontostand
+db.verbindung(); fints_sync.schema_anlegen(); kontostand.schema_anlegen()
 Z = fake_pytr.ZUSTAND
 
 def pruef(name, bed):

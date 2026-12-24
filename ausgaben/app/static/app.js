@@ -743,13 +743,15 @@ async function uebersicht() {
       `<button style="flex-grow:${k.summe};background:${k.farbe}" class="${String(k.id) === String(S.bandAuswahl) ? "aktiv" : ""}" data-k="${k.id ?? ""}" title="${esc(k.name)}: ${geld(k.summe)}" aria-label="${esc(k.name)}"></button>`).join("")}</div>`;
   const katInhalt = `${katListe || '<div class="leer">Keine Ausgaben in diesem Zeitraum.</div>'}
         ${katKuerzen ? `<button class="kat-aufklappen" id="kat-aufklappen" aria-expanded="${!!S.katAlle}"></button>` : ""}`;
+  const ks = S.meta.kontostand;
+  const ksZeile = ks?.anzahl && ks.uebersicht ? `<button id="zum-kontostand"><span class="ic">${ios ? "" : "🏦"}</span>Kontostand<span class="rechts zahl${ks.summe < 0 ? " ks-minus" : ""}">${geld(ks.summe)}</span></button>` : "";
   if (ios) {
     const platz = $("#gesamtplatz");
     platz.innerHTML = gesamtHtml + diagramm;
     platz.style.minHeight = "";
     hoehen[z.einheit] = platz.offsetHeight;
     $("#inhalt").innerHTML = `
-    ${pruefen || offen ? `<div class="mehr-liste">
+    ${ksZeile || pruefen || offen ? `<div class="mehr-liste">${ksZeile}
       ${pruefen ? `<button id="zum-pruefen"><span class="ic"></span>Zu prüfen<span class="rechts">${pruefen}</span></button>` : ""}
       ${offen ? `<button id="zum-offen"><span class="ic"></span>Noch offen<span class="rechts">${offen}</span></button>` : ""}</div>` : ""}
     <div class="abschnitt">Kategorien</div>
@@ -763,6 +765,7 @@ async function uebersicht() {
     ${pruefen ? `<button class="hinweis" id="zum-pruefen"><b>${pruefen}</b><span>${pruefen === 1 ? "Eintrag wartet" : "Einträge warten"} auf deine Bestätigung</span><span style="margin-left:auto">›</span></button>` : ""}
     ${gesamtHtml}
     ${bandHtml}
+    ${ksZeile ? `<div class="mehr-liste">${ksZeile}</div>` : ""}
     <div class="zweispaltig">
       ${diagramm || ""}
       <div class="block"><h2>Nach Kategorie<span class="leise">${kats.kategorien.length} Kategorien</span></h2>${katInhalt}</div>
@@ -785,6 +788,7 @@ async function uebersicht() {
   }
   $("#zum-pruefen")?.addEventListener("click", () => pruefenAnsicht());
   $("#zum-offen")?.addEventListener("click", offeneAnzeigen);
+  $("#zum-kontostand")?.addEventListener("click", () => { S.tab = "kontostand"; kontostandAnsicht(); });
   // Kategorie im Band wählen: neu zeichnen, aber an derselben Stelle bleiben (nicht nach oben springen)
   $$(".band button").forEach((b) => (b.onclick = async () => {
     const y = window.scrollY, hoehe = $("#inhalt")?.offsetHeight;
@@ -2241,6 +2245,7 @@ async function mehrAnsicht() {
       ${m.banken.offen_nachholen ? `<button id="m-nach"><span class="ic">📋</span>Bankumsätze durchsehen<span class="rechts"><span class="marke pruefen">${m.banken.offen_nachholen}</span></span></button>` : ""}
       <button id="m-dup"><span class="ic">👯</span>Doppelte Einträge finden</button>
       <button id="m-einnahmen"><span class="ic">💶</span>Einnahmen<span class="rechts">${m.einstellungen.einnahmen_erfassen ? "werden erfasst" : "aus"}</span></button>
+      <button id="m-kontostand"><span class="ic">💰</span>Kontostand<span class="rechts zahl">${m.kontostand?.anzahl ? geld(m.kontostand.summe) : ""}</span></button>
       <button id="m-fv"><span class="ic">⚖️</span>Haushaltsbilanz<span class="rechts">Fix, variabel, Einnahmen</span></button>
       <button id="m-wk"><span class="ic">🔁</span>Wiederkehrende Ausgaben<span class="rechts">Abos, Lastschriften</span></button>
       <button id="m-regeln"><span class="ic">🧠</span>Gelernte Zuordnungen</button>
@@ -2284,6 +2289,7 @@ async function mehrAnsicht() {
   $("#m-anteile").onclick = anteileAnsicht;
   $("#m-bericht").onclick = monatsberichtAnsicht;
   $("#m-wk").onclick = wiederkehrendAnsicht;
+  $("#m-kontostand").onclick = kontostandAnsicht;
   $("#m-fv").onclick = fixVariabelAnsicht;
   $("#m-einnahmen").onclick = einnahmenEinstellungen;
   $("#m-dup").onclick = doppelteAnsicht;
@@ -3187,6 +3193,60 @@ async function wiederkehrendAnsicht() {
 
 const FARBEN = ["#3C8D5A", "#5E9E2F", "#2E9AA6", "#3E8FC2", "#4C6EAD", "#3B5998", "#7A5BC4", "#8E44AD", "#B5527D", "#E07A9B", "#C8463D", "#D9534F", "#D08A2E", "#E0A21B", "#9C6B3E", "#5B6770", "#8A8F98", "#2C7873"];
 // Einnahmen: was erfasst und wo angezeigt wird, Einnahme-Kategorien mit ihren Erkennungsbegriffen
+// ---------------------------------------------------------------- Kontostand
+// Von der Übersicht (S.tab = „kontostand“) oder aus „Mehr“ geöffnet; „‹“ führt dorthin zurück.
+async function kontostandAnsicht() {
+  const vonUebersicht = S.tab === "kontostand";
+  const d = await api("kontostand");
+  if (S.tab !== (vonUebersicht ? "kontostand" : "mehr")) return; // inzwischen woanders hin
+  const heute = isoTag(new Date());
+  const wann = (iso) => iso.slice(0, 10) === heute ? `heute ${iso.slice(11, 16)}` : kurzZeit(iso);
+  const banken = [...new Set(d.konten.map((k) => k.bank))];
+  const fehlen = d.konten.some((k) => k.betrag == null);
+  const zeile = (k) => {
+    const symbol = kontoSymbol(S.meta.konten.find((x) => x.id === k.konto_id) || { icon: "🏦" });
+    const unten = k.betrag == null ? k.grund || "noch kein Kontostand"
+      : [k.eigener_name ? k.name : "", wann(k.abgerufen), k.zaehlt ? "" : "zählt nicht mit"].filter(Boolean).join(" · ");
+    const inhalt = `${symbol}<span style="flex:1;min-width:0">${esc(k.eigener_name || k.name)}<br><small class="leise">${esc(unten)}</small></span>
+      <span class="rechts zahl ks-betrag${k.betrag < 0 ? " ks-minus" : ""}">${k.betrag == null ? "–" : geld(k.betrag, k.waehrung)}</span>`;
+    return k.id ? `<button data-ks="${k.id}" ${k.zaehlt ? "" : 'class="ks-aus"'}>${inhalt}</button>` : `<div class="zeile">${inhalt}</div>`;
+  };
+  unterseite("Kontostand", !d.konten.length ? `<div class="leer">Noch keine Bank verbunden. Unter Mehr → Banken kannst du Trade Republic, DKB, comdirect und andere einrichten.</div>` : `
+    <div class="block ks-gesamt"><div class="leise">Alle Konten zusammen</div>
+      <div class="fv-wert zahl${d.summe < 0 ? " ks-minus" : ""}">${d.anzahl ? geld(d.summe) : "–"}</div>
+      ${d.anzahl && fehlen ? '<div class="leise">noch nicht alle Konten abgerufen</div>' : ""}</div>
+    ${banken.map((b) => `<div class="abschnitt">${esc(b)}</div><div class="mehr-liste">${d.konten.filter((k) => k.bank === b).map(zeile).join("")}</div>`).join("")}
+    <div class="knopfreihe"><button class="knopf zweit" id="ks-abrufen">Jetzt abrufen</button></div>
+    ${checkZeile("ks-uebersicht", d.uebersicht, "<b>In der Übersicht zeigen</b> – Summe aller Konten unter den Ausgaben")}
+    <p class="leise" style="font-size:13px;margin:12px 4px">Der Kontostand kommt bei jedem Abruf der Umsätze mit. Bei Trade Republic ist es das Guthaben ohne Wertpapiere. Antippen eines Kontos ändert den Namen oder nimmt es aus der Summe.</p>`);
+  if (vonUebersicht) {
+    $("#zurueck").onclick = () => tabWechseln("uebersicht");
+    $$(".tabs [data-tab]").forEach((b) => b.classList.toggle("aktiv", b.dataset.tab === "uebersicht"));
+  } else S.unterseiteAktiv = kontostandAnsicht;
+  if (!d.konten.length) return;
+  $("#ks-abrufen").onclick = async (ev) => {
+    const b = ev.currentTarget;
+    b.disabled = true; b.textContent = "Wird abgerufen …";
+    try { await allesAktualisieren(); } finally { b.disabled = false; b.textContent = "Jetzt abrufen"; }
+  };
+  $("#ks-uebersicht").onchange = async (ev) => {
+    await api("einstellungen", { method: "PUT", body: { kontostand_uebersicht: ev.target.checked } });
+    await metaLaden(); toast("Gesichert");
+  };
+  $$("[data-ks]").forEach((b) => (b.onclick = () => kontostandBearbeiten(d.konten.find((k) => k.id === +b.dataset.ks))));
+}
+function kontostandBearbeiten(k) {
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Konto</h3><button class="fett" id="ok">Sichern</button></div>
+    <label class="feld"><span>Name</span><input id="ks-name" value="${esc(k.eigener_name)}" placeholder="${esc(k.name)}" maxlength="60"></label>
+    ${checkZeile("ks-zaehlt", k.zaehlt, "<b>In die Summe einrechnen</b>")}`);
+  $("#ok").onclick = async () => {
+    try {
+      await api(`kontostand/${k.id}`, { method: "PUT", body: { eigener_name: $("#ks-name").value, zaehlt: $("#ks-zaehlt").checked } });
+      await metaLaden(); sheetSchliessen(); kontostandAnsicht();
+    } catch (e) { toast(e.message); }
+  };
+}
+
 async function einnahmenEinstellungen() {
   await metaLaden();
   const e = S.meta.einstellungen;
@@ -4586,7 +4646,8 @@ async function bankenBeobachten(ids, bis = Date.now() + 6 * 60000) {
         ids = ids.filter((i) => i !== b.id);
         if (j.zustand === "fehler") toast(`${b.name}: ${j.meldung}`);
         else toast(`${b.name}: ${j.ergebnis?.neu ? j.ergebnis.neu + " neue Umsätze" : "nichts Neues"}`);
-        if (j.ergebnis?.neu) { try { await metaLaden(); neuZeichnen(); } catch (_) { /* egal */ } }
+        const vorher = JSON.stringify(S.meta.kontostand);
+        try { await metaLaden(); if (j.ergebnis?.neu || JSON.stringify(S.meta.kontostand) !== vorher) neuZeichnen(); } catch (_) { /* egal */ }
       }
     }
   }
@@ -4597,7 +4658,7 @@ ziehenAktivieren();
 ["gesturestart", "gesturechange", "gestureend"].forEach((t) => document.addEventListener(t, (ev) => ev.preventDefault(), { passive: false }));
 document.addEventListener("touchmove", (ev) => { if (ev.touches.length > 1) ev.preventDefault(); }, { passive: false });
 
-const ANSICHTEN = { uebersicht, eintraege: eintraegeAnsicht, verlauf: verlaufAnsicht, mehr: mehrAnsicht, pruefen: pruefenAnsicht };
+const ANSICHTEN = { uebersicht, eintraege: eintraegeAnsicht, verlauf: verlaufAnsicht, mehr: mehrAnsicht, pruefen: pruefenAnsicht, kontostand: () => kontostandAnsicht() };
 const OHNE_DATEN = "Offline und noch keine gespeicherten Daten auf diesem Gerät. Öffne die App einmal mit Verbindung.";
 let ansichtNr = 0; // jede neue Ansicht zaehlt hoch; Fehler veralteter Ansichten werden nicht mehr angezeigt
 function tabWechseln(tab, neuBeginnen = false) {

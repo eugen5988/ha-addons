@@ -14,7 +14,7 @@ import threading
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from . import db, kategorisierung, waehrung
+from . import db, kategorisierung, kontostand, waehrung
 from .einstellungen import optionen
 
 log = logging.getLogger("ausgaben.tr")
@@ -162,6 +162,7 @@ def entfernen():
             pass
     db.setze_einstellung("tr_telefon", "")
     db.setze_einstellung("tr_pin", "")
+    kontostand.entfernen()
     status.update(zustand="unbekannt", letzter_abruf=None, letzte_meldung="", neu_letzter_abruf=0,
                   typen_letzter_abruf={})
     login_status.update(zustand="inaktiv", meldung="")
@@ -203,11 +204,26 @@ async def _timeline(tr, grenze):
             break
         if _zeit(seite[-1]["timestamp"]) < grenze:
             break
+    await _guthaben(tr)
     try:
         await tr.close()
     except Exception:  # noqa: BLE001
         pass
     return items
+
+
+async def _guthaben(tr):
+    """Guthaben in derselben Verbindung mitnehmen; ein Fehler hier stört den Umsatzabruf nicht."""
+    try:
+        sub_id = await tr.cash()
+        while True:
+            _sid, sub, resp = await asyncio.wait_for(tr.recv(), 10)
+            if sub.get("type") == "cash":
+                break
+        kontostand.tr_merken(resp)
+        await tr.unsubscribe(sub_id)
+    except Exception as e:  # noqa: BLE001
+        log.warning("TR-Guthaben nicht abrufbar: %s", str(e)[:200] or e.__class__.__name__)
 
 
 def _zeit(ts):

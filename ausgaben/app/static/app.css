@@ -503,6 +503,11 @@ details.version li { margin: 4px 0; overflow-wrap: anywhere; }
 .fv-einkarte .fv-wert { font-size: 32px; line-height: 1.2; }
 .fv-einkarte .fv-ein-balken { height: 10px; border-radius: 5px; margin: 8px 0; }
 .fv-rest { font-size: 15px; }
+/* Kontostand */
+.ks-gesamt .fv-wert { font-size: 32px; line-height: 1.2; }
+.mehr-liste .rechts.ks-betrag { flex: none; color: var(--tinte); font-weight: 600; font-size: 16px; white-space: nowrap; }
+.ks-aus { opacity: .55; }
+.ks-minus, .mehr-liste .rechts.ks-minus { color: var(--pruefen); }
 .fv-block { padding-top: 4px; padding-bottom: 4px; }
 details.fv-gruppe + details.fv-gruppe { border-top: 1px solid var(--linie); }
 details.fv-gruppe summary { list-style: none; cursor: pointer; }

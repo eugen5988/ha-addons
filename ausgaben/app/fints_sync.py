@@ -20,9 +20,10 @@ import queue
 import re
 import threading
 import time
+from collections import namedtuple
 from datetime import date, datetime, timedelta
 
-from . import csv_import, db, kategorisierung, waehrung
+from . import csv_import, db, kategorisierung, kontostand, waehrung
 
 log = logging.getLogger("ausgaben.fints")
 
@@ -230,6 +231,8 @@ def bank_aendern(bank_id, d):
 def bank_loeschen(bank_id):
     db.x("DELETE FROM bank_nachholen WHERE bank_id=? AND status='offen'", (bank_id,))
     db.x("DELETE FROM banken WHERE id=?", (bank_id,))
+    kontostand.entfernen(bank_id)
+    db.setze_einstellung(f"saldo_tan_{bank_id}", None)
 
 
 # ---------------------------------------------------------------- Job
@@ -332,6 +335,8 @@ class Job(threading.Thread):
                     bank = bank_laden(self.bank_id)
                 if self.art in ("abruf", "nachholen"):
                     self._umsaetze(f, bank)
+                if self.art in ("abruf", "einrichten"):
+                    self._salden(f, bank)
             db.x("UPDATE banken SET zustand=?, meldung='' WHERE id=?", (f.deconstruct(including_private=True),
                                                                           self.bank_id))
             self.zustand = "fertig"
@@ -389,9 +394,30 @@ class Job(threading.Thread):
             })
         db.x("UPDATE banken SET konten=? WHERE id=?", (json.dumps(neu), self.bank_id))
 
+    def _salden(self, f, bank):
+        """Kontostände in derselben Sitzung mitnehmen. Fehler hier dürfen den Umsatzabruf nicht scheitern lassen.
+        Verlangt die Bank dafür eine Freigabe, wird nicht weiter gefragt (sonst käme sie bei jedem Abruf)."""
+        merker = f"saldo_tan_{self.bank_id}"
+        if self.art == "einrichten":
+            db.setze_einstellung(merker, None)  # neu verbunden: noch einmal versuchen
+        if db.einstellung(merker) or not hasattr(f, "get_balance"):
+            return
+        fertig, self.meldung = self.meldung, "Lade Kontostände …"
+        try:
+            for k in bank["konten"]:
+                saldo = f.get_balance(_sepa(k))
+                if isinstance(saldo, _need_tan_klasse()):
+                    db.setze_einstellung(merker, "1")
+                    log.info("Kontostand %s: Bank verlangt eine Freigabe, wird nicht mehr abgefragt", bank["name"])
+                    break
+                if not kontostand.bank_merken(self.bank_id, k, saldo):
+                    log.info("Kontostand %s: keine Angabe von der Bank für %s", bank["name"], k["name"])
+        except Exception as e:  # noqa: BLE001
+            log.warning("Kontostand %s nicht abrufbar: %s", bank["name"], str(e)[:200] or e.__class__.__name__)
+        finally:
+            self.meldung = fertig
+
     def _umsaetze(self, f, bank):
-        from collections import namedtuple
-        SEPA = namedtuple("SEPAAccount", "iban bic accountnumber subaccount blz")
         konten = [k for k in bank["konten"] if k.get("aktiv")]
         if not konten:
             raise Abbruch("Kein Konto ausgewählt")
@@ -409,8 +435,7 @@ class Job(threading.Thread):
         roh = []
         for i, k in enumerate(konten, 1):
             self.meldung = f"Lade Umsätze {k['name']} ({i}/{len(konten)}) …"
-            konto = SEPA(k["iban"], k["bic"], k["accountnumber"], k["subaccount"], k["blz"])
-            erg = self._freigabe(f, f.get_transactions(konto, von, bis))
+            erg = self._freigabe(f, f.get_transactions(_sepa(k), von, bis))
             for t in erg or []:
                 u = _umsatz(t, k)
                 if u:
@@ -427,6 +452,13 @@ class Job(threading.Thread):
                 except Exception:  # noqa: BLE001
                     log.exception("Rueckruf nach Bankabruf")
         self.meldung = _ergebnis_text(self.art, self.ergebnis)
+
+
+SEPA = namedtuple("SEPAAccount", "iban bic accountnumber subaccount blz")
+
+
+def _sepa(k):
+    return SEPA(k["iban"], k["bic"], k["accountnumber"], k["subaccount"], k["blz"])
 
 
 def job_starten(bank_id, art, pin=None, von=None, bis=None, nur_einnahmen=False):
