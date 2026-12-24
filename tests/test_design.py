@@ -88,6 +88,8 @@ for i, z in enumerate(rest):
         start = i + 1
 pruef("ios.css: Klammern gehen auf", stapel == [])
 pruef(f"ios.css: alle Regeln nur im iOS-Layout {fremd[:3] or ''}", fremd == [])
+abgang = re.findall(r"^html\.ios [^{]*\.abgang \{[^}]*animation:[^}]*\}", css, re.M)
+pruef("ios.css: Schließen-Animation hat Vorrang vor der fürs Öffnen", len(abgang) == 3 and all("!important" in a for a in abgang))
 symbole = set(re.findall(r"var\((--i-[a-z0-9-]+)\)", css))
 fehlend = symbole - set(re.findall(r"(--i-[a-z0-9-]+):", css))
 pruef(f"ios.css: alle Symbole vorhanden {fehlend or ''}", symbole and not fehlend)

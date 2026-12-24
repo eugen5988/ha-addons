@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.57.1
+
+- iOS-Layout: Fenster und Menüs klappen beim Schließen nicht mehr kurz noch einmal auf, sondern gleiten direkt weg
+
 ## 1.57.0
 
 - Durchsicht der nachgeholten Bankumsätze: Suchfeld oben, filtert nach Name, Verwendungszweck, Kategorie, Betrag („22€“) und Datum („März 2024“) wie unter „Einträge“, mit Anzahl und Summe der Treffer

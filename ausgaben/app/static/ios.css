@@ -329,8 +329,10 @@ html.ios.dunkel :is(#sheet, .blatt) { --flaeche-2: color-mix(in srgb, var(--tint
 /* niedriges Blatt: schwebt mit Abstand zum Rand */
 html.ios :is(#sheet, .blatt).halb { inset: auto 8px 8px; border-radius: 44px; padding-bottom: max(18px, calc(var(--unten) - 6px)); }
 html.ios .abgang { pointer-events: none; }
-html.ios .blatt.abgang { animation: blatt-runter .36s cubic-bezier(.32, .72, 0, 1) forwards; }
-html.ios .blatt-hintergrund.abgang { animation: ausblenden .3s forwards; }
+/* !important: Die Regeln fürs Öffnen stehen in :is(#sheet, .blatt) und haben durch die ID sonst Vorrang –
+   das Blatt klappte beim Schließen noch einmal auf */
+html.ios .blatt.abgang { animation: blatt-runter .36s cubic-bezier(.32, .72, 0, 1) forwards !important; }
+html.ios .blatt-hintergrund.abgang { animation: ausblenden .3s forwards !important; }
 @keyframes blatt-hoch { from { transform: translateY(calc(100% + 12px)); } }
 @keyframes blatt-runter { to { transform: translateY(calc(100% + 12px)); } }
 @keyframes einblenden { from { opacity: 0; } }
@@ -354,7 +356,7 @@ html.ios .mehr-liste :is(.haken, .wahl) { color: var(--akzent); font-weight: 600
 
 html.ios :is(#sheet, .blatt).menue { inset: auto; margin: 0; padding: 7px; border-radius: 32px; background: var(--glas-dicht); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
   box-shadow: var(--glas-kante), 0 14px 44px rgba(0, 0, 0, .22); animation: menue-auf .34s var(--feder); }
-html.ios .blatt.menue.abgang { animation: menue-zu .18s ease-in forwards; }
+html.ios .blatt.menue.abgang { animation: menue-zu .18s ease-in forwards !important; }
 @keyframes menue-auf { from { transform: scale(.35); opacity: 0; } }
 @keyframes menue-zu { to { transform: scale(.6); opacity: 0; } }
 html.ios :is(#sheet-hintergrund, .blatt-hintergrund).menue { background: none; }
@@ -537,6 +539,9 @@ html.ios :is(#sheet, .blatt).menue .mehr-liste > button.gedrueckt { background-c
   html.ios .auswahl-leiste button { padding: 0 3px; font-size: 12.5px; }
 }
 @media (min-width: 700px) {
+  /* mittiges Fenster: bis ganz aus dem Bild, sonst verschwände es auf halbem Weg */
+  @keyframes blatt-hoch { from { transform: translateY(100vh); } }
+  @keyframes blatt-runter { to { transform: translateY(100vh); } }
   html.ios #ansicht { max-width: 720px; }
   html.ios .gesamt .betrag { font-size: 48px; line-height: 54px; }
   html.ios :is(#sheet, .blatt):not(.menue) { inset: 0; margin: auto; width: 560px; height: fit-content; max-height: min(88%, 900px); border-radius: 38px; padding-bottom: 24px; box-shadow: 0 24px 80px rgba(0, 0, 0, .3); }
