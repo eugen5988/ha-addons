@@ -13,7 +13,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import aktualisierung, anteile, auswertung, beleg, db, diagnose, tls, export, fints_sync, kategorisierung, ki_nutzung, logos, monatsbericht, next_import, sprache, tr_sync, waehrung
+from . import aktualisierung, anteile, auswertung, beleg, db, diagnose, tls, export, fints_sync, kategorisierung, ki_nutzung, kontostand, logos, monatsbericht, next_import, sprache, tr_sync, waehrung
 from .einstellungen import optionen
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -105,6 +105,7 @@ async def lebenszyklus(_app):
     _loop = asyncio.get_running_loop()
     db.verbindung()
     fints_sync.schema_anlegen()
+    kontostand.schema_anlegen()
     ki_nutzung.schema_anlegen()
     logos.schema_anlegen()
     logos.im_hintergrund()
@@ -202,6 +203,7 @@ def meta():
         "version": addon_version(),
         "update": {"verfuegbar": aktualisierung.stand["verfuegbar"], "neueste": aktualisierung.stand["neueste"]},
         "darstellung": darstellung(),
+        "kontostand": kontostand.zusammenfassung(),
         "banken": {"anzahl": db.q1("SELECT COUNT(*) n FROM banken")["n"],
                    "offen_nachholen": db.q1("SELECT COUNT(*) n FROM bank_nachholen WHERE status='offen'")["n"],
                    "fehler": [r["name"] for r in db.q("SELECT name FROM banken WHERE meldung<>'' AND aktiv=1")]},
@@ -764,6 +766,20 @@ def kategorie_zusammenfuehren(kid: int, d: dict = Body(...)):
     return {"ok": True}
 
 
+@app.get("/api/kontostand")
+def kontostaende():
+    return kontostand.liste()
+
+
+@app.put("/api/kontostand/{kid}")
+def kontostand_aendern(kid: int, d: dict = Body(...)):
+    try:
+        kontostand.aendern(kid, d)
+    except KeyError:
+        raise HTTPException(404, "Konto nicht gefunden")
+    return kontostand.liste()
+
+
 @app.post("/api/konten")
 def konto_anlegen(d: dict = Body(...)):
     name = (d.get("name") or "").strip()
@@ -831,7 +847,7 @@ def einstellungen_speichern(d: dict = Body(...)):
         db.setze_einstellung("startseite", d["startseite"])
     if "wohnort" in d:
         db.setze_einstellung("ki_wohnort", str(d["wohnort"] or "").strip()[:60])
-    for schalter in ("einnahmen_erfassen", "einnahmen_uebersicht", "einnahmen_eintraege"):
+    for schalter in ("einnahmen_erfassen", "einnahmen_uebersicht", "einnahmen_eintraege", "kontostand_uebersicht"):
         if schalter in d:
             db.setze_einstellung(schalter, "1" if d[schalter] else "0")
     if "bargeld_ignorieren" in d:

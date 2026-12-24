@@ -477,6 +477,7 @@ html.ios #m-konten { --i: var(--i-konten); --if: #0088FF; }
 html.ios #m-nach { --i: var(--i-nach); --if: #00C3D0; }
 html.ios #m-dup { --i: var(--i-dup); --if: #8E8E93; }
 html.ios #m-einnahmen { --i: var(--i-euro); --if: #34C759; }
+html.ios :is(#m-kontostand, #zum-kontostand) { --i: var(--i-bank); --if: #34C759; }
 html.ios #m-fv { --i: var(--i-waage); --if: #00C0E8; }
 html.ios #m-wk { --i: var(--i-kreis); --if: #CB30E0; }
 html.ios #m-regeln { --i: var(--i-lampe); --if: #FFB800; }
