@@ -85,6 +85,15 @@ with TestClient(app) as c:
                "name": f"DE00 … {i[-4:]}", "aktiv": i != IBANS[1]} for i in IBANS]
     db.x("UPDATE banken SET konten=?, zustand=?, tan_verfahren='940' WHERE id=?", (json.dumps(konten), b"z", bid))
 
+    # Unterkonto: lesbare Bezeichnung zeigen, interne Kennung (DKB) nicht – auch in schon gespeicherten Namen
+    kennung = "99999xAbCdEf12GhIj/34KlMnOpQr=="
+    roh = [{**konten[0], "subaccount": kennung, "name": f"alt ({kennung})"}, {**konten[1], "subaccount": "Tagesgeld PLUS"}, konten[2]]
+    db.x("UPDATE banken SET konten=? WHERE id=?", (json.dumps(roh), bid))
+    fints_sync.schema_anlegen()
+    neu = fints_sync.bank_laden(bid)["konten"]
+    pruef("Interne Kennung nicht im Namen", [k["name"] for k in neu] == ["DE00 … 0001", "DE00 … 0002 (Tagesgeld PLUS)", "DE00 … 0003"])
+    pruef("Kennung für den Abruf bleibt", neu[0]["subaccount"] == kennung)
+
     Bank.salden = {IBANS[0]: balance("C", "1200.50"), IBANS[1]: balance("D", "200.25"), IBANS[2]: None}
     job = abruf(bid)
     pruef("Abruf fertig, Meldung bleibt die der Umsätze", job.zustand == "fertig" and "Kontost" not in job.meldung)

@@ -3207,7 +3207,7 @@ async function kontostandAnsicht() {
     const symbol = kontoSymbol(S.meta.konten.find((x) => x.id === k.konto_id) || { icon: "🏦" });
     const unten = k.betrag == null ? k.grund || "noch kein Kontostand"
       : [k.eigener_name ? k.name : "", wann(k.abgerufen), k.zaehlt ? "" : "zählt nicht mit"].filter(Boolean).join(" · ");
-    const inhalt = `${symbol}<span style="flex:1;min-width:0">${esc(k.eigener_name || k.name)}<br><small class="leise">${esc(unten)}</small></span>
+    const inhalt = `${symbol}<span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(k.eigener_name || k.name)}<br><small class="leise">${esc(unten)}</small></span>
       <span class="rechts zahl ks-betrag${k.betrag < 0 ? " ks-minus" : ""}">${k.betrag == null ? "–" : geld(k.betrag, k.waehrung)}</span>`;
     return k.id ? `<button data-ks="${k.id}" ${k.zaehlt ? "" : 'class="ks-aus"'}>${inhalt}</button>` : `<div class="zeile">${inhalt}</div>`;
   };
