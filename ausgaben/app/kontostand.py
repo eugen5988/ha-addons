@@ -1,11 +1,15 @@
-"""Kontostände der verbundenen Banken und von Trade Republic.
+"""Kontostände und Kontoumsätze der verbundenen Banken und von Trade Republic.
 
 Sie kommen beim normalen Umsatzabruf mit (gleiche Anmeldung, kein zusätzlicher Login). Gezeigt werden alle Konten eines
 Zugangs, auch solche, deren Umsätze nicht übernommen werden (z. B. Tagesgeld). `zaehlt=0` nimmt ein Konto aus der Summe.
 Je Tag bleibt ein Wert in `kontostand_verlauf`.
+
+`kontoumsaetze` hält alle gelieferten Buchungen, auch Umbuchungen und Gutschriften, getrennt von den Einträgen: Sie zählen
+in keiner Auswertung. `ref` ist gleich `eintraege.quelle_ref`, darüber findet die Anzeige den passenden Eintrag.
 """
 import json
-from datetime import date
+import re
+from datetime import date, datetime
 
 from . import db
 
@@ -28,6 +32,18 @@ CREATE TABLE IF NOT EXISTS kontostand_verlauf (
     betrag REAL NOT NULL,
     PRIMARY KEY (konto, tag)
 );
+CREATE TABLE IF NOT EXISTS kontoumsaetze (
+    ref TEXT PRIMARY KEY,
+    schluessel TEXT NOT NULL,
+    datum TEXT NOT NULL,
+    betrag REAL NOT NULL,
+    waehrung TEXT NOT NULL DEFAULT 'EUR',
+    name TEXT NOT NULL DEFAULT '',
+    zweck TEXT NOT NULL DEFAULT '',
+    art TEXT NOT NULL DEFAULT '',
+    iban TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS kontoumsaetze_konto ON kontoumsaetze(schluessel, datum);
 """
 TR = "tr"
 
@@ -69,11 +85,61 @@ def tr_merken(antwort):
             merken(TR if i == 0 else f"{TR}{i}", "Guthaben", c["amount"], c.get("currencyId"))
 
 
+def _umsaetze_speichern(zeilen):
+    """zeilen: (ref, schluessel, datum, betrag, waehrung, name, zweck, art, iban); betrag aus Sicht des Kontos."""
+    if not zeilen:
+        return 0
+    vorher = db.q1("SELECT COUNT(*) n FROM kontoumsaetze")["n"]
+    db.transaktion(lambda c: c.executemany(
+        "INSERT INTO kontoumsaetze(ref, schluessel, datum, betrag, waehrung, name, zweck, art, iban) VALUES (?,?,?,?,?,?,?,?,?) "
+        "ON CONFLICT(ref) DO UPDATE SET datum=excluded.datum, betrag=excluded.betrag, name=excluded.name, "
+        "zweck=excluded.zweck, art=excluded.art, iban=excluded.iban", zeilen))
+    return db.q1("SELECT COUNT(*) n FROM kontoumsaetze")["n"] - vorher
+
+
+def bank_umsaetze(bank_id, umsaetze):
+    """umsaetze: wie aus fints_sync._umsatz, mit gesetzter `ref`. Gibt die Anzahl neuer zurück."""
+    return _umsaetze_speichern([
+        (u["ref"], _bank_schluessel(bank_id, u["konto"]), u["datum"], round(u["betrag_konto"], 2), u["waehrung"],
+         u["gegenpartei"], u["zweck"], u["buchungstext"], u["iban_gegen"]) for u in umsaetze])
+
+
+def tr_umsaetze(items, abbruch=()):
+    """Ereignisse der TR-Zeitleiste mit Betrag; abgebrochene verschwinden wieder."""
+    zeilen = []
+    for it in items:
+        ref, menge = f"tr:{it.get('id')}", it.get("amount") or {}
+        if it.get("deleted") or it.get("hidden") or (it.get("status") or "").upper() in abbruch:
+            db.x("DELETE FROM kontoumsaetze WHERE ref=?", (ref,))
+        elif isinstance(menge.get("value"), (int, float)) and menge["value"]:
+            wann = datetime.fromisoformat(re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", it["timestamp"].replace("Z", "+00:00")))
+            zeilen.append((ref, TR, wann.astimezone().replace(tzinfo=None, microsecond=0).isoformat(),
+                           round(float(menge["value"]), 2), menge.get("currency") or "EUR", (it.get("title") or "").strip(),
+                           (it.get("subtitle") or "").strip(), "", ""))
+    return _umsaetze_speichern(zeilen)
+
+
+def hat_umsaetze(bank_id, konto):
+    return bool(db.q1("SELECT 1 FROM kontoumsaetze WHERE schluessel=? LIMIT 1", (_bank_schluessel(bank_id, konto),)))
+
+
+def umsaetze(kid):
+    """Alle Buchungen eines Kontos, neueste zuerst, mit dem daraus entstandenen Eintrag (falls es einen gibt)."""
+    r = db.q1("SELECT * FROM kontostaende WHERE id=?", (kid,))
+    if not r:
+        raise KeyError("Konto nicht gefunden")
+    return {"bank_id": r["bank_id"], "umsaetze": db.q(
+        "SELECT u.ref, u.datum, u.betrag, u.waehrung, u.name, u.zweck, u.art, u.iban, e.id eintrag, e.kategorie_id, "
+        "e.bezeichnung FROM kontoumsaetze u LEFT JOIN eintraege e ON e.quelle_ref=u.ref "
+        "WHERE u.schluessel=? ORDER BY u.datum DESC, u.rowid", (r["schluessel"],))}
+
+
 def entfernen(bank_id=None):
     """Bank bzw. (ohne bank_id) Trade Republic getrennt."""
     wo, args = ("bank_id=?", (bank_id,)) if bank_id is not None else ("bank_id IS NULL", ())
     db.x(f"DELETE FROM kontostand_verlauf WHERE konto IN (SELECT id FROM kontostaende WHERE {wo})", args)
     db.x(f"DELETE FROM kontostaende WHERE {wo}", args)
+    db.x("DELETE FROM kontoumsaetze WHERE schluessel LIKE ?", (f"bank{bank_id}:%" if bank_id is not None else f"{TR}%",))
 
 
 def aendern(kid, d):

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.61.0
+
+- Kontostand: Antippen eines Kontos zeigt alle seine Umsätze, auch Überweisungen zwischen eigenen Konten und Gutschriften, mit Suche und Details zu jeder Buchung
+- „Alle abrufen“ holt so weit zurück, wie die Bank oder Trade Republic liefert. Danach kommen neue Umsätze mit jedem Abruf dazu
+- Die Umsätze sind nur zum Nachsehen: Ausgaben und Auswertungen ändern sich dadurch nicht
+- Name und Auswahl für die Summe stehen jetzt auf der Seite des Kontos unter „Bearbeiten“
+
 ## 1.60.1
 
 - Behoben: Bei der DKB stand hinter jedem Konto eine lange interne Kennung, die über den Kontostand lief

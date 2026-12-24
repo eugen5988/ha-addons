@@ -280,6 +280,11 @@ def eintraege(request: Request):
             "einnahmen": round(ein["s"], 2)}
 
 
+@app.get("/api/eintraege/{eid}")
+def eintrag_lesen(eid: int):
+    return _eintrag_laden(eid)
+
+
 _KEIN_ANTEIL = object()
 
 
@@ -780,6 +785,26 @@ def kontostand_aendern(kid: int, d: dict = Body(...)):
     return kontostand.liste()
 
 
+@app.get("/api/kontostand/{kid}/umsaetze")
+def kontoumsaetze(kid: int):
+    try:
+        return kontostand.umsaetze(kid)
+    except KeyError:
+        raise HTTPException(404, "Konto nicht gefunden")
+
+
+@app.post("/api/tr/umsaetze")
+def tr_umsaetze_laden():
+    if not tr_sync.eingerichtet():
+        raise HTTPException(422, "Trade Republic ist nicht eingerichtet")
+    return tr_sync.alle_umsaetze_starten()
+
+
+@app.get("/api/tr/umsaetze")
+def tr_umsaetze_stand():
+    return JSONResponse(tr_sync.umsaetze_status, headers={"Cache-Control": "no-store"})
+
+
 @app.post("/api/konten")
 def konto_anlegen(d: dict = Body(...)):
     name = (d.get("name") or "").strip()
@@ -1145,8 +1170,8 @@ def bank_loeschen(bank_id: int):
 def bank_auftrag(bank_id: int, d: dict = Body(...)):
     b = _bank_oder_404(bank_id)
     art = d.get("art")
-    if art not in ("einrichten", "abruf", "nachholen"):
-        raise HTTPException(422, "art: einrichten|abruf|nachholen")
+    if art not in ("einrichten", "abruf", "nachholen", "umsaetze"):
+        raise HTTPException(422, "art: einrichten|abruf|nachholen|umsaetze")
     if art == "nachholen" and not d.get("von"):
         raise HTTPException(422, "Startdatum fuer das Nachholen fehlt")
     if not (d.get("pin") or b["pin"]):

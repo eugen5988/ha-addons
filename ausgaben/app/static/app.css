@@ -504,6 +504,12 @@ details.version li { margin: 4px 0; overflow-wrap: anywhere; }
 .fv-einkarte .fv-ein-balken { height: 10px; border-radius: 5px; margin: 8px 0; }
 .fv-rest { font-size: 15px; }
 /* Kontostand */
+.ku-kopf { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; margin: 10px 4px 4px; font-size: 18px; }
+.ku-kopf b { min-width: 0; overflow-wrap: anywhere; }
+.ku-kopf .wert { font-weight: 600; white-space: nowrap; }
+.ku-kopf .wert.gut { color: var(--gutschrift); }
+.ku-feld { overflow-wrap: anywhere; }
+.ku-feld + .ku-feld { margin-top: 10px; }
 .ks-gesamt .fv-wert { font-size: 32px; line-height: 1.2; }
 .mehr-liste .rechts.ks-betrag { flex: none; color: var(--tinte); font-weight: 600; font-size: 16px; white-space: nowrap; }
 .ks-aus { opacity: .55; }

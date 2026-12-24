@@ -27,6 +27,7 @@ MAX_SEITEN = 60
 _sync_lock = threading.Lock()
 status = {"zustand": "unbekannt", "letzter_abruf": None, "letzte_meldung": "", "neu_letzter_abruf": 0,
           "typen_letzter_abruf": {}}
+umsaetze_status = {"zustand": "inaktiv", "gelesen": 0, "meldung": ""}
 login_status = {"zustand": "inaktiv", "meldung": ""}
 _login_api = None
 nach_abruf = None  # Rueckruf aus main.py: nach_abruf(liste_neuer_eintrag_ids)
@@ -188,9 +189,9 @@ def _passt(typ, muster):
     return any(fnmatch.fnmatchcase(typ, m) for m in muster)
 
 
-async def _timeline(tr, grenze):
+async def _timeline(tr, grenze, max_seiten=MAX_SEITEN):
     items, after = [], None
-    for _ in range(MAX_SEITEN):
+    for _ in range(max_seiten):
         sub_id = await tr.timeline_transactions(after)
         while True:
             _sid, sub, resp = await asyncio.wait_for(tr.recv(), 30)
@@ -199,6 +200,11 @@ async def _timeline(tr, grenze):
         await tr.unsubscribe(sub_id)
         seite = resp.get("items", [])
         items.extend(seite)
+        umsaetze_status["gelesen"] += len(seite)
+        try:
+            kontostand.tr_umsaetze(seite, ABBRUCH_STATUS)
+        except Exception:  # noqa: BLE001 - die Umsatzliste darf den Abruf nicht stören
+            log.exception("TR-Umsatzliste")
         after = (resp.get("cursors") or {}).get("after")
         if not after or not seite:
             break
@@ -272,6 +278,34 @@ def synchronisiere(voll=False, manuell=False):
         log.exception("TR-Abruf fehlgeschlagen")
         status.update(zustand="fehler", letzte_meldung=str(e)[:300])
         return []
+    finally:
+        _sync_lock.release()
+
+
+def alle_umsaetze_starten():
+    """Die ganze Zeitleiste für die Umsatzliste unter Kontostand holen (Hintergrund); legt keine Einträge an."""
+    if umsaetze_status["zustand"] != "laeuft":
+        umsaetze_status.update(zustand="laeuft", gelesen=0, meldung="")
+        threading.Thread(target=_alle_umsaetze, daemon=True).start()
+    return umsaetze_status
+
+
+def _alle_umsaetze():
+    if not _sync_lock.acquire(timeout=120):
+        umsaetze_status.update(zustand="fehler", meldung="Es läuft gerade ein anderer Abruf – bitte gleich noch einmal")
+        return
+    try:
+        umsaetze_status["gelesen"] = 0
+        tr = _api()
+        if not tr.resume_websession():
+            status.update(zustand="login_noetig", letzte_meldung="Sitzung abgelaufen - bitte neu anmelden")
+            umsaetze_status.update(zustand="login_noetig", meldung="Anmeldung bei Trade Republic abgelaufen")
+            return
+        asyncio.run(asyncio.wait_for(_timeline(tr, datetime(2000, 1, 1, tzinfo=timezone.utc), 1000), 1200))
+        umsaetze_status.update(zustand="fertig", meldung=f"{umsaetze_status['gelesen']} Ereignisse gelesen")
+    except Exception as e:  # noqa: BLE001
+        log.exception("TR-Umsätze")
+        umsaetze_status.update(zustand="fehler", meldung=str(e)[:200] or "Trade Republic antwortet nicht")
     finally:
         _sync_lock.release()
 
