@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.60.1
+
+- Behoben: Bei der DKB stand hinter jedem Konto eine lange interne Kennung, die über den Kontostand lief
+
 ## 1.60.0
 
 - Neu: Kontostand aller Konten. Die Summe steht in der Übersicht, Antippen zeigt jedes Konto einzeln mit Uhrzeit des letzten Abrufs. Auch unter Mehr → Kontostand

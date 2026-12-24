@@ -111,5 +111,5 @@ def liste():
         grund = "Die Bank verlangt dafür jedes Mal eine Freigabe" if db.einstellung(f"saldo_tan_{b['id']}") else ""
         for k in json.loads(b["konten"] or "[]"):
             r = da.get(_bank_schluessel(b["id"], k["schluessel"]))
-            zeile(r or {"name": k["name"]}, b["name"], b["konto_id"], "" if r else grund)
+            zeile({**(r or {}), "name": k["name"]}, b["name"], b["konto_id"], "" if r else grund)
     return {**zusammenfassung(), "konten": konten}

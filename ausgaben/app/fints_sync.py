@@ -95,6 +95,7 @@ def schema_anlegen():
     spalten = {r["name"] for r in db.q("PRAGMA table_info(bank_nachholen)")}
     if "abgleich" not in spalten:  # 'anders' = gleicher Tag/Betrag, aber anderer Kauf; 'unklar' = ungeprüft
         db.x("ALTER TABLE bank_nachholen ADD COLUMN abgleich TEXT")
+    _namen_auffrischen()
 
 
 def _client_klasse():
@@ -482,10 +483,28 @@ def _text(s):
     return re.sub(r"<[^>]+>", " ", str(s or "")).replace("&nbsp;", " ").strip()
 
 
+def _lesbar(unterkonto):
+    """comdirect liefert als Unterkonto „Girokonto“, die DKB eine lange interne Kennung (Base64) – die nicht anzeigen."""
+    u = (unterkonto or "").strip()
+    kennung = "=" in u or len(u) > 40 or any(
+        len(w) > 15 and re.search(r"\d", w) and re.search(r"[A-Za-z]", w) for w in u.split())
+    return "" if kennung else u
+
+
 def _konto_name(a):
+    unter = _lesbar(a.subaccount)
     if a.iban:
-        return f"{a.iban[:4]} … {a.iban[-4:]}" + (f" ({a.subaccount})" if a.subaccount else "")
-    return f"Konto {a.accountnumber}" + (f"/{a.subaccount}" if a.subaccount else "")
+        return f"{a.iban[:4]} … {a.iban[-4:]}" + (f" ({unter})" if unter else "")
+    return f"Konto {a.accountnumber}" + (f"/{unter}" if unter else "")
+
+
+def _namen_auffrischen():
+    """Bis 1.60.0 standen interne Kennungen im gespeicherten Kontonamen."""
+    for b in db.q("SELECT id, konten FROM banken"):
+        konten = json.loads(b["konten"] or "[]")
+        neu = [{**k, "name": _konto_name(_sepa(k))} if k.get("subaccount") else k for k in konten]
+        if neu != konten:
+            db.x("UPDATE banken SET konten=? WHERE id=?", (json.dumps(neu), b["id"]))
 
 
 BANK_CODES = {
