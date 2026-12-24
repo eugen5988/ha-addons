@@ -4380,7 +4380,7 @@ function iosBlatt(s, hg, anker) {
 // Schließen: Das Blatt gleitet weg. Sein Inhalt zieht dafür in ein Abbild um, #sheet ist sofort wieder frei.
 function iosBlattAbgang(s, hg) {
   $$(".abgang").forEach((x) => x.remove());
-  if (s.style.transform.includes("100%") || matchMedia("(prefers-reduced-motion: reduce)").matches) return; // schon weggezogen
+  if (/100(%|vh)/.test(s.style.transform) || matchMedia("(prefers-reduced-motion: reduce)").matches) return; // schon weggezogen
   const y = s.scrollTop, bild = document.createElement("div"), grau = document.createElement("div");
   bild.className = `blatt abgang ${s.className}`; grau.className = `blatt-hintergrund abgang ${hg.className}`;
   bild.style.cssText = s.style.cssText;
@@ -4422,7 +4422,7 @@ $("#sheet-hintergrund").onclick = sheetSchliessen;
     const tempo = dy / Math.max(1, Date.now() - t0); // Punkte je ms
     s.style.transition = "transform .24s cubic-bezier(.2,.8,.2,1)"; hg.style.transition = "opacity .24s";
     if (dy > Math.min(140, s.offsetHeight * 0.3) || (tempo > 0.6 && dy > 40)) {
-      s.style.transform = "translateY(100%)"; hg.style.opacity = "0";
+      s.style.transform = `translateY(${istIos() && innerWidth >= 700 ? "100vh" : "100%"})`; hg.style.opacity = "0";
       setTimeout(sheetSchliessen, 230);
     } else {
       s.style.transform = ""; hg.style.opacity = "";
