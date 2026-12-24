@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.58.0
+
+- Haushaltsbilanz: Einnahmen stehen jetzt als große Karte ganz oben, mit Balken und dem, was übrig bleibt. Fix und Variabel zeigen ihren Anteil an den Einnahmen
+- Jahresvergleich kann jetzt dasselbe wie die Monate: Einnahmen als Linie, nach Tippen auf ein Jahr Fix, Variabel, Einnahmen, was übrig blieb und der Schnitt pro Monat, dazu „Öffnen“
+- Behoben: Tippen auf ein Jahr zeigte die Zahlen eines Monats an
+
 ## 1.57.1
 
 - iOS-Layout: Fenster und Menüs klappen beim Schließen nicht mehr kurz noch einmal auf, sondern gleiten direkt weg

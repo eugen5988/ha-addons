@@ -497,6 +497,11 @@ details.version li { margin: 4px 0; overflow-wrap: anywhere; }
 .fv-kachel { background: var(--flaeche); border-radius: var(--radius); padding: 12px 14px; }
 .fv-kachel .leise { font-size: 13px; }
 .fv-wert { font-family: var(--anzeige); font-size: 24px; font-weight: 700; letter-spacing: -0.02em; margin: 2px 0; }
+/* Einnahmen: große Karte über Fix und Variabel */
+.fv-einkarte { grid-column: 1 / -1; min-height: 112px; }
+.fv-einkarte .fv-wert { font-size: 32px; line-height: 1.2; }
+.fv-einkarte .fv-ein-balken { height: 10px; border-radius: 5px; margin: 8px 0; }
+.fv-rest { font-size: 15px; }
 .fv-block { padding-top: 4px; padding-bottom: 4px; }
 details.fv-gruppe + details.fv-gruppe { border-top: 1px solid var(--linie); }
 details.fv-gruppe summary { list-style: none; cursor: pointer; }
