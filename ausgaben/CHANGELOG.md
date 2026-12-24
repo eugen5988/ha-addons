@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.59.1
+
+- Haushaltsbilanz: überall einheitlich „Fixkosten“ und „Variable Ausgaben“ statt „Fix“ und „Variabel“
+
 ## 1.59.0
 
 - Haushaltsbilanz und Übersicht: Tippen auf den Monat oder das Jahr zwischen den Pfeilen springt zurück zum aktuellen Zeitraum. Solange du in der Vergangenheit bist, ist der Text dafür farbig

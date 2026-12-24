@@ -2757,10 +2757,10 @@ async function zehnJahreLaden() {
 // Zeile unter dem Diagramm nach Tippen auf einen Monat oder ein Jahr
 function fvInfo(d, ein, oeffnen, zusatz = "") {
   const rest = ein - d.fx - d.va;
-  return `${esc(d.label)}: Fix <b class="zahl">${geld(d.fx)}</b> · Variabel <b class="zahl">${geld(d.va)}</b>${ein ? ` · Einnahmen <b class="zahl gut-text">${geld(ein)}</b><br>${rest >= 0
+  return `${esc(d.label)}: Fixkosten <b class="zahl">${geld(d.fx)}</b> · Variable Ausgaben <b class="zahl">${geld(d.va)}</b>${ein ? ` · Einnahmen <b class="zahl gut-text">${geld(ein)}</b><br>${rest >= 0
     ? `Übrig: <b class="zahl gut-text">${geld(rest)}</b>` : `Mehr ausgegeben: <b class="zahl" style="color:var(--pruefen)">${geld(-rest)}</b>`}` : ""}${zusatz}${oeffnen ? ' <button class="knopf zweit klein" style="margin-left:6px">Öffnen</button>' : ""}`;
 }
-const FV_LEGENDE = (mitEin) => `<span class="leise fv-legende"><span><i class="fv-punkt fix"></i>Fix</span> <span><i class="fv-punkt var"></i>Variabel</span><span class="fv-legende-ein" ${mitEin ? "" : "hidden"}> <i class="fv-punkt ein"></i>Einnahmen</span></span>`;
+const FV_LEGENDE = (mitEin) => `<span class="leise fv-legende"><span><i class="fv-punkt fix"></i>Fixkosten</span> <span><i class="fv-punkt var"></i>Variable Ausgaben</span><span class="fv-legende-ein" ${mitEin ? "" : "hidden"}> <i class="fv-punkt ein"></i>Einnahmen</span></span>`;
 async function fvJahresvergleich(f) {
   const box = $("#fv-jahre"), jahrEnde = new Date().getFullYear();
   let alle, einJeJahr = new Map();
@@ -2822,7 +2822,7 @@ function fvDiagramm(daten) {
       ${hf > 0 ? `<rect class="fix" x="${x.toFixed(1)}" y="${(basis - hf).toFixed(1)}" width="${breite.toFixed(1)}" height="${hf.toFixed(1)}" rx="${hv > 0 ? 0 : 3}"/>` : ""}
       ${hv > 0 ? `<rect class="var" x="${x.toFixed(1)}" y="${(basis - hf - hv).toFixed(1)}" width="${breite.toFixed(1)}" height="${hv.toFixed(1)}" rx="3"/>` : ""}
       ${hv > 0 && hf > 0 ? `<rect class="var" x="${x.toFixed(1)}" y="${(basis - hf - Math.min(3, hv)).toFixed(1)}" width="${breite.toFixed(1)}" height="${Math.min(3, hv).toFixed(1)}"/>` : ""}
-      <title>${esc(d.label)}: Fix ${geld(d.fx)}, Variabel ${geld(d.va)}</title></g>
+      <title>${esc(d.label)}: Fixkosten ${geld(d.fx)}, variable Ausgaben ${geld(d.va)}</title></g>
       <text x="${(i * slot + slot / 2).toFixed(1)}" y="${h - 4}" text-anchor="middle">${esc(d.kurz)}</text>`;
   });
   if (mittel > 0) svg += `<line class="mittel" x1="0" x2="${b}" y1="${(h - unten - y(mittel)).toFixed(1)}" y2="${(h - unten - y(mittel)).toFixed(1)}"/>`;
@@ -2970,8 +2970,8 @@ async function fixVariabelAnsicht() {
   $("#fv-inhalt").innerHTML = `
     <div class="fv-kacheln">
       ${einnahmeIds() ? '<div class="fv-kachel fv-einkarte" id="fv-einkarte"><div class="leise">Einnahmen</div><div class="fv-wert zahl">…</div></div>' : ""}
-      <div class="fv-kachel"><div class="leise">Fix</div><div class="fv-wert zahl">${geld(fixSumme)}</div><div class="leise"><span id="fv-anteil-fix">${teil(fixSumme)} %</span>${jahr ? `<br>Ø ${geld(fixSumme / monateImZeitraum)}/Monat` : ""}</div></div>
-      <div class="fv-kachel"><div class="leise">Variabel</div><div class="fv-wert zahl">${geld(varSumme)}</div><div class="leise"><span id="fv-anteil-var">${teil(varSumme)} %</span>${jahr ? `<br>Ø ${geld(varSumme / monateImZeitraum)}/Monat` : ""}</div></div>
+      <div class="fv-kachel"><div class="leise">Fixkosten</div><div class="fv-wert zahl">${geld(fixSumme)}</div><div class="leise"><span id="fv-anteil-fix">${teil(fixSumme)} %</span>${jahr ? `<br>Ø ${geld(fixSumme / monateImZeitraum)}/Monat` : ""}</div></div>
+      <div class="fv-kachel"><div class="leise">Variable Ausgaben</div><div class="fv-wert zahl">${geld(varSumme)}</div><div class="leise"><span id="fv-anteil-var">${teil(varSumme)} %</span>${jahr ? `<br>Ø ${geld(varSumme / monateImZeitraum)}/Monat` : ""}</div></div>
     </div>
     <div id="fv-ein"></div>
     <div class="block" id="fv-monate"><h2>${jahr ? "Pro Monat" : "Letzte 12 Monate"}${FV_LEGENDE(false)}</h2>
@@ -3045,8 +3045,8 @@ async function fixVariabelAnsicht() {
     };
     const kacheln = (ein, fx, va) => `<div class="ein-vergleich">
         <div><span class="leise">Einnahmen</span><b class="zahl gut-text">+${geld(ein)}</b></div>
-        <div><span class="leise">Fix</span><b class="zahl">${geld(fx)}</b><small class="leise">${Math.round(fx / ein * 100)} %</small></div>
-        <div><span class="leise">Variabel</span><b class="zahl">${geld(va)}</b><small class="leise">${Math.round(va / ein * 100)} %</small></div>
+        <div><span class="leise">Fixkosten</span><b class="zahl">${geld(fx)}</b><small class="leise">${Math.round(fx / ein * 100)} %</small></div>
+        <div><span class="leise">Variable Ausgaben</span><b class="zahl">${geld(va)}</b><small class="leise">${Math.round(va / ein * 100)} %</small></div>
       </div>`;
     const restText = (rest, ein, zusatz = "") => rest >= 0
       ? `Bleibt übrig: <b class="zahl gut-text">${geld(rest)}</b> (${Math.round(rest / ein * 100)} %)${zusatz}`
