@@ -92,4 +92,16 @@ pruef("Nach Entfernen keine erneute Migration", not tr_sync.eingerichtet())
 pruef("Eintraege bleiben", db.q1("SELECT COUNT(*) n FROM eintraege WHERE quelle='tr'")["n"] == 2)
 s = tr_sync.login_starten("1234")
 pruef("Login ohne Einrichtung abgewiesen", s["zustand"] == "zugangsdaten_fehlen")
+
+# Ganze Zeitleiste für die Umsatzliste unter Kontostand (legt keine Einträge an)
+tr_sync.konfig_speichern({"telefon": "+49 170 7654321", "pin": "1234"})
+tr_sync._alle_umsaetze()
+pruef("Umsatzliste ohne Sitzung: Anmeldung nötig", tr_sync.umsaetze_status["zustand"] == "login_noetig")
+Z["angemeldet"].add("+491707654321")
+db.x("DELETE FROM kontoumsaetze")
+vorher = db.q1("SELECT COUNT(*) n FROM eintraege")["n"]
+tr_sync._alle_umsaetze()
+pruef("Umsatzliste: alles mit Betrag geladen", tr_sync.umsaetze_status["zustand"] == "fertig"
+      and [r["betrag"] for r in db.q("SELECT betrag FROM kontoumsaetze ORDER BY datum")] == [-23.45, -61.1])
+pruef("Umsatzliste: keine Einträge angelegt", db.q1("SELECT COUNT(*) n FROM eintraege")["n"] == vorher)
 print("ALLE TESTS OK")

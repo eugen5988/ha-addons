@@ -336,7 +336,11 @@ class Job(threading.Thread):
                     bank = bank_laden(self.bank_id)
                 if self.art in ("abruf", "nachholen"):
                     self._umsaetze(f, bank)
-                if self.art in ("abruf", "einrichten"):
+                if self.art == "umsaetze":
+                    self._alle_umsaetze(f, bank)
+                if self.art == "abruf":
+                    self._abgewaehlte_umsaetze(f, bank)
+                if self.art in ("abruf", "einrichten", "umsaetze"):
                     self._salden(f, bank)
             db.x("UPDATE banken SET zustand=?, meldung='' WHERE id=?", (f.deconstruct(including_private=True),
                                                                           self.bank_id))
@@ -418,6 +422,52 @@ class Job(threading.Thread):
         finally:
             self.meldung = fertig
 
+    def _alle_umsaetze(self, f, bank):
+        """Alles, was die Bank noch hergibt, für die Umsatzliste unter Kontostand – alle Konten in einer Anmeldung.
+        Legt keine Einträge an. Ein Konto ohne Umsatzabruf (z. B. Depot) hält die anderen nicht auf."""
+        von = date.today() - timedelta(days=_speicherzeitraum(f))
+        gelesen = neu = 0
+        fehler = []
+        for i, k in enumerate(bank["konten"], 1):
+            self.meldung = f"Lade alle Umsätze {k['name']} ({i}/{len(bank['konten'])}) …"
+            try:
+                roh = [u for t in self._freigabe(f, f.get_transactions(_sepa(k), von, date.today())) or [] if (u := _umsatz(t, k))]
+            except Abbruch:
+                raise
+            except Exception as e:  # noqa: BLE001
+                log.warning("Umsätze %s, Konto %s nicht abrufbar: %s", bank["name"], k["name"], str(e)[:200])
+                fehler.append((k["name"], e))
+                continue
+            finally:
+                self.zustand, self.tan_art = "laeuft", None
+            _referenzen(bank, roh)
+            gelesen += len(roh)
+            neu += kontostand.bank_umsaetze(self.bank_id, roh)
+        if fehler and len(fehler) == len(bank["konten"]):
+            raise fehler[-1][1]
+        self.ergebnis = {"gelesen": gelesen, "neue_umsaetze": neu, "ohne": [n for n, _ in fehler]}
+        self.meldung = _ergebnis_text(self.art, self.ergebnis)
+
+    def _abgewaehlte_umsaetze(self, f, bank):
+        """Konten, deren Umsätze nicht übernommen werden, in der Umsatzliste aktuell halten – aber nur, wenn sie dort schon
+        einmal geholt wurden, und ohne auf Freigaben zu warten."""
+        fertig = self.meldung
+        try:
+            for k in bank["konten"]:
+                if k.get("aktiv") or not kontostand.hat_umsaetze(self.bank_id, k["schluessel"]):
+                    continue
+                self.meldung = f"Lade Umsätze {k['name']} …"
+                erg = f.get_transactions(_sepa(k), date.today() - timedelta(days=30), date.today())
+                if isinstance(erg, _need_tan_klasse()):
+                    break
+                roh = [u for t in erg or [] if (u := _umsatz(t, k))]
+                _referenzen(bank, roh)
+                kontostand.bank_umsaetze(self.bank_id, roh)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Umsätze abgewählter Konten von %s nicht abrufbar: %s", bank["name"], str(e)[:200])
+        finally:
+            self.meldung = fertig
+
     def _umsaetze(self, f, bank):
         konten = [k for k in bank["konten"] if k.get("aktiv")]
         if not konten:
@@ -447,6 +497,8 @@ class Job(threading.Thread):
         else:
             self.ergebnis = _laufend_speichern(bank, roh, von)
             db.x("UPDATE banken SET letzter_abruf=? WHERE id=?", (db.jetzt_iso(), self.bank_id))
+        kontostand.bank_umsaetze(self.bank_id, [u for u in roh if u.get("ref")])
+        if self.art == "abruf":
             if nach_abruf:
                 try:
                     nach_abruf(self.ergebnis.get("ids", []))
@@ -460,6 +512,21 @@ SEPA = namedtuple("SEPAAccount", "iban bic accountnumber subaccount blz")
 
 def _sepa(k):
     return SEPA(k["iban"], k["bic"], k["accountnumber"], k["subaccount"], k["blz"])
+
+
+def _speicherzeitraum(f):
+    """Wie viele Tage die Bank Umsätze vorhält, laut ihren Parametern (HIKAZS bzw. HICAZS); sonst ein Jahr."""
+    tage = []
+    try:
+        for s in f.bpd.find_segments("HIKAZS"):  # kennt python-fints nicht, daher der rohe letzte Block „Tage:J:N“
+            block = (getattr(s, "_additional_data", None) or [None])[-1]
+            if isinstance(block, list) and str(block[0]).isdigit():
+                tage.append(int(block[0]))
+        for s in [] if tage else f.bpd.find_segments("HICAZS"):
+            tage.append(int(s.parameter.storage_duration))
+    except Exception:  # noqa: BLE001
+        log.debug("Speicherzeitraum nicht lesbar", exc_info=True)
+    return min(max(tage), 3650) if tage and max(tage) > 0 else 365
 
 
 def job_starten(bank_id, art, pin=None, von=None, bis=None, nur_einnahmen=False):
@@ -963,6 +1030,9 @@ def _tag_de(iso):
 
 
 def _ergebnis_text(art, e):
+    if art == "umsaetze":
+        t = f"{e['gelesen']} Umsätze geladen, davon {e['neue_umsaetze']} neu"
+        return t + (f". Ohne Umsatzabruf: {', '.join(e['ohne'])}" if e["ohne"] else "")
     if art == "nachholen" and e.get("nur_einnahmen"):
         t = (f"{e['neu']} Gutschriften zur Durchsicht bereit: {e['einnahme']} erkannte Einnahmen, "
              f"{e['weitere_gutschriften']} weitere. Die Bank lieferte {e['gelesen']} Umsätze, davon "

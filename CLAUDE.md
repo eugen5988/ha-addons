@@ -39,7 +39,9 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - `fints_sync.py` – DKB, comdirect, andere über python-fints (Jobs mit TAN/App-Freigabe, Nachholen)
 - `kontostand.py` – Kontostände (`kontostaende`, je Tag ein Wert in `kontostand_verlauf`): `fints_sync.Job._salden` und
   `tr_sync._guthaben` holen sie in der Sitzung des Umsatzabrufs, Fehler dort nie weiterreichen; verlangt die Bank eine TAN,
-  Einstellung `saldo_tan_<bank>`. Alle Konten des Zugangs, auch nicht übernommene; Summe in `/api/meta`. Nicht in die Diagnose-Datei
+  Einstellung `saldo_tan_<bank>`. Alle Konten des Zugangs, auch nicht übernommene; Summe in `/api/meta`. Nicht in die Diagnose-Datei.
+  Umsatzliste je Konto in `kontoumsaetze` (`ref` = `eintraege.quelle_ref`), nie in Auswertungen; Vollabruf `Job._alle_umsaetze`
+  (`art: umsaetze`, Tage aus `_speicherzeitraum`) bzw. `tr_sync.alle_umsaetze_starten`; Seite `kontoUmsaetze` in `app.js`
 - `csv_import.py` – CSV-Exporte (Banking4, DKB, comdirect …) für „Altbestand nachholen“ aus Datei
   (`POST /api/banken/{id}/csv` → `fints_sync.csv_nachholen` → Durchsicht); Duplikate auch gegen Bank-Einträge des Kontos
   und bei PayPal/Klarna & Co. mit ±14 Tagen. Gleicher Tag und Betrag wird nur ausgelassen, wenn der Inhalt passt

@@ -4,7 +4,7 @@ import json
 import os
 import sys
 import tempfile
-from datetime import date
+from datetime import date, timedelta
 
 T = tempfile.mkdtemp(prefix="ausgaben_test_")
 json.dump({"ki_aktiv": False, "pytr_verzeichnis": T, "zugriffs_token": "test"}, open(T + "/opt.json", "w"))
@@ -12,7 +12,8 @@ os.environ.update(AUSGABEN_DB=T + "/t.db", AUSGABEN_OPTIONEN=T + "/opt.json", AU
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ausgaben"))
 
 from fastapi.testclient import TestClient  # noqa: E402
-from mt940.models import Balance  # noqa: E402
+from fints.parser import FinTS3Parser  # noqa: E402
+from mt940.models import Amount, Balance  # noqa: E402
 from app import db, diagnose, fints_sync, kontostand, tr_sync  # noqa: E402
 from app.main import app  # noqa: E402
 
@@ -35,6 +36,8 @@ class Bank:
     NeedTANResponse = TAN
     salden, abfragen, logins, umsatz_ok = {}, [], 0, True
 
+    bpd = FinTS3Parser().parse_message(b"HIKAZS:23:7:4+20+1+1+450:J:N'")  # Bank hält 450 Tage vor
+
     def __init__(self, *a, **kw):
         pass
 
@@ -48,8 +51,14 @@ class Bank:
     def get_current_tan_mechanism(self):
         return "940"
 
+    umsaetze, zeitraeume = {}, []
+
     def get_transactions(self, konto, von, bis):
-        return []
+        Bank.zeitraeume.append((konto.iban, (bis - von).days))
+        r = Bank.umsaetze.get(konto.iban, [])
+        if isinstance(r, Exception):
+            raise r
+        return r
 
     def get_balance(self, konto):
         Bank.abfragen.append(konto.iban)
@@ -66,9 +75,14 @@ def balance(status, betrag, waehrung="EUR"):
     return Balance(status, betrag, date(2026, 12, 24), currency=waehrung)
 
 
-def abruf(bid):
-    Bank.abfragen, Bank.logins = [], 0
-    job = fints_sync.Job(bid, "abruf")
+def umsatz(tag, betrag, name, zweck=""):
+    return {"amount": Amount(str(abs(betrag)), "C" if betrag > 0 else "D", "EUR"), "date": tag, "applicant_name": name,
+            "purpose": zweck, "posting_text": "Überweisung"}
+
+
+def abruf(bid, art="abruf"):
+    Bank.abfragen, Bank.logins, Bank.zeitraeume = [], 0, []
+    job = fints_sync.Job(bid, art)
     job.run()
     return job
 
@@ -127,6 +141,38 @@ with TestClient(app) as c:
     pruef("Freigabe nötig: danach nicht mehr fragen", Bank.abfragen == [])
     pruef("Grund wird genannt", "Freigabe" in c.get("/api/kontostand", headers=H).json()["konten"][2]["grund"])
 
+    # Alle Umsätze eines Kontos
+    lesen = lambda kid: c.get(f"/api/kontostand/{kid}/umsaetze", headers=H).json()["umsaetze"]  # noqa: E731
+    heute = date.today()
+    alt = heute - timedelta(days=300)
+    Bank.umsaetze = {IBANS[0]: [umsatz(alt, -20, "Laden Alt"), umsatz(alt, 1500, "Arbeitgeber", "Lohn")],
+                     IBANS[1]: [umsatz(alt, 50, "Eigenes Konto", "Umbuchung")], IBANS[2]: RuntimeError("kein Umsatzabruf")}
+    vorher = db.q1("SELECT COUNT(*) n FROM eintraege")["n"]
+    job = abruf(bid, "umsaetze")
+    pruef("Alle Konten in einer Anmeldung", Bank.logins == 1 and [z[0] for z in Bank.zeitraeume] == IBANS)
+    pruef("So weit zurück, wie die Bank vorhält", {z[1] for z in Bank.zeitraeume} == {450})
+    pruef("Konto ohne Umsatzabruf hält die anderen nicht auf", job.zustand == "fertig" and "3 Umsätze" in job.meldung and "0003" in job.meldung)
+    pruef("Auch Gutschriften, Vorzeichen wie auf dem Konto", sorted(u["betrag"] for u in lesen(k1)) == [-20, 1500])
+    pruef("Konten getrennt", [u["name"] for u in lesen(k2)] == ["Eigenes Konto"])
+    pruef("Keine Einträge angelegt", db.q1("SELECT COUNT(*) n FROM eintraege")["n"] == vorher)
+    abruf(bid, "umsaetze")
+    pruef("Zweiter Abruf: nichts doppelt", len(lesen(k1)) == 2)
+
+    Bank.umsaetze[IBANS[0]] = [umsatz(heute, -12.5, "Laden Neu")]
+    Bank.umsaetze[IBANS[1]] = [umsatz(heute, 5, "Zinsen")]
+    Bank.umsaetze[IBANS[2]] = []
+    abruf(bid)
+    neu = lesen(k1)[0]
+    pruef("Laufender Abruf ergänzt die Liste, mit Eintrag", len(lesen(k1)) == 3 and neu["name"] == "Laden Neu" and neu["eintrag"])
+    pruef("Eintrag dazu lesbar", c.get(f"/api/eintraege/{neu['eintrag']}", headers=H).json()["betrag"] == 12.5)
+    pruef("Abgewähltes Konto bleibt aktuell, ohne Einträge", lesen(k2)[0]["name"] == "Zinsen" and not lesen(k2)[0]["eintrag"])
+    pruef("Unbekanntes Konto: 404", c.get("/api/kontostand/999/umsaetze", headers=H).status_code == 404)
+    pruef("Speicherzeitraum unbekannt: ein Jahr", fints_sync._speicherzeitraum(object()) == 365)
+    alle_fehler = dict.fromkeys(IBANS, RuntimeError("nein"))
+    Bank.umsaetze = alle_fehler
+    pruef("Kein Konto lesbar: Fehler", abruf(bid, "umsaetze").zustand == "fehler")
+    Bank.umsaetze = {}
+
     # Trade Republic
     class TR:
         def __init__(self, antwort):
@@ -157,15 +203,25 @@ with TestClient(app) as c:
     pruef("Trade Republic zählt mit", d["konten"][0]["bank"] == "Trade Republic" and d["summe"] == 999.5)
     pruef("Fehler beim Guthaben stört den Abruf nicht", asyncio.run(tr_sync._timeline(TR(RuntimeError("weg")), None)) == [])
 
+    def ereignis(i, wert, zustand="EXECUTED"):
+        return {"id": i, "timestamp": "2026-12-01T10:00:00.000+0000", "title": f"Titel {i}", "subtitle": "Kauf", "status": zustand,
+                "amount": {"value": wert, "currency": "EUR"}}
+
+    kontostand.tr_umsaetze([ereignis("a", -10), ereignis("b", 3), ereignis("c", 0), {"id": "d", "timestamp": "2026-12-01T10:00:00Z"}], tr_sync.ABBRUCH_STATUS)
+    tr_id = d["konten"][0]["id"]
+    pruef("TR: Ereignisse mit Betrag", sorted(u["betrag"] for u in lesen(tr_id)) == [-10, 3])
+    kontostand.tr_umsaetze([ereignis("a", -10, "CANCELED")], tr_sync.ABBRUCH_STATUS)
+    pruef("TR: Abgebrochenes verschwindet", [u["betrag"] for u in lesen(tr_id)] == [3])
+
     kontostand.merken("bank1:usd", "Dollar", 5000, "USD", None, bid)
     pruef("Fremdwährung nicht in der Euro-Summe", c.get("/api/kontostand", headers=H).json()["summe"] == 999.5)
     c.put("/api/einstellungen", headers=H, json={"kontostand_uebersicht": False})
     pruef("In der Übersicht abschaltbar", c.get("/api/meta", headers=H).json()["kontostand"]["uebersicht"] is False)
     pruef("Ohne Token kein Zugriff", c.get("/api/kontostand").status_code == 401)
-    pruef("Kontostände nicht in der Diagnose-Datei", "kontostaende" not in c.post("/api/diagnose", headers=H, json={}).text)
+    pruef("Kontostände nicht in der Diagnose-Datei", not any(w in c.post("/api/diagnose", headers=H, json={}).text for w in ("kontostaende", "Arbeitgeber")))
 
     c.delete("/api/tr", headers=H)
     fints_sync.bank_loeschen(bid)
     pruef("Zugänge entfernt: Stände und Verlauf weg", c.get("/api/kontostand", headers=H).json()["konten"] == []
-          and db.q1("SELECT (SELECT COUNT(*) FROM kontostaende) + (SELECT COUNT(*) FROM kontostand_verlauf) n")["n"] == 0)
+          and db.q1("SELECT (SELECT COUNT(*) FROM kontostaende) + (SELECT COUNT(*) FROM kontostand_verlauf) + (SELECT COUNT(*) FROM kontoumsaetze) n")["n"] == 0)
 print("Alle Kontostand-Tests bestanden")

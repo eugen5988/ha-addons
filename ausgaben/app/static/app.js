@@ -3218,11 +3218,12 @@ async function kontostandAnsicht() {
     ${banken.map((b) => `<div class="abschnitt">${esc(b)}</div><div class="mehr-liste">${d.konten.filter((k) => k.bank === b).map(zeile).join("")}</div>`).join("")}
     <div class="knopfreihe"><button class="knopf zweit" id="ks-abrufen">Jetzt abrufen</button></div>
     ${checkZeile("ks-uebersicht", d.uebersicht, "<b>In der Übersicht zeigen</b> – Summe aller Konten unter den Ausgaben")}
-    <p class="leise" style="font-size:13px;margin:12px 4px">Der Kontostand kommt bei jedem Abruf der Umsätze mit. Bei Trade Republic ist es das Guthaben ohne Wertpapiere. Antippen eines Kontos ändert den Namen oder nimmt es aus der Summe.</p>`);
+    <p class="leise" style="font-size:13px;margin:12px 4px">Der Kontostand kommt bei jedem Abruf der Umsätze mit. Bei Trade Republic ist es das Guthaben ohne Wertpapiere. Antippen eines Kontos zeigt seine Umsätze.</p>`);
   if (vonUebersicht) {
     $("#zurueck").onclick = () => tabWechseln("uebersicht");
     $$(".tabs [data-tab]").forEach((b) => b.classList.toggle("aktiv", b.dataset.tab === "uebersicht"));
-  } else S.unterseiteAktiv = kontostandAnsicht;
+  }
+  S.unterseiteAktiv = kontostandAnsicht;
   if (!d.konten.length) return;
   $("#ks-abrufen").onclick = async (ev) => {
     const b = ev.currentTarget;
@@ -3233,16 +3234,113 @@ async function kontostandAnsicht() {
     await api("einstellungen", { method: "PUT", body: { kontostand_uebersicht: ev.target.checked } });
     await metaLaden(); toast("Gesichert");
   };
-  $$("[data-ks]").forEach((b) => (b.onclick = () => kontostandBearbeiten(d.konten.find((k) => k.id === +b.dataset.ks))));
+  $$("[data-ks]").forEach((b) => (b.onclick = () => { S.ku = null; kontoUmsaetze(+b.dataset.ks); }));
 }
-function kontostandBearbeiten(k) {
+// Alle Buchungen eines Kontos – nur zum Nachsehen, sie zählen in keiner Auswertung.
+const KU_SEITE = 200;
+async function kontoUmsaetze(kid) {
+  const nr = ansichtNr;
+  const [liste, d] = await Promise.all([api("kontostand"), api(`kontostand/${kid}/umsaetze`)]);
+  if (nr !== ansichtNr) return; // inzwischen woanders hin
+  const k = liste.konten.find((x) => x.id === kid);
+  if (!k) { kontostandAnsicht(); return; }
+  const U = (S.ku ??= { q: "", zeigen: KU_SEITE });
+  const alle = d.umsaetze, titel = k.eigener_name || k.name;
+  const name = (u) => u.name || u.zweck.slice(0, 60) || u.art || "Umsatz";
+  const betrag = (u) => `<span class="wert zahl ${u.betrag > 0 ? "gut" : ""}">${u.betrag > 0 ? "+" : ""}${geld(u.betrag, u.waehrung)}</span>`;
+  const seit = alle.length ? ausIso(alle.at(-1).datum).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }) : "";
+  unterseite(titel, `
+    <div class="block ks-gesamt"><div class="leise">${esc(k.bank)}${k.eigener_name ? ` · ${esc(k.name)}` : ""}</div>
+      <div class="fv-wert zahl${k.betrag < 0 ? " ks-minus" : ""}">${geld(k.betrag, k.waehrung)}</div>
+      <div class="leise">${alle.length ? `${alle.length.toLocaleString("de-DE")} ${alle.length === 1 ? "Umsatz" : "Umsätze"} seit ${seit}` : "Noch keine Umsätze geladen"}</div></div>
+    <div class="knopfreihe"><button class="knopf ${alle.length ? "zweit" : ""}" id="ku-laden">Alle abrufen</button><button class="knopf zweit" id="ku-bearbeiten">Bearbeiten</button></div>
+    ${alle.length ? "" : `<p class="leise" style="font-size:13px;margin:12px 4px">${d.bank_id ? "Holt für alle Konten dieser Bank, was sie noch bereithält. Dafür kann je Konto eine Freigabe in der Banking-App nötig sein." : "Holt die ganze Zeitleiste von Trade Republic, auch Käufe und Zinsen."} Die Umsätze sind nur zum Nachsehen, deine Ausgaben ändern sich dadurch nicht.</p>`}
+    <div id="ku-liste"></div>`);
+  $("#zurueck").onclick = () => kontostandAnsicht();
+  S.unterseiteAktiv = () => kontoUmsaetze(kid);
+  $("#ku-bearbeiten").onclick = () => kontostandBearbeiten(k, () => kontoUmsaetze(kid));
+  $("#ku-laden").onclick = async (ev) => {
+    const neu = () => kontoUmsaetze(kid);
+    if (!d.bank_id) { trUmsaetzeLaden(ev.currentTarget, neu); return; }
+    const b = (await api("banken")).banken.find((x) => x.id === d.bank_id);
+    auftragStarten(d.bank_id, { art: "umsaetze" }, neu, b?.pin_gespeichert);
+  };
+  if (!alle.length) return;
+  $(".kopf").insertAdjacentHTML("beforeend", `<div class="suchfeld"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--leise)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="ku-q" type="search" placeholder="Suchen: Name, Zweck, 22€, März 2024" value="${esc(U.q)}" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Umsätze durchsuchen">
+    <button type="button" class="such-weg" id="ku-weg" aria-label="Suche löschen" ${U.q ? "" : "hidden"}>✕</button></div>`);
+  const box = $("#ku-liste");
+  const zeile = (u) => {
+    const e = u.eintrag ? kat(u.kategorie_id) : null, zeit = u.datum.slice(11, 16);
+    const unter = [e?.name, zeit, u.name ? u.zweck : "", u.name || u.zweck ? u.art : ""].filter(Boolean).join(" · ");
+    return `<button class="eintrag" data-u="${esc(u.ref)}"><span class="ic" style="${icFarbe(e?.farbe || "#9AA3AE")}">${esc(e?.icon || (u.betrag > 0 ? "↓" : "↑"))}</span>
+      <span style="min-width:0"><span class="titel"><span class="titel-text">${esc(name(u))}</span></span><span class="unter">${esc(unter)}</span></span>${betrag(u)}</button>`;
+  };
+  const zeichnen = () => {
+    const such = U.q.trim() ? sucheZerlegen(U.q) : null;
+    const treffer = such ? alle.filter((u) => suchePasst(such, { tag: u.datum.slice(0, 10), titel: name(u), betrag: Math.abs(u.betrag),
+      text: [name(u), u.zweck, u.art, u.iban, u.bezeichnung, kat(u.kategorie_id)?.name].join(" ") })) : alle;
+    const tage = [];
+    for (const u of treffer.slice(0, U.zeigen)) {
+      const t = u.datum.slice(0, 10);
+      if (tage.at(-1)?.t !== t) tage.push({ t, l: [] });
+      tage.at(-1).l.push(u);
+    }
+    const summe = (f) => treffer.filter((u) => u.waehrung === "EUR" && f(u.betrag)).reduce((s, u) => s + u.betrag, 0);
+    const ein = summe((b) => b > 0), aus = summe((b) => b < 0);
+    box.innerHTML = (such ? `<div class="summenzeile"><span>${treffer.length} von ${alle.length} Umsätzen</span><span class="zahl">${[ein ? `<span class="gut-text">+${geld(ein)}</span>` : "", aus ? geld(aus) : ""].filter(Boolean).join(" · ")}</span></div>` : "")
+      + (treffer.length ? tage.map((g) => `<div class="tag-kopf"><span>${tagLabel(g.t)}</span></div><div class="liste">${g.l.map(zeile).join("")}</div>`).join("") : '<div class="leer">Kein Umsatz passt zu dieser Suche.</div>')
+      + (treffer.length > U.zeigen ? `<div class="knopfreihe"><button class="knopf zweit" id="ku-mehr">Weitere anzeigen (${(treffer.length - U.zeigen).toLocaleString("de-DE")})</button></div>` : "");
+  };
+  zeichnen();
+  box.onclick = (ev) => {
+    const b = ev.target.closest("button");
+    if (b?.id === "ku-mehr") { U.zeigen += KU_SEITE; zeichnen(); }
+    else if (b?.dataset.u) kontoUmsatzZeigen(alle.find((u) => u.ref === b.dataset.u), name, betrag);
+  };
+  const feld = $("#ku-q"), weg = $("#ku-weg");
+  let timer;
+  const suchen = () => { clearTimeout(timer); if (feld.value === U.q) return; U.q = feld.value; U.zeigen = KU_SEITE; zeichnen(); window.scrollTo(0, 0); };
+  feld.oninput = () => { weg.hidden = !feld.value; clearTimeout(timer); timer = setTimeout(suchen, 200); };
+  feld.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { suchen(); feld.blur(); } });
+  weg.addEventListener("pointerdown", (ev) => { ev.preventDefault(); feld.value = ""; weg.hidden = true; suchen(); feld.focus(); });
+}
+function kontoUmsatzZeigen(u, name, betrag) {
+  const e = u.eintrag ? kat(u.kategorie_id) : null, zeit = u.datum.slice(11, 16);
+  const feld = (t, w) => w ? `<div class="ku-feld"><small class="leise">${t}</small><div>${esc(w)}</div></div>` : "";
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Schließen</button><h3>Umsatz</h3><span style="width:60px"></span></div>
+    <div class="ku-kopf"><b>${esc(name(u))}</b>${betrag(u)}</div>
+    <div class="block ku-felder">${feld("Datum", tagLabel(u.datum) + (zeit ? `, ${zeit} Uhr` : ""))}${feld("Verwendungszweck", u.zweck)}${feld("Art", u.art)}${feld("IBAN", u.iban.replace(/(.{4})(?=.)/g, "$1 "))}${feld("Als Eintrag erfasst", u.eintrag ? [e?.name, u.bezeichnung].filter(Boolean).join(" · ") : "")}</div>
+    ${u.eintrag ? '<div class="knopfreihe"><button class="knopf zweit" id="ku-eintrag">Eintrag öffnen</button></div>' : ""}`);
+  $("#ku-eintrag")?.addEventListener("click", async () => {
+    try { const x = await api(`eintraege/${u.eintrag}`); sheetSchliessen(); erfassen(x); } catch (err) { toast(err.message); }
+  });
+}
+// Trade Republic: ganze Zeitleiste im Hintergrund holen und den Stand am Knopf zeigen
+async function trUmsaetzeLaden(knopf, fertig) {
+  knopf.disabled = true; knopf.textContent = "Wird geladen …";
+  try {
+    let r = await api("tr/umsaetze", { method: "POST" });
+    while (r.zustand === "laeuft") {
+      knopf.textContent = r.gelesen ? `${r.gelesen.toLocaleString("de-DE")} geladen …` : "Wird geladen …";
+      await new Promise((ok) => setTimeout(ok, 1500));
+      if (!knopf.isConnected) return; // Seite verlassen; der Abruf läuft auf dem Server weiter
+      try { r = await api("tr/umsaetze"); } catch (_) { /* weiter versuchen */ }
+    }
+    toast(r.meldung);
+    if (r.zustand === "login_noetig") trAnmelden("", null);
+    else if (r.zustand === "fertig") { await fertig(); return; }
+  } catch (err) { toast(err.message); }
+  knopf.disabled = false; knopf.textContent = "Alle abrufen";
+}
+function kontostandBearbeiten(k, danach) {
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Konto</h3><button class="fett" id="ok">Sichern</button></div>
     <label class="feld"><span>Name</span><input id="ks-name" value="${esc(k.eigener_name)}" placeholder="${esc(k.name)}" maxlength="60"></label>
     ${checkZeile("ks-zaehlt", k.zaehlt, "<b>In die Summe einrechnen</b>")}`);
   $("#ok").onclick = async () => {
     try {
       await api(`kontostand/${k.id}`, { method: "PUT", body: { eigener_name: $("#ks-name").value, zaehlt: $("#ks-zaehlt").checked } });
-      await metaLaden(); sheetSchliessen(); kontostandAnsicht();
+      await metaLaden(); sheetSchliessen(); danach();
     } catch (e) { toast(e.message); }
   };
 }
@@ -4658,7 +4756,7 @@ ziehenAktivieren();
 ["gesturestart", "gesturechange", "gestureend"].forEach((t) => document.addEventListener(t, (ev) => ev.preventDefault(), { passive: false }));
 document.addEventListener("touchmove", (ev) => { if (ev.touches.length > 1) ev.preventDefault(); }, { passive: false });
 
-const ANSICHTEN = { uebersicht, eintraege: eintraegeAnsicht, verlauf: verlaufAnsicht, mehr: mehrAnsicht, pruefen: pruefenAnsicht, kontostand: () => kontostandAnsicht() };
+const ANSICHTEN = { uebersicht, eintraege: eintraegeAnsicht, verlauf: verlaufAnsicht, mehr: mehrAnsicht, pruefen: pruefenAnsicht, kontostand: () => (S.unterseiteAktiv || kontostandAnsicht)() };
 const OHNE_DATEN = "Offline und noch keine gespeicherten Daten auf diesem Gerät. Öffne die App einmal mit Verbindung.";
 let ansichtNr = 0; // jede neue Ansicht zaehlt hoch; Fehler veralteter Ansichten werden nicht mehr angezeigt
 function tabWechseln(tab, neuBeginnen = false) {
