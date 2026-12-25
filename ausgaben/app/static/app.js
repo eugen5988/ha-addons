@@ -2440,11 +2440,12 @@ function updateWarten(alt, neu) {
 // Scrollposition wie in iOS: Wer eine Unterseite öffnet und zurückgeht, landet wieder an derselben Stelle.
 // Jede Seite hat einen Schlüssel (Tab-Wurzel „tab:…“ oder den Titel der Unterseite). Beim Öffnen wird die
 // verlassene Seite mit ihrer Position gemerkt; steht die Zielseite schon im Stapel, ist es ein „Zurück“.
-const SEITEN = { aktuell: null, stapel: [] };
+const SEITEN = { aktuell: null, stapel: [], zurueck: false }; // zurueck: letzter Wechsel führte zu einer früheren Seite
 function seiteBetreten(schluessel) {
   if (schluessel === SEITEN.aktuell) return null; // dieselbe Seite neu gezeichnet: Position nicht anfassen
   const i = SEITEN.stapel.findIndex((x) => x.schluessel === schluessel);
   SEITEN.aktuell = schluessel;
+  SEITEN.zurueck = i >= 0;
   if (i >= 0) { const y = SEITEN.stapel[i].y; SEITEN.stapel.length = i; return y; }
   if (SEITEN.stapel.length > 20) SEITEN.stapel.shift();
   return 0;
@@ -2514,8 +2515,10 @@ function unterseite(titel, html) {
   scrollSetzen(y);
   if (y === 0 && SEITEN.stapel.length) hereinschieben();
 }
-// Neue Seite schiebt sich von rechts herein (wie ein „Push“ in iOS)
+// Neue Seite schiebt sich von rechts herein (wie ein „Push“ in iOS) – nicht beim Zurück, das hat seine eigene Animation
+// (die Position allein sagt es nicht: 0 heißt „neu“ oder „zurück zu einer Seite, die ganz oben stand“)
 function hereinschieben() {
+  if (SEITEN.zurueck || zurueckLaeuft) return;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   ansicht.classList.remove("schiebt-rein");
   void ansicht.offsetWidth; // Animation neu starten
