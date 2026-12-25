@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.62.1
+
+- „Mein Anteil“ gilt jetzt standardmäßig nur für den einen Eintrag. Für künftige Einträge den Haken „Ab jetzt für alle Einträge …“ setzen; nur dann steht er unter Mehr → Eigenanteile
+- Der Haken lässt sich auch nachträglich setzen, ohne den Anteil zu ändern
+
 ## 1.62.0
 
 - Neu: Eine Kachel im Dashboard kann direkt eine Seite der App öffnen, z. B. „Prüfen“: an die Adresse `?ansicht=pruefen` anhängen (siehe Dokumentation)
