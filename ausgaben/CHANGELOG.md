@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.61.1
+
+- Behoben: Beim Zurückgehen zuckte die Seite, wenn sie vorher ganz oben stand (sie schob sich ein zweites Mal herein)
+
 ## 1.61.0
 
 - Kontostand: Antippen eines Kontos zeigt alle seine Umsätze, auch Überweisungen zwischen eigenen Konten und Gutschriften, mit Suche und Details zu jeder Buchung
