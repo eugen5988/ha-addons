@@ -98,6 +98,7 @@ button { cursor: pointer; }
   background: var(--flaeche-2); gap: 2px; }
 .band button { border: 0; padding: 0; min-width: 3px; transition: flex-grow .35s ease, opacity .2s; }
 .band.gewaehlt button:not(.aktiv) { opacity: .28; }
+.katzeile.blass > * { opacity: .28; filter: grayscale(1); }
 @media (prefers-reduced-motion: reduce) { .band button { transition: none; } }
 
 /* ---------- Karten & Listen ---------- */

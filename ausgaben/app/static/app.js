@@ -725,8 +725,10 @@ async function uebersicht() {
   // Nur die größten Kategorien zeigen, den Rest per Knopf aufklappen (bei nur einer weiteren lohnt sich das nicht)
   const KAT_KURZ = 5;
   const katKuerzen = kats.kategorien.length > KAT_KURZ + 1;
+  // Im Band gewählt: die anderen Zeilen verblassen wie ihre Balken; die gewählte bleibt auch eingeklappt sichtbar
+  const katGewaehlt = (id) => !!S.bandAuswahl && String(id) === String(S.bandAuswahl);
   const katListe = kats.kategorien.map((k, i) => `
-    <button class="katzeile${katKuerzen && i >= KAT_KURZ ? " kat-mehr" : ""}" data-k="${k.id ?? ""}" ${katKuerzen && i >= KAT_KURZ && !S.katAlle ? "hidden" : ""}>
+    <button class="katzeile${katKuerzen && i >= KAT_KURZ && !katGewaehlt(k.id) ? " kat-mehr" : ""}${S.bandAuswahl && !katGewaehlt(k.id) ? " blass" : ""}" data-k="${k.id ?? ""}" ${katKuerzen && i >= KAT_KURZ && !S.katAlle && !katGewaehlt(k.id) ? "hidden" : ""}>
       <span class="ic" style="${icFarbe(k.farbe)}">${esc(k.icon)}</span>
       <span><span class="name">${esc(k.name)}</span><span class="balken"><i style="width:${Math.max(1, k.anteil)}%;background:${k.farbe}"></i></span></span>
       <span class="wert zahl">${geld(k.summe)}<small>${k.anteil.toLocaleString("de-DE")} %, ${k.anzahl}×</small></span>
