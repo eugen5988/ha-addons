@@ -68,6 +68,9 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - Markieren: `S.auswahl` + `auswahlStarten/auswahlZeigen` in `app.js` (Leiste `#auswahl-leiste`, `body.markieren`);
   `POST /api/eintraege/loeschen` (`ids` oder `filter`+`ausser`, Antwort `papierkorb`), `/api/eintraege/wiederherstellen`,
   `/api/eintraege/bezeichnung` (Name, optional `merken` → Regel je Händler, Rückgängig per `vorher`)
+- Zielseite beim Öffnen: `zielseite()` in `app.js` (`#pruefen` oder `?ansicht=pruefen`, im HA-Panel aus der Adresse des
+  Elternfensters gelesen, weil HA nichts an das Add-on weiterreicht)
+- Konto löschen: `main._konto_loeschpruefung` (Sperren, Ziele), Einträge wandern immer auf ein anderes Konto
 - `next_import.py`, `export.py`, `auswertung.py`, `waehrung.py`, `einstellungen.py`
 - `static/` – Web-App ohne Build-Schritt (`index.html`, `app.js`, `app.css`, Symbole)
 - Zwei Layouts (Mehr → Design): „Klassisch“ = nur `app.css`, „iOS“ = zusätzlich `ios.css`, das ausschließlich unter `html.ios`
@@ -129,6 +132,7 @@ python tests/test_monatsbericht.py
 python tests/test_sprache.py
 python tests/test_design.py
 python tests/test_kontostand.py
+python tests/test_konten.py
 node tests/test_gesprochen.js
 node tests/test_suche_app.js
 python tests/test_whatsapp_archiv.py

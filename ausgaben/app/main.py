@@ -392,7 +392,7 @@ def eintrag_anlegen(d: dict = Body(...)):
         "konto_id, quelle, quelle_ref, pruefen, kategorisiert_durch, erstellt, geaendert) "
         "VALUES (?,?,?,?,?,?,?,?,?,'manuell',?,?,'nutzer',?,?)",
         (d["datum"], d["betrag"], d["waehrung"], d["kurs"], d["betrag_eur"], d.get("kategorie_id"),
-         d.get("bezeichnung", ""), d.get("notiz", ""), d.get("konto_id") or db.konto_id("Bargeld"),
+         d.get("bezeichnung", ""), d.get("notiz", ""), _konto_vorhanden(d.get("konto_id")),
          ("app:" + ref) if ref else None, 1 if roh.get("pruefen") else 0, jetzt, jetzt))
     _anteil_uebernehmen(eid, anteil, roh)
     _offen_setzen(eid, roh)
@@ -689,10 +689,18 @@ def eintraege_wiederherstellen(d: dict = Body(...)):
     """Rückgängig für /api/eintraege/loeschen: dieselben Zeilen mit denselben IDs wieder einfügen."""
     spalten = {r["name"] for r in db.q("PRAGMA table_info(eintraege)")}
     zeilen = [{k: v for k, v in e.items() if k in spalten} for e in d.get("eintraege") or [] if isinstance(e, dict) and e.get("id")]
+    for e in zeilen:
+        if e.get("konto_id"):
+            e["konto_id"] = _konto_vorhanden(e["konto_id"])
 
     def ausfuehren(c):
         n = 0
         for e in zeilen:
+            da = c.execute("SELECT erstellt, betrag, quelle_ref FROM eintraege WHERE id=?", (e["id"],)).fetchone()
+            if da and tuple(da) == (e.get("erstellt"), e.get("betrag"), e.get("quelle_ref")):
+                continue  # schon wiederhergestellt
+            if da:  # SQLite hat die Nummer inzwischen einem neuen Eintrag gegeben
+                e = {k: v for k, v in e.items() if k != "id"}
             namen = list(e)
             n += c.execute(f"INSERT OR IGNORE INTO eintraege({','.join(namen)}) VALUES ({','.join('?' * len(namen))})",
                            [e[k] for k in namen]).rowcount
@@ -832,6 +840,54 @@ def konto_aendern(kid: int, d: dict = Body(...)):
             db.x("UPDATE konten SET logo_stand=NULL WHERE id=?", (kid,))
         logos.aktualisieren(erzwingen=bool(d.get("logo_neu")), nur_id=kid)  # direkt, damit die Antwort das Logo schon hat
     return db.q1("SELECT * FROM konten WHERE id=?", (kid,))
+
+
+def _konto_loeschpruefung(kid):
+    """Was am Konto hängt: Anzahl Einträge, mögliche Ziele zum Verschieben und ggf. der Grund, warum es bleiben muss."""
+    k = db.q1("SELECT * FROM konten WHERE id=?", (kid,))
+    if not k:
+        raise HTTPException(404, "Konto nicht gefunden")
+    n = db.q1("SELECT COUNT(*) n FROM eintraege WHERE konto_id=?", (kid,))["n"]
+    sperre = ""
+    if k["typ"] == "auto_tr":
+        sperre = "Trade Republic lässt sich nur archivieren – neue Umsätze brauchen dieses Konto."
+    elif db.q1("SELECT 1 FROM banken WHERE konto_id=?", (kid,)):
+        sperre = "Dieses Konto gehört zu einer verbundenen Bank. Zuerst unter Mehr → Banken die Bank entfernen."
+    elif k["typ"] == "manuell" and not k["archiviert"] and \
+            not db.q1("SELECT 1 FROM konten WHERE typ='manuell' AND archiviert=0 AND id<>?", (kid,)):
+        sperre = "Mindestens ein manuelles Konto muss bleiben, z. B. für Bargeld."
+    # Abgerufene Umsätze nie auf ein anderes automatisches Konto: Dessen Abruf richtet sich nach seinem neuesten Umsatz
+    abgerufen = db.q1("SELECT 1 FROM eintraege WHERE konto_id=? AND quelle IN ('bank','tr') LIMIT 1", (kid,))
+    ziele = db.q("SELECT id, name, icon FROM konten WHERE id<>? AND archiviert=0" + (" AND typ='manuell'" if abgerufen else "")
+                 + " ORDER BY id", (kid,))
+    return {"eintraege": n, "sperre": sperre, "ziele": ziele}
+
+
+@app.get("/api/konten/{kid}/loeschen")
+def konto_loeschpruefung(kid: int):
+    return _konto_loeschpruefung(kid)
+
+
+@app.delete("/api/konten/{kid}")
+def konto_loeschen(kid: int, ziel: int | None = None):
+    """Konto löschen; Einträge gehen nie verloren, sondern wandern vorher auf das Konto `ziel`."""
+    p = _konto_loeschpruefung(kid)
+    if p["sperre"]:
+        raise HTTPException(409, p["sperre"])
+    if p["eintraege"] and ziel not in {z["id"] for z in p["ziele"]}:
+        raise HTTPException(422, f"Zuerst wählen, wohin die {p['eintraege']} Einträge sollen")
+
+    def ausfuehren(c):
+        if p["eintraege"]:
+            c.execute("UPDATE eintraege SET konto_id=? WHERE konto_id=?", (ziel, kid))
+        c.execute("DELETE FROM konten WHERE id=?", (kid,))
+    db.transaktion(ausfuehren)
+    return {"ok": True, "verschoben": p["eintraege"]}
+
+
+def _konto_vorhanden(kid):
+    """Konto-ID, falls es das Konto noch gibt (Offline-Einträge und Rückgängig können ein gelöschtes nennen), sonst Bargeld."""
+    return kid if kid and db.q1("SELECT 1 FROM konten WHERE id=?", (kid,)) else db.konto_id("Bargeld")
 
 
 @app.get("/api/regeln")

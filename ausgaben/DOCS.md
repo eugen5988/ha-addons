@@ -95,6 +95,18 @@ tap_action:
   navigation_path: /<slug>
 ```
 
+Mit `?ansicht=…` öffnet die Kachel direkt eine Seite: `pruefen`, `neu` (Eintrag erfassen), `uebersicht`, `eintraege`,
+`verlauf`, `kontostand`, `banken`, `wiederkehrend`. Ohne Angabe kommt die Startseite aus Mehr → Startseite.
+
+```yaml
+type: tile
+entity: sensor.allgemein_finanzen_ausgaben_zu_prufen
+name: Ausgaben prüfen
+tap_action:
+  action: navigate
+  navigation_path: /<slug>?ansicht=pruefen
+```
+
 ## Daten
 
 Die Datenbank liegt unter `/data/ausgaben.db` und ist Teil jedes Home-Assistant-Backups.

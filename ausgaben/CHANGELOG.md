@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.62.0
+
+- Neu: Eine Kachel im Dashboard kann direkt eine Seite der App öffnen, z. B. „Prüfen“: an die Adresse `?ansicht=pruefen` anhängen (siehe Dokumentation)
+- Neu: Konten lassen sich löschen (Mehr → Konten → Konto). Vorhandene Einträge werden dabei auf ein anderes Konto verschoben
+- Behoben: „Rückgängig“ nach dem Löschen konnte einen Eintrag auslassen, wenn dazwischen ein neuer dazukam
+
 ## 1.61.1
 
 - Behoben: Beim Zurückgehen zuckte die Seite, wenn sie vorher ganz oben stand (sie schob sich ein zweites Mal herein)
