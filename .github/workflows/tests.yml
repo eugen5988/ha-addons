@@ -31,5 +31,6 @@ jobs:
       - run: python tests/test_sprache.py
       - run: python tests/test_design.py
       - run: python tests/test_kontostand.py
+      - run: python tests/test_konten.py
       - run: node tests/test_gesprochen.js
       - run: node tests/test_suche_app.js

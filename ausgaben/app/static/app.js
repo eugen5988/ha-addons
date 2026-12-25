@@ -3555,7 +3555,29 @@ function kontoBearbeiten(k) {
       <label class="feld"><span>Name</span><input id="kb-name" value="${esc(k.name)}"></label></div>
     <label class="feld"><span>Webseite der Bank (für das Logo)</span><input id="kb-web" value="${esc(k.webseite || "")}" placeholder="${(k.typ || "").startsWith("auto") ? "automatisch" : "z. B. sparkasse-musterstadt.de"}" autocapitalize="off" autocorrect="off" inputmode="url"></label>
     <div class="zeile-logo" style="display:flex;align-items:center;gap:12px;margin:0 4px 12px"><span class="kb-logo">${kontoSymbol(k)}</span><span class="leise" style="font-size:13px;flex:1">${k.logo ? "Logo geladen" : "Noch kein Logo – dann steht das Symbol da."}</span><button class="knopf zweit klein" id="kb-neu" style="width:auto">Logo neu laden</button></div>
-    <label class="schalter" style="display:flex;gap:8px;align-items:center;margin:10px 2px"><input type="checkbox" id="kb-archiv" ${k.archiviert ? "checked" : ""}> Archiviert</label>`);
+    <label class="schalter" style="display:flex;gap:8px;align-items:center;margin:10px 2px"><input type="checkbox" id="kb-archiv" ${k.archiviert ? "checked" : ""}> Archiviert</label>
+    <div id="kb-loeschen"><div class="knopfreihe"><button class="knopf gefahr" id="kb-weg">Konto löschen</button></div></div>`);
+  const loeschen = async (ziel) => {
+    try {
+      const r = await api(`konten/${k.id}` + (ziel ? `?ziel=${ziel}` : ""), { method: "DELETE" });
+      if (String(S.suche.konto) === String(k.id)) S.suche.konto = "";
+      await metaLaden(); sheetSchliessen(); kontenVerwalten();
+      toast(r.verschoben ? `Konto gelöscht, ${r.verschoben.toLocaleString("de-DE")} Einträge verschoben` : "Konto gelöscht");
+    } catch (e) { toast(e.message); }
+  };
+  $("#kb-weg").onclick = async () => {
+    let p;
+    try { p = await api(`konten/${k.id}/loeschen`); } catch (e) { toast(e.message); return; }
+    if (p.sperre) { $("#kb-loeschen").innerHTML = `<div class="hinweis"><span>${esc(p.sperre)}</span></div>`; return; }
+    if (!p.eintraege) { if (confirm(`„${k.name}“ löschen?`)) loeschen(); return; }
+    $("#kb-loeschen").innerHTML = `<label class="feld"><span>${p.eintraege === 1 ? "1 Eintrag verschieben" : `${p.eintraege.toLocaleString("de-DE")} Einträge verschieben`} nach …</span><select id="kb-ziel"><option value="">Konto wählen</option>${p.ziele.map((z) => `<option value="${z.id}">${esc(z.icon)} ${esc(z.name)}</option>`).join("")}</select></label>
+      <div class="knopfreihe"><button class="knopf gefahr" id="kb-weg2" disabled>Verschieben und löschen</button></div>`;
+    $("#kb-ziel").onchange = (ev) => { $("#kb-weg2").disabled = !ev.target.value; };
+    $("#kb-weg2").onclick = () => {
+      const z = p.ziele.find((x) => x.id === +$("#kb-ziel").value);
+      if (z && confirm(`Einträge von „${k.name}“ nach „${z.name}“ verschieben und das Konto löschen? Das lässt sich nicht rückgängig machen.`)) loeschen(z.id);
+    };
+  };
   const sichern = async (logoNeu) => {
     try {
       await api(`konten/${k.id}`, { method: "PUT", body: { name: $("#kb-name").value.trim() || k.name, icon: $("#kb-icon").value.trim() || k.icon, webseite: $("#kb-web").value.trim(), archiviert: $("#kb-archiv").checked, logo_neu: logoNeu }, zeitlimit: 60000 });
@@ -4816,6 +4838,14 @@ function anmeldungZeigen() {
   };
 }
 
+// Zielseite beim Öffnen: „#pruefen“ in der eigenen Adresse oder „?ansicht=pruefen“. Im HA-Panel steht das in der Adresse von
+// Home Assistant (navigation_path: /<slug>?ansicht=pruefen) – HA reicht es nicht weiter, die Seite hat aber denselben Ursprung.
+function zielseite() {
+  const lesen = (ort) => new URLSearchParams(ort.search).get("ansicht") || "";
+  let ziel = location.hash.replace("#", "") || lesen(location);
+  if (!ziel && window.parent !== window) { try { ziel = lesen(window.parent.location); } catch (_) { /* fremde Seite */ } }
+  return ziel;
+}
 async function start() {
   const imRahmen = document.documentElement.classList.contains("eingebettet") || location.pathname.includes("hassio_ingress");
   if ("serviceWorker" in navigator && window.isSecureContext && !imRahmen) {
@@ -4829,7 +4859,7 @@ async function start() {
   }
   warteschlangeSenden();
   setTimeout(() => offlineBestandAuffrischen(), 3000);
-  const hash = location.hash.replace("#", "");
+  const hash = zielseite();
   if (hash === "neu") { tabWechseln("uebersicht"); erfassen(); }
   else if (hash === "pruefen") pruefenAnsicht();
   else if (hash === "design") { S.tab = "mehr"; $$(".tabs [data-tab]").forEach((x) => x.classList.toggle("aktiv", x.dataset.tab === "mehr")); designAnsicht(); }
@@ -4839,7 +4869,7 @@ async function start() {
     $$(".tabs [data-tab]").forEach((x) => x.classList.toggle("aktiv", x.dataset.tab === "mehr"));
     wiederkehrendAnsicht();
   }
-  else tabWechseln(ANSICHTEN[hash] ? hash : (S.meta.darstellung.startseite || "uebersicht"));
+  else tabWechseln(Object.hasOwn(ANSICHTEN, hash) ? hash : (S.meta.darstellung.startseite || "uebersicht"));
 }
 // Spracheingabe beim Erfassen: „Fleischerei 12 Euro“. Reihenfolge:
 // 1. Home Assistant (stt.*, z. B. Whisper): App nimmt selbst auf, siehe sprache.py – klappt beliebig oft
