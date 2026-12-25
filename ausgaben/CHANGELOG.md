@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.62.2
+
+- Übersicht: Tippst du im Kategorienbalken auf eine Farbe, bleibt auch in der Liste darunter nur diese Kategorie hervorgehoben, die anderen werden blass. Noch einmal tippen hebt die Auswahl auf
+
 ## 1.62.1
 
 - „Mein Anteil“ gilt jetzt standardmäßig nur für den einen Eintrag. Für künftige Einträge den Haken „Ab jetzt für alle Einträge …“ setzen; nur dann steht er unter Mehr → Eigenanteile
