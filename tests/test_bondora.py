@@ -66,10 +66,13 @@ class Gegenstelle:
             assert "AUTH=a1" in cookie
             if daten != {"credentialId": "", "username": MAIL, "password": PW}:
                 return html('<form><input name="username"><input name="password" type="password"></form>')
+            if self.modus == "hinweis":
+                return html('<title>Update terms</title><body data-page-id="login-terms"><form action="/x"><input name="accept" type="checkbox" value="GEHEIMCODE"></form>')
             if self.modus == "code":
                 return html('<form action="/x"><input name="otp" type="text"></form>')
             return html('<FORM METHOD="POST" ACTION="https://app.goandgrow.eu/signin-oidc"><INPUT TYPE="HIDDEN" NAME="code" VALUE="c1"/>'
-                        '<INPUT TYPE="HIDDEN" NAME="state" VALUE="s&amp;1"/><INPUT TYPE="HIDDEN" NAME="id_token" VALUE="t1"/></FORM>')
+                        '<INPUT TYPE="HIDDEN" NAME="state" VALUE="s&amp;1"/><INPUT TYPE="HIDDEN" NAME="id_token" VALUE="t1"/>'
+                        '<NOSCRIPT><P>JavaScript is disabled.</P><INPUT name="continue" TYPE="SUBMIT" VALUE="CONTINUE" /></NOSCRIPT></FORM>')
         if host == "app.goandgrow.eu" and pfad == "/signin-oidc":
             assert daten == {"code": "c1", "state": "s&1", "id_token": "t1"}
             self.nr += 1
@@ -137,6 +140,9 @@ with TestClient(app) as c:
         bondora.beim_aktualisieren()
         pruef(f"{modus}: angehalten, kein neuer Versuch, letzter Wert bleibt", s["zustand"] == zustand and s["haelt"] and not bondora.faellig()
               and g.anmeldungen() == n and s["konten"][0]["wert"] == 1235)
+    g.modus = "hinweis"
+    m = c.post("/api/bondora", headers=H, json={"mail": MAIL, "passwort": PW}).json()["detail"]
+    pruef("Unbekannte Seite: Meldung nennt sie, ohne Werte", all(x in m for x in ("login-terms", "Update terms", "accept")) and "GEHEIMCODE" not in m)
     g.modus = ""
     n = g.anmeldungen()
     bondora._setzen(zustand="ok", fehler=0, passwort="geändert", sitzung="")
