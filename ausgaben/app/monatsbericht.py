@@ -6,7 +6,7 @@ Vergleich mit dem Vormonat, die größten Kategorien mit Abweichung zum Durchsch
 aus den variablen Kosten (ohne Miete) und offene Prüfungen.
 
 Fix/variabel wie in der Haushaltsbilanz (app.js `wiederkehrendErkennen`): wiederkehrend mit stabilem Betrag,
-von Hand als fix markiert (wk_fix) oder Kategorie „immer fix“. Beide Stellen gleich halten.
+von Hand als fix markiert (wk_fix) oder Kategorie „immer fix“. Am Eintrag gesetzt (`eintraege.fix`) geht allem vor. Beide Stellen gleich halten.
 """
 import json
 import logging
@@ -121,7 +121,7 @@ def wiederkehrend(eintraege, stichtag):
 def _ausgaben(von, bis):
     """Ausgaben (ohne Einnahmen und ausgeblendete Kategorien) mit eigenem Anteil."""
     return db.q(
-        f"SELECT e.id, e.datum, e.bezeichnung, e.haendler_roh, e.kategorie_id, {auswertung.BETRAG} eigen, "
+        f"SELECT e.id, e.datum, e.bezeichnung, e.haendler_roh, e.kategorie_id, e.fix, {auswertung.BETRAG} eigen, "
         "k.name kategorie, k.icon kategorie_icon, COALESCE(k.fix, 0) kat_fix "
         "FROM eintraege e LEFT JOIN kategorien k ON k.id=e.kategorie_id "
         f"WHERE substr(e.datum, 1, 10) BETWEEN ? AND ? AND e.betrag_eur IS NOT NULL AND {auswertung.OHNE_AUSGEBLENDETE} "
@@ -150,6 +150,8 @@ def daten(monat=None, heute=None):
     posten = {k: v for k, v in posten.items() if k not in ignoriert}
 
     def ist_fix(e):
+        if e["fix"] is not None:
+            return bool(e["fix"])
         s = _name(e).lower()
         return s in posten or s in manuell or bool(e["kat_fix"])
 

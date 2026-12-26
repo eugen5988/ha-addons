@@ -65,6 +65,30 @@ with TestClient(app) as c:
     pruef("Ausgaben", d["ausgaben"] == round(1000 + 12.99 + 300 + 899 + 85 + 400 + 28, 2))
     pruef("Differenz", d["differenz"] == round(3000 - d["ausgaben"], 2))
     pruef("Fix erkannt (Miete, Abo)", d["fix"] == 1012.99)
+    # Am Eintrag gesetzt geht Automatik und Kategorie vor
+    nr = lambda name, tag: db.q1("SELECT id FROM eintraege WHERE bezeichnung=? AND datum LIKE ?", (name, tag + "%"))["id"]  # noqa: E731
+    fix = lambda **k: c.post("/api/eintraege/fix", headers=H, json=k)  # noqa: E731
+    fixsumme = lambda: monatsbericht.daten("2026-11", heute=date(2026, 12, 1))["fix"]  # noqa: E731
+    r1 = fix(ids=[nr("Fernseher", "2026-11-03")], fix=1).json()
+    r2 = fix(ids=[nr("Streamingdienst", "2026-11-05")], fix=0).json()
+    pruef("Eintrag fix bzw. variabel gesetzt", (r1["anzahl"], r2["anzahl"], fixsumme()) == (1, 1, 1899))
+    db.x("UPDATE kategorien SET fix=1 WHERE id=?", (abo,))
+    pruef("Eintrag geht der Kategorie vor", fixsumme() == 1899)
+    db.x("UPDATE kategorien SET fix=0 WHERE id=?", (abo,))
+    for r in (r1, r2):
+        fix(vorher=r["vorher"])
+    pruef("Rückgängig: wieder automatisch", fixsumme() == 1012.99)
+    pruef("Einnahmen bleiben unberührt", fix(ids=[nr("Gehalt Firma", "2026-11-01")], fix=1).json()["anzahl"] == 0)
+    pruef("Falscher Wert und „alle ohne Filter“ abgelehnt", [fix(ids=[1], fix=5).status_code, fix(filter={}, fix=1).status_code] == [422, 422])
+    x = nr("Fernseher", "2026-11-03")
+    pruef("Im Eintrag speichern", c.put(f"/api/eintraege/{x}", headers=H, json={"fix": 1}).json()["fix"] == 1
+          and c.put(f"/api/eintraege/{x}", headers=H, json={"notiz": "a"}).json()["fix"] == 1
+          and c.put(f"/api/eintraege/{x}", headers=H, json={"fix": None}).json()["fix"] is None)
+    neu = c.post("/api/eintraege", headers=H, json={"betrag": 10, "datum": "2020-01-01T10:00", "bezeichnung": "Neu", "kategorie_id": technik, "fix": 1}).json()
+    teile = c.post(f"/api/eintraege/{neu['id']}/aufteilen", headers=H, json={"teile": [{"betrag": 4, "kategorie_id": technik}, {"betrag": 6, "kategorie_id": essen}]}).json()["ids"]
+    pruef("Neu angelegt und aufgeteilt: Teile bleiben fix", [db.q1("SELECT fix FROM eintraege WHERE id=?", (i,))["fix"] for i in teile] == [1, 1])
+    for i in teile:
+        c.delete(f"/api/eintraege/{i}", headers=H)
     namen = [t["name"] for t in d["top"]]
     pruef("Top 5: größte variable, ohne Miete", namen == ["Fernseher", "Supermarkt", "Restaurant", "Imbiss", "Café"])
     pruef("Ø 12 Monate über Monate mit Einnahmen", d["schnitt_monate"] == 12 and d["schnitt_differenz"] is not None)

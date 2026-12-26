@@ -139,6 +139,8 @@ def _spalten_ergaenzen(c):
         c.execute("ALTER TABLE eintraege ADD COLUMN offen INTEGER DEFAULT 0")
     if "anteil_info" not in vorhanden:  # Herkunft des Anteils, z. B. „HA 2026-11: 201.28“ (anteile.ha_anwenden)
         c.execute("ALTER TABLE eintraege ADD COLUMN anteil_info TEXT")
+    if "fix" not in vorhanden:  # 1 = Fixkosten, 0 = variabel, NULL = automatisch; geht jeder Regel und Kategorie vor
+        c.execute("ALTER TABLE eintraege ADD COLUMN fix INTEGER")
     regel_spalten = {r[1] for r in c.execute("PRAGMA table_info(anteil_regeln)")}
     for name in ("ha_entitaeten", "ab"):  # Anteil aus Home Assistant
         if name not in regel_spalten:
