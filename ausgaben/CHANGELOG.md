@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.65.1
+
+- Behoben: Beim Öffnen einer Seite und beim Zurück (Tippen oder Wischen) wurde die ganze Ansicht auf dem iPhone kurz verkleinert
+
 ## 1.65.0
 
 - Aus „Kontostand“ wird „Vermögen“ (Mehr → Vermögen): Gesamtvermögen mit Verlaufskurve, Aufteilung in Verfügbar, Angelegt, Sachwerte und Schulden

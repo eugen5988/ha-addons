@@ -96,7 +96,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   die nicht über `unterseite()` laufen, müssen das selbst aufrufen (siehe `pruefenAnsicht`, `mehrAnsicht`)
 - Zurück-Geste vom linken Rand und Animation des „‹“-Knopfs: `zurueckGeste`/`zurueckAnimiert` in `app.js`; greift auf
   `.kopf > #zurueck` mit `onclick` (Handler immer per `.onclick =` setzen). Darunter liegt das Abbild der vorherigen Seite
-  aus `SEITEN.stapel[].bild`
+  aus `SEITEN.stapel[].bild`. `html, body { overflow-x: clip }` und `minimum-scale=1` nicht entfernen: Sonst verkleinert iOS beim
+  Gleiten die ganze Ansicht
 
 ## Aufbau `whatsapp_archiv/app`
 
