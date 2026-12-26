@@ -220,6 +220,9 @@ def bank_aendern(bank_id, d):
         felder["pin"] = d["pin"] or ""
     if "tan_verfahren" in felder and felder["tan_verfahren"] != b["tan_verfahren"]:
         felder["tan_medium"] = None
+    neu = str(felder.get("abruf_uhrzeit") or "")
+    if neu and neu != b["abruf_uhrzeit"] and neu <= datetime.now().strftime("%H:%M"):
+        felder["letzter_auto_tag"] = date.today().isoformat()  # Uhrzeit heute schon vorbei: erst ab morgen, nicht sofort
     if "blz" in felder and felder["blz"] != b["blz"]:
         felder["zustand"] = None  # gespeicherte Bankparameter gehören zur alten BLZ
     if felder:
