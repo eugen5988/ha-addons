@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.66.0
+
+- Vermögen: Eigene Guthaben und Anlagen können einen Zinssatz haben, z. B. Bondora Go & Grow. Der Betrag wächst dann jeden Tag von selbst. Nach Ein- und Auszahlungen den neuen Betrag eintragen
+- Behoben: Bei eigenen Posten wurde „2.500“ (Tausenderpunkt ohne Komma) als 2,50 € gespeichert
+
 ## 1.65.1
 
 - Behoben: Beim Öffnen einer Seite und beim Zurück (Tippen oder Wischen) wurde die ganze Ansicht auf dem iPhone kurz verkleinert

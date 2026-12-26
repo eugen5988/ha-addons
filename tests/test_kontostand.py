@@ -341,6 +341,22 @@ with TestClient(app) as c:
     pruef("Letzte Rate: endet bei 0", a["betrag"] == 0 and a["schuldenfrei"] is None)
     pruef("Monatsende", [kontostand._monat_weiter(date(2026, 1, 31), 31, n).isoformat() for n in (1, 2, 12)] == ["2026-02-28", "2026-03-31", "2027-01-31"])
     c.delete(f"/api/kontostand/{a['id']}", headers=H)
+    # Guthaben mit Zinssatz: wächst täglich, ohne Rundungsfehler
+    a = neu(name="Zinskonto", betrag=1000, klasse="anlage", zins=6).json()["konten"][-1]
+    pruef("Zinsen: heute noch der eingetragene Betrag", (a["betrag"], a["zins"]) == (1000, 6))
+    vor = lambda n: (date.today() - timedelta(days=n)).isoformat()  # noqa: E731
+    db.x("UPDATE kontostaende SET basis_tag=?, naechste=? WHERE id=?", (vor(365), vor(364), a["id"]))
+    a = c.get("/api/kontostand", headers=H).json()["konten"][-1]
+    pruef("Zinsen: nach einem Jahr genau der Zinssatz, Verlauf je Tag", a["betrag"] == 1060
+          and db.q1("SELECT COUNT(*) n FROM kontostand_verlauf WHERE konto=?", (a["id"],))["n"] == 365)
+    pruef("Zinsen: am selben Tag kein zweites Mal", c.get("/api/kontostand", headers=H).json()["konten"][-1]["betrag"] == 1060)
+    a = c.put(f"/api/kontostand/{a['id']}", headers=H, json={"name": "Neu", "betrag": 1060, "zins": 6}).json()["konten"][-1]
+    pruef("Nur umbenannt: Zinsen laufen weiter", (a["name"], a["anfang"], a["basis_tag"]) == ("Neu", 1000, vor(365)))
+    a = c.put(f"/api/kontostand/{a['id']}", headers=H, json={"betrag": 0.5}).json()["konten"][-1]
+    pruef("Neuer Betrag: Zinsen ab heute neu", (a["betrag"], a["anfang"], a["basis_tag"], a["zins"]) == (0.5, 0.5, vor(0), 6))
+    a = c.put(f"/api/kontostand/{a['id']}", headers=H, json={"klasse": "sachwert"}).json()["konten"][-1]
+    pruef("Sachwert ohne Zinsen", (a["zins"], a["naechste"]) == (0, None))
+    c.delete(f"/api/kontostand/{a['id']}", headers=H)
     for x in (kredit, auto):
         c.delete(f"/api/kontostand/{x['id']}", headers=H)
     pruef("Eigene Posten gelöscht", not any(x["hand"] for x in c.get("/api/kontostand", headers=H).json()["konten"]))

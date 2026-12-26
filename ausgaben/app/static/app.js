@@ -3258,7 +3258,7 @@ async function kontostandAnsicht() {
     const schuld = k.klasse === "schuld" && k.hand;
     const unten = (k.betrag == null ? [k.bank, k.grund || "noch nicht abgerufen"]
       : schuld ? [k.betrag === 0 ? "abbezahlt" : "", k.rate && k.betrag ? `${geld(k.rate)} im Monat` : "", k.schuldenfrei ? `abbezahlt etwa ${monatsname(k.schuldenfrei)}` : "", k.rate ? "" : `Stand ${wann(k.abgerufen)}`]
-      : [k.bank, k.eigener_name && k.name !== k.eigener_name ? k.name : "", k.hand ? `Stand ${wann(k.abgerufen)}` : wann(k.abgerufen)]).concat(k.zaehlt ? "" : "zählt nicht mit").filter(Boolean).join(" · ");
+      : [k.bank, k.eigener_name && k.name !== k.eigener_name ? k.name : "", k.hand && k.zins ? `${k.zins.toLocaleString("de-DE")} % Zinsen, eingetragen am ${ausIso(k.basis_tag).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" })}` : k.hand ? `Stand ${wann(k.abgerufen)}` : wann(k.abgerufen)]).concat(k.zaehlt ? "" : "zählt nicht mit").filter(Boolean).join(" · ");
     const getilgt = schuld && k.anfang > 0 ? Math.min(100, Math.max(0, (1 + k.betrag / k.anfang) * 100)) : null;
     const gewinn = k.gewinn ? `<br><small class="${k.gewinn > 0 ? "gut-text" : "ks-minus"}" style="font-weight:400">${mitPlus(k.gewinn)}</small>` : "";
     const inhalt = `${symbol}<span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(k.eigener_name || k.name)}<br><small class="leise">${esc(unten)}</small>
@@ -3286,7 +3286,7 @@ async function kontostandAnsicht() {
     <div class="knopfreihe"><button class="knopf zweit" id="ks-abrufen">Konten jetzt abrufen</button></div>
     <div class="abschnitt">In der Übersicht zeigen</div>
     <div class="segment" id="vm-uebersicht">${[["verfuegbar", "Verfügbar"], ["gesamt", "Vermögen"], ["aus", "Aus"]].map(([w, t]) => `<button data-w="${w}" class="${d.uebersicht === w ? "aktiv" : ""}">${t}</button>`).join("")}</div>
-    <p class="leise" style="font-size:13px;margin:12px 4px">Konten und Depot kommen bei jedem Abruf mit, eigene Posten pflegst du selbst. Nur bei Schulden mit Monatsrate rechnet die App die Restschuld weiter. Beträge in anderen Währungen zählen nicht in die Summen.</p>`);
+    <p class="leise" style="font-size:13px;margin:12px 4px">Konten und Depot kommen bei jedem Abruf mit, eigene Posten pflegst du selbst. Schulden mit Monatsrate und Guthaben mit Zinssatz rechnet die App weiter. Beträge in anderen Währungen zählen nicht in die Summen.</p>`);
   if (vonUebersicht) {
     $("#zurueck").onclick = () => tabWechseln("uebersicht");
     $$(".tabs [data-tab]").forEach((b) => b.classList.toggle("aktiv", b.dataset.tab === "uebersicht"));
@@ -3375,11 +3375,13 @@ function postenBearbeiten(k, klasse) {
     <p class="leise" id="vp-hilfe" style="font-size:13px;margin:8px 4px"></p>
     <label class="feld"><span>Name</span><input id="vp-name" value="${esc(p.name)}" maxlength="60" autocomplete="off"></label>
     <label class="feld"><span id="vp-betrag-titel"></span><input id="vp-betrag" inputmode="decimal" autocomplete="off" value="${p.betrag === 0 ? "0" : (p.betrag < 0 && p.klasse !== "schuld" ? "-" : "") + zahl(p.betrag)}" placeholder="0,00"></label>
+    <div id="vp-guthaben"><label class="feld"><span>Zinsen im Jahr (%)</span><input id="vp-gzins" inputmode="decimal" autocomplete="off" value="${p.klasse === "schuld" ? "" : zahl(p.zins)}" placeholder="freiwillig"></label>
+      <p class="leise" style="font-size:13px;margin:8px 4px">Mit Zinssatz wächst der Betrag jeden Tag ein kleines Stück, z. B. bei Bondora Go &amp; Grow. Nach Ein- und Auszahlungen den neuen Betrag eintragen.</p></div>
     <div id="vp-schuld">
       <div class="zwei"><label class="feld"><span>Monatsrate (€)</span><input id="vp-rate" inputmode="decimal" autocomplete="off" value="${zahl(p.rate)}" placeholder="freiwillig"></label>
         <label class="feld"><span>Rate am (Tag)</span><input id="vp-tag" inputmode="numeric" autocomplete="off" value="${p.rate_tag || 1}"></label></div>
-      <div class="zwei"><label class="feld"><span>Zinssatz (%)</span><input id="vp-zins" inputmode="decimal" autocomplete="off" value="${zahl(p.zins)}" placeholder="0"></label>
-        <label class="feld"><span>Ursprünglich (€)</span><input id="vp-anfang" inputmode="decimal" autocomplete="off" value="${zahl(p.anfang)}" placeholder="freiwillig"></label></div>
+      <div class="zwei"><label class="feld"><span>Zinssatz (%)</span><input id="vp-zins" inputmode="decimal" autocomplete="off" value="${p.klasse === "schuld" ? zahl(p.zins) : ""}" placeholder="0"></label>
+        <label class="feld"><span>Ursprünglich (€)</span><input id="vp-anfang" inputmode="decimal" autocomplete="off" value="${p.klasse === "schuld" ? zahl(p.anfang) : ""}" placeholder="freiwillig"></label></div>
       <p class="leise" style="font-size:13px;margin:8px 4px">Mit Monatsrate sinkt die Restschuld an jedem Ratentag von selbst. Deine Ausgaben ändern sich dadurch nicht. Ab und zu mit dem Kontoauszug abgleichen, z. B. nach Sondertilgungen.</p></div>
     <label class="feld"><span>Symbol (Emoji)</span><input id="vp-icon" value="${esc(p.icon)}" maxlength="8" autocomplete="off"></label>
     ${checkZeile("vp-zaehlt", p.zaehlt, "<b>Ins Vermögen einrechnen</b>")}
@@ -3388,17 +3390,23 @@ function postenBearbeiten(k, klasse) {
     $$("#vp-klasse button").forEach((b) => b.classList.toggle("aktiv", b.dataset.c === p.klasse));
     $("#vp-hilfe").textContent = KLASSEN[p.klasse].hilfe;
     $("#vp-betrag-titel").textContent = p.klasse === "schuld" ? "Restschuld heute (€)" : p.klasse === "sachwert" ? "Heutiger Wert (€)" : "Betrag (€)";
-    $("#vp-name").placeholder = { konto: "z. B. Bargeld zu Hause", anlage: "z. B. Bausparvertrag", sachwert: "z. B. Auto", schuld: "z. B. Autokredit" }[p.klasse];
+    $("#vp-name").placeholder = { konto: "z. B. Bargeld zu Hause", anlage: "z. B. Go & Grow, Bausparvertrag", sachwert: "z. B. Auto", schuld: "z. B. Autokredit" }[p.klasse];
     $("#vp-icon").placeholder = KLASSEN[p.klasse].icon;
     $("#vp-schuld").hidden = p.klasse !== "schuld";
+    $("#vp-guthaben").hidden = p.klasse !== "konto" && p.klasse !== "anlage";
   };
   $$("#vp-klasse button").forEach((b) => (b.onclick = () => { p.klasse = b.dataset.c; art(); }));
   art();
   const fertig = async (text) => { await metaLaden(); sheetSchliessen(); await kontostandAnsicht(); toast(text); };
   $("#ok").onclick = async (ev) => {
     const lesen = (id) => { const t = $(id).value.trim(); return t ? zahlLesen(t) : 0; };
-    const body = { name: $("#vp-name").value.trim(), betrag: $("#vp-betrag").value.trim() ? lesen("#vp-betrag") : null, klasse: p.klasse, icon: $("#vp-icon").value.trim() };
-    if (p.klasse === "schuld") Object.assign(body, { rate: lesen("#vp-rate"), rate_tag: lesen("#vp-tag"), zins: lesen("#vp-zins"), anfang: lesen("#vp-anfang") });
+    const euro = (id) => { // „2.500“ meint hier 2500, nicht 2,50
+      const t = $(id).value.replace(/[\s€]/g, "");
+      return !t ? 0 : /^-?\d{1,3}(\.\d{3})+$/.test(t) ? +t.replace(/\./g, "") : zahlLesen(t);
+    };
+    const body = { name: $("#vp-name").value.trim(), betrag: $("#vp-betrag").value.trim() ? euro("#vp-betrag") : null, klasse: p.klasse, icon: $("#vp-icon").value.trim() };
+    if (p.klasse === "schuld") Object.assign(body, { rate: euro("#vp-rate"), rate_tag: lesen("#vp-tag"), zins: lesen("#vp-zins"), anfang: euro("#vp-anfang") });
+    else if (p.klasse !== "sachwert") body.zins = lesen("#vp-gzins");
     if (Object.values(body).some((x) => typeof x === "number" && !Number.isFinite(x))) { toast("Bitte die Zahlen prüfen"); return; }
     const knopf = ev.currentTarget;
     knopf.disabled = true;
