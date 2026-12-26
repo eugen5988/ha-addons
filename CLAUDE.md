@@ -43,7 +43,10 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   Umsatzliste je Konto in `kontoumsaetze` (`ref` = `eintraege.quelle_ref`), nie in Auswertungen; Vollabruf `Job._alle_umsaetze`
   (`art: umsaetze`, Tage aus `_speicherzeitraum`) bzw. `tr_sync.alle_umsaetze_starten`; Seite `kontoUmsaetze` in `app.js`.
   Depot: `tr_sync._depot` (compactPortfolioByType → instrument → ticker, Namen/Handelsplatz aus `depot_positionen` wiederverwendet),
-  Kontozeile `tr-depot` mit `zaehlt=0`; fehlt ein Kurs, gilt der letzte. Anleihen: Kurs in Prozent (`_kurs_bereinigt`)
+  Kontozeile `tr-depot` mit `klasse='anlage'`; fehlt ein Kurs, gilt der letzte. Anleihen: Kurs in Prozent (`_kurs_bereinigt`)
+  Seite „Vermögen“ (`kontostandAnsicht`): `klasse` je Zeile (konto/anlage/sachwert/schuld), eigene Posten `bank_id=0` (NULL = Trade
+  Republic!), Schulden negativ; `raten_buchen` senkt sie am Ratentag (läuft beim Lesen, holt nach), `verlauf()` füllt Lücken auf.
+  `summe` = nur verfügbar, `gesamt` = alles. Beträge auf der Seite mit Klasse `zahl`, damit `body.verdeckt` greift
 - `csv_import.py` – CSV-Exporte (Banking4, DKB, comdirect …) für „Altbestand nachholen“ aus Datei
   (`POST /api/banken/{id}/csv` → `fints_sync.csv_nachholen` → Durchsicht); Duplikate auch gegen Bank-Einträge des Kontos
   und bei PayPal/Klarna & Co. mit ±14 Tagen. Gleicher Tag und Betrag wird nur ausgelassen, wenn der Inhalt passt

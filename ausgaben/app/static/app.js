@@ -745,8 +745,8 @@ async function uebersicht() {
       `<button style="flex-grow:${k.summe};background:${k.farbe}" class="${String(k.id) === String(S.bandAuswahl) ? "aktiv" : ""}" data-k="${k.id ?? ""}" title="${esc(k.name)}: ${geld(k.summe)}" aria-label="${esc(k.name)}"></button>`).join("")}</div>`;
   const katInhalt = `${katListe || '<div class="leer">Keine Ausgaben in diesem Zeitraum.</div>'}
         ${katKuerzen ? `<button class="kat-aufklappen" id="kat-aufklappen" aria-expanded="${!!S.katAlle}"></button>` : ""}`;
-  const ks = S.meta.kontostand;
-  const ksZeile = ks?.anzahl && ks.uebersicht ? `<button id="zum-kontostand"><span class="ic">${ios ? "" : "🏦"}</span>Kontostand<span class="rechts zahl${ks.summe < 0 ? " ks-minus" : ""}">${geld(ks.summe)}</span></button>` : "";
+  const ks = S.meta.kontostand, ksWert = ks?.uebersicht === "gesamt" ? ks.gesamt : ks?.summe;
+  const ksZeile = ks?.anzahl && ks.uebersicht && ks.uebersicht !== "aus" ? `<button id="zum-kontostand"><span class="ic">${ios ? "" : "🏦"}</span>${ks.uebersicht === "gesamt" ? "Vermögen" : "Verfügbar"}<span class="rechts zahl${ksWert < 0 ? " ks-minus" : ""}">${geld(ksWert)}</span></button>` : "";
   if (ios) {
     const platz = $("#gesamtplatz");
     platz.innerHTML = gesamtHtml + diagramm;
@@ -2273,7 +2273,7 @@ async function mehrAnsicht() {
       ${m.banken.offen_nachholen ? `<button id="m-nach"><span class="ic">📋</span>Bankumsätze durchsehen<span class="rechts"><span class="marke pruefen">${m.banken.offen_nachholen}</span></span></button>` : ""}
       <button id="m-dup"><span class="ic">👯</span>Doppelte Einträge finden</button>
       <button id="m-einnahmen"><span class="ic">💶</span>Einnahmen<span class="rechts">${m.einstellungen.einnahmen_erfassen ? "werden erfasst" : "aus"}</span></button>
-      <button id="m-kontostand"><span class="ic">💰</span>Kontostand<span class="rechts zahl">${m.kontostand?.anzahl ? geld(m.kontostand.summe) : ""}</span></button>
+      <button id="m-kontostand"><span class="ic">💰</span>Vermögen<span class="rechts zahl">${m.kontostand?.anzahl ? geld(m.kontostand.gesamt) : "Konten, Werte, Schulden"}</span></button>
       <button id="m-fv"><span class="ic">⚖️</span>Haushaltsbilanz<span class="rechts">Fix, variabel, Einnahmen</span></button>
       <button id="m-wk"><span class="ic">🔁</span>Wiederkehrende Ausgaben<span class="rechts">Abos, Lastschriften</span></button>
       <button id="m-regeln"><span class="ic">🧠</span>Gelernte Zuordnungen</button>
@@ -3224,7 +3224,23 @@ async function wiederkehrendAnsicht() {
 
 const FARBEN = ["#3C8D5A", "#5E9E2F", "#2E9AA6", "#3E8FC2", "#4C6EAD", "#3B5998", "#7A5BC4", "#8E44AD", "#B5527D", "#E07A9B", "#C8463D", "#D9534F", "#D08A2E", "#E0A21B", "#9C6B3E", "#5B6770", "#8A8F98", "#2C7873"];
 // Einnahmen: was erfasst und wo angezeigt wird, Einnahme-Kategorien mit ihren Erkennungsbegriffen
-// ---------------------------------------------------------------- Kontostand
+// ---------------------------------------------------------------- Vermögen (intern weiterhin „kontostand“)
+const KLASSEN = {
+  konto: { name: "Verfügbar", icon: "👛", farbe: "#2E9AA6", hilfe: "Geld, an das du sofort kommst: Girokonto, Tagesgeld, Bargeld" },
+  anlage: { name: "Angelegt", icon: "📈", farbe: "#7A5BC4", hilfe: "Depot, Festgeld, Bausparer, Altersvorsorge" },
+  sachwert: { name: "Sachwerte", icon: "🏠", farbe: "#D08A2E", hilfe: "Haus, Auto, Schmuck: geschätzter heutiger Wert" },
+  schuld: { name: "Schulden", icon: "🏦", farbe: "#C8463D", hilfe: "Kredit, Ratenkauf, geliehenes Geld: mindert das Vermögen" },
+};
+const VM_KEY = "ausgaben_betraege_verdeckt";
+// Beträge verschwimmen lassen (nur auf diesem Gerät), z. B. wenn jemand mitschaut
+function verdecktSetzen(an) {
+  try { if (an === undefined) an = localStorage.getItem(VM_KEY) === "1"; else localStorage.setItem(VM_KEY, an ? "1" : "0"); } catch (_) { an = !!an; }
+  document.body.classList.toggle("verdeckt", an);
+}
+verdecktSetzen();
+const monatsname = (jjjjmm) => `${MONATE[+jjjjmm.slice(5, 7) - 1]} ${jjjjmm.slice(0, 4)}`;
+const mitPlus = (x) => (x > 0 ? "+" : "") + geld(x);
+
 // Von der Übersicht (S.tab = „kontostand“) oder aus „Mehr“ geöffnet; „‹“ führt dorthin zurück.
 async function kontostandAnsicht() {
   const vonUebersicht = S.tab === "kontostand";
@@ -3232,41 +3248,170 @@ async function kontostandAnsicht() {
   if (S.tab !== (vonUebersicht ? "kontostand" : "mehr")) return; // inzwischen woanders hin
   const heute = isoTag(new Date());
   const wann = (iso) => iso.slice(0, 10) === heute ? `heute ${iso.slice(11, 16)}` : kurzZeit(iso);
-  const banken = [...new Set(d.konten.map((k) => k.bank))];
   const fehlen = d.konten.some((k) => k.betrag == null);
+  const da = Object.keys(KLASSEN).filter((c) => d.konten.some((k) => k.klasse === c));
+  const wert = (c) => d.klassen[c] || 0;
+  const besitz = da.filter((c) => c !== "schuld" && wert(c) > 0), summeBesitz = besitz.reduce((s, c) => s + wert(c), 0);
   const zeile = (k) => {
-    const symbol = kontoSymbol(S.meta.konten.find((x) => x.id === k.konto_id) || { icon: "🏦" });
-    const unten = k.betrag == null ? k.grund || "noch kein Kontostand"
-      : [k.eigener_name ? k.name : "", wann(k.abgerufen), k.zaehlt || k.depot ? "" : "zählt nicht mit"].filter(Boolean).join(" · ");
-    const inhalt = `${symbol}<span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(k.eigener_name || k.name)}<br><small class="leise">${esc(unten)}</small></span>
-      <span class="rechts zahl ks-betrag${k.betrag < 0 ? " ks-minus" : ""}">${k.betrag == null ? "–" : geld(k.betrag, k.waehrung)}</span>`;
-    return k.id ? `<button data-ks="${k.id}" ${k.zaehlt || k.depot ? "" : 'class="ks-aus"'}>${inhalt}</button>` : `<div class="zeile">${inhalt}</div>`;
+    const symbol = k.hand ? `<span class="ic" style="${icFarbe(KLASSEN[k.klasse].farbe)}">${esc(k.icon || KLASSEN[k.klasse].icon)}</span>`
+      : kontoSymbol(S.meta.konten.find((x) => x.id === k.konto_id) || { icon: "🏦" });
+    const schuld = k.klasse === "schuld" && k.hand;
+    const unten = (k.betrag == null ? [k.bank, k.grund || "noch nicht abgerufen"]
+      : schuld ? [k.betrag === 0 ? "abbezahlt" : "", k.rate && k.betrag ? `${geld(k.rate)} im Monat` : "", k.schuldenfrei ? `abbezahlt etwa ${monatsname(k.schuldenfrei)}` : "", k.rate ? "" : `Stand ${wann(k.abgerufen)}`]
+      : [k.bank, k.eigener_name && k.name !== k.eigener_name ? k.name : "", k.hand ? `Stand ${wann(k.abgerufen)}` : wann(k.abgerufen)]).concat(k.zaehlt ? "" : "zählt nicht mit").filter(Boolean).join(" · ");
+    const getilgt = schuld && k.anfang > 0 ? Math.min(100, Math.max(0, (1 + k.betrag / k.anfang) * 100)) : null;
+    const gewinn = k.gewinn ? `<br><small class="${k.gewinn > 0 ? "gut-text" : "ks-minus"}" style="font-weight:400">${mitPlus(k.gewinn)}</small>` : "";
+    const inhalt = `${symbol}<span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(k.eigener_name || k.name)}<br><small class="leise">${esc(unten)}</small>
+      ${getilgt == null ? "" : `<span class="vm-tilgung"><i><b style="width:${getilgt}%"></b></i><small class="leise">${Math.floor(getilgt)} % getilgt</small></span>`}</span>
+      <span class="rechts zahl ks-betrag${k.betrag < 0 && !schuld ? " ks-minus" : ""}" style="text-align:right">${k.betrag == null ? "–" : geld(k.betrag, k.waehrung)}${gewinn}</span>`;
+    return k.id ? `<button data-ks="${k.id}" ${k.zaehlt ? "" : 'class="ks-aus"'}>${inhalt}</button>` : `<div class="zeile">${inhalt}</div>`;
   };
-  unterseite("Kontostand", !d.konten.length ? `<div class="leer">Noch keine Bank verbunden. Unter Mehr → Banken kannst du Trade Republic, DKB, comdirect und andere einrichten.</div>` : `
-    <div class="block ks-gesamt"><div class="leise">Alle Konten zusammen</div>
-      <div class="fv-wert zahl${d.summe < 0 ? " ks-minus" : ""}">${d.anzahl ? geld(d.summe) : "–"}</div>
-      ${d.mit_depot != null ? `<div class="leise">mit Depot <span class="zahl">${geld(d.mit_depot)}</span></div>` : ""}
+  const monate = d.ausgaben_monat && d.summe > 0 ? d.summe / d.ausgaben_monat : 0;
+  const reicht = monate >= 24 ? `${Math.floor(monate / 12)} Jahre` : monate >= 1 ? `${Math.floor(monate)} ${monate < 2 ? "Monat" : "Monate"}` : "unter 1 Monat";
+  const kachel = (c) => `<div class="fv-kachel"><div class="leise"><i class="vm-punkt" style="background:${KLASSEN[c].farbe}"></i>${KLASSEN[c].name}</div>
+      <div class="fv-wert zahl">${geld(wert(c), "EUR", 0)}</div>
+      <div class="leise">${c === "schuld" ? (summeBesitz > 0 && wert(c) ? `${Math.round(-wert(c) / summeBesitz * 100)} % des Besitzes` : "&nbsp;")
+        : summeBesitz > 0 && wert(c) > 0 ? `${Math.round(wert(c) / summeBesitz * 100)} %` : "&nbsp;"}</div></div>`;
+  const knoepfe = `<div class="knopfreihe"><button class="knopf zweit" id="vm-neu">Neuer Posten</button><button class="knopf zweit" id="vm-schuld">Neue Schuld</button></div>`;
+  unterseite("Vermögen", !d.konten.length ? `<div class="leer">Hier siehst du alles auf einen Blick: Konten, Depot, Sachwerte und Schulden. Konten kommen von selbst, sobald unter Mehr → Banken eine Bank eingerichtet ist.</div>${knoepfe}` : `
+    <div class="block ks-gesamt vm-kopf"><div class="vm-oben"><span class="leise">Gesamtvermögen</span><button id="vm-auge" aria-label="Beträge verdecken"></button></div>
+      <div class="fv-wert zahl${d.gesamt < 0 ? " ks-minus" : ""}" id="vm-wert">${d.anzahl ? geld(d.gesamt) : "–"}</div>
+      <div id="vm-delta" class="leise"></div><div id="vm-kurve"></div>
       ${d.anzahl && fehlen ? '<div class="leise">noch nicht alle Konten abgerufen</div>' : ""}</div>
-    ${banken.map((b) => `<div class="abschnitt">${esc(b)}</div><div class="mehr-liste">${d.konten.filter((k) => k.bank === b).map(zeile).join("")}</div>`).join("")}
-    <div class="knopfreihe"><button class="knopf zweit" id="ks-abrufen">Jetzt abrufen</button></div>
-    ${checkZeile("ks-uebersicht", d.uebersicht, "<b>In der Übersicht zeigen</b> – Summe aller Konten unter den Ausgaben")}
-    <p class="leise" style="font-size:13px;margin:12px 4px">Der Kontostand kommt bei jedem Abruf der Umsätze mit. Das Depot zählt nur in die Summe, wenn du es dort unter „Bearbeiten“ einschaltest. Antippen eines Kontos zeigt seine Umsätze, beim Depot die Wertpapiere.</p>`);
+    ${besitz.length > 1 ? `<div class="band" role="img" aria-label="Aufteilung: ${besitz.map((c) => `${KLASSEN[c].name} ${Math.round(wert(c) / summeBesitz * 100)} %`).join(", ")}">${besitz.map((c) => `<i style="flex-grow:${wert(c)};background:${KLASSEN[c].farbe}"></i>`).join("")}</div>` : ""}
+    ${da.length > 1 ? `<div class="fv-kacheln">${da.map(kachel).join("")}</div>` : ""}
+    ${monate ? `<div class="block vm-reicht"><span aria-hidden="true">🛟</span><span><b>Reicht für ${monate >= 1 ? "etwa " : ""}${reicht}</b><br><small class="leise">Verfügbares Geld bei <span class="zahl">${geld(d.ausgaben_monat, "EUR", 0)}</span> Ausgaben im Monat (Schnitt der letzten vollen Monate, höchstens 12)</small></span></div>` : ""}
+    ${da.map((c) => `<div class="abschnitt vm-abschnitt"><span>${KLASSEN[c].name}</span><span class="zahl">${geld(wert(c))}</span></div><div class="mehr-liste">${d.konten.filter((k) => k.klasse === c).map(zeile).join("")}</div>`).join("")}
+    ${knoepfe}
+    <div class="knopfreihe"><button class="knopf zweit" id="ks-abrufen">Konten jetzt abrufen</button></div>
+    <div class="abschnitt">In der Übersicht zeigen</div>
+    <div class="segment" id="vm-uebersicht">${[["verfuegbar", "Verfügbar"], ["gesamt", "Vermögen"], ["aus", "Aus"]].map(([w, t]) => `<button data-w="${w}" class="${d.uebersicht === w ? "aktiv" : ""}">${t}</button>`).join("")}</div>
+    <p class="leise" style="font-size:13px;margin:12px 4px">Konten und Depot kommen bei jedem Abruf mit, eigene Posten pflegst du selbst. Nur bei Schulden mit Monatsrate rechnet die App die Restschuld weiter. Beträge in anderen Währungen zählen nicht in die Summen.</p>`);
   if (vonUebersicht) {
     $("#zurueck").onclick = () => tabWechseln("uebersicht");
     $$(".tabs [data-tab]").forEach((b) => b.classList.toggle("aktiv", b.dataset.tab === "uebersicht"));
   }
   S.unterseiteAktiv = kontostandAnsicht;
+  $("#vm-neu").onclick = () => postenBearbeiten(null, "sachwert");
+  $("#vm-schuld").onclick = () => postenBearbeiten(null, "schuld");
   if (!d.konten.length) return;
+  const auge = $("#vm-auge");
+  const augeZeigen = () => {
+    const zu = document.body.classList.contains("verdeckt");
+    auge.setAttribute("aria-pressed", zu);
+    auge.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>${zu ? '<path d="M4 4l16 16"/>' : ""}</svg>`;
+  };
+  auge.onclick = () => { verdecktSetzen(!document.body.classList.contains("verdeckt")); augeZeigen(); };
+  augeZeigen();
+  vermoegenKurve(d);
   $("#ks-abrufen").onclick = async (ev) => {
     const b = ev.currentTarget;
     b.disabled = true; b.textContent = "Wird abgerufen …";
-    try { await allesAktualisieren(); } finally { b.disabled = false; b.textContent = "Jetzt abrufen"; }
+    try { await allesAktualisieren(); } finally { b.disabled = false; b.textContent = "Konten jetzt abrufen"; }
   };
-  $("#ks-uebersicht").onchange = async (ev) => {
-    await api("einstellungen", { method: "PUT", body: { kontostand_uebersicht: ev.target.checked } });
-    await metaLaden(); toast("Gesichert");
+  $$("#vm-uebersicht button").forEach((b) => (b.onclick = async () => {
+    try {
+      await api("einstellungen", { method: "PUT", body: { kontostand_uebersicht: b.dataset.w } });
+      $$("#vm-uebersicht button").forEach((x) => x.classList.toggle("aktiv", x === b));
+      await metaLaden();
+    } catch (e) { toast(e.message); }
+  }));
+  $$("[data-ks]").forEach((b) => (b.onclick = () => {
+    const k = d.konten.find((x) => x.id === +b.dataset.ks);
+    if (k.hand) { postenBearbeiten(k); return; }
+    S.ku = null; kontoUmsaetze(k.id);
+  }));
+}
+// Verlauf des Gesamtvermögens; Finger oder Maus auf der Kurve zeigt den Stand an diesem Tag
+function vermoegenKurve(d) {
+  const box = $("#vm-kurve"), delta = $("#vm-delta"), kopf = $("#vm-wert");
+  const alle = d.verlauf.map((p) => ({ ...p, summe: p.konto + p.anlage + p.sachwert + p.schuld, zeit: +ausIso(p.tag) }));
+  if (alle.length < 2) { delta.textContent = "Die Verlaufskurve wächst ab jetzt mit jedem Tag."; return; }
+  const bereiche = [["30", "1 M"], ["91", "3 M"], ["365", "1 J"], ["", "Alles"]].filter(([t], i, l) => !t || i === 0 || alle[0].zeit < +tagPlus(new Date(), -l[i - 1][0]));
+  if (!bereiche.some(([t]) => t === S.vmBereich)) S.vmBereich = "";
+  const B = 340, H = 96, R = 6;
+  const zeichnen = () => {
+    const ab = S.vmBereich ? +tagPlus(new Date(), -S.vmBereich) : 0;
+    let l = alle.filter((p) => p.zeit >= ab);
+    if (l.length < 2) l = alle.slice(-2);
+    const erste = l[0], letzte = l.at(-1);
+    const min = Math.min(...l.map((p) => p.summe)), max = Math.max(...l.map((p) => p.summe)), spanne = max - min || 1;
+    const x = (p) => (p.zeit - erste.zeit) / (letzte.zeit - erste.zeit) * B, y = (p) => max === min ? H / 2 : H - R - (p.summe - min) / spanne * (H - 2 * R);
+    const linie = l.map((p, i) => `${i ? "L" : "M"}${x(p).toFixed(1)} ${y(p).toFixed(1)}`).join("");
+    const tag = (p) => new Date(p.zeit).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
+    const ruhe = () => {
+      const diff = letzte.summe - erste.summe;
+      const teile = Object.keys(KLASSEN).map((c) => [c, letzte[c] - erste[c]]).filter(([, v]) => Math.abs(v) >= 0.5);
+      kopf.textContent = geld(d.gesamt);
+      delta.innerHTML = `<span class="zahl ${diff > 0 ? "gut-text" : diff < 0 ? "ks-minus" : ""}">${mitPlus(diff)}</span> seit ${tag(erste)}`
+        + (teile.length > 1 ? `<br><small>${teile.map(([c, v]) => `${KLASSEN[c].name} <span class="zahl">${v > 0 ? "+" : ""}${geld(v, "EUR", 0)}</span>`).join(" · ")}</small>` : "");
+    };
+    box.innerHTML = `<div class="vm-flaeche"><svg viewBox="0 0 ${B} ${H}" preserveAspectRatio="none" role="img" aria-label="Verlauf des Vermögens seit ${tag(erste)}">
+        <defs><linearGradient id="vm-verlauf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--akzent)" stop-opacity=".28"/><stop offset="1" stop-color="var(--akzent)" stop-opacity="0"/></linearGradient></defs>
+        <path d="${linie}L${B} ${H}L0 ${H}Z" fill="url(#vm-verlauf)"/><path d="${linie}" class="vm-linie"/></svg><i class="vm-marke" hidden></i></div>
+      ${bereiche.length > 1 ? `<div class="segment">${bereiche.map(([t, n]) => `<button data-t="${t}" class="${S.vmBereich === t ? "aktiv" : ""}">${n}</button>`).join("")}</div>` : ""}`;
+    $$("[data-t]", box).forEach((b) => (b.onclick = () => { S.vmBereich = b.dataset.t; zeichnen(); }));
+    const flaeche = $(".vm-flaeche", box), marke = $(".vm-marke", box);
+    const zeigen = (ev) => {
+      const r = flaeche.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * B;
+      const p = l.reduce((a, b) => Math.abs(x(b) - px) < Math.abs(x(a) - px) ? b : a);
+      marke.hidden = false; marke.style.left = `${x(p) / B * 100}%`; marke.style.top = `${y(p) / H * 100}%`;
+      kopf.textContent = geld(p.summe); delta.textContent = tag(p);
+    };
+    const weg = () => { marke.hidden = true; ruhe(); };
+    flaeche.onpointerdown = flaeche.onpointermove = zeigen;
+    flaeche.onpointerleave = flaeche.onpointercancel = weg;
+    flaeche.onpointerup = (ev) => { if (ev.pointerType !== "mouse") weg(); };
+    ruhe();
   };
-  $$("[data-ks]").forEach((b) => (b.onclick = () => { S.ku = null; kontoUmsaetze(+b.dataset.ks); }));
+  zeichnen();
+}
+// Eigener Posten: Sachwert, Schuld, Bargeld, Anlage ohne Bankanbindung
+function postenBearbeiten(k, klasse) {
+  const p = k ? { ...k } : { klasse, name: "", betrag: null, icon: "", zaehlt: true, rate_tag: 1 };
+  const zahl = (x) => x ? String(Math.abs(x)).replace(".", ",").replace(/,(\d)$/, ",$10") : "";
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>${k ? "Posten" : "Neuer Posten"}</h3><button class="fett" id="ok">Sichern</button></div>
+    <div class="segment" id="vp-klasse">${Object.entries(KLASSEN).map(([c, x]) => `<button data-c="${c}">${x.name}</button>`).join("")}</div>
+    <p class="leise" id="vp-hilfe" style="font-size:13px;margin:8px 4px"></p>
+    <label class="feld"><span>Name</span><input id="vp-name" value="${esc(p.name)}" maxlength="60" autocomplete="off"></label>
+    <label class="feld"><span id="vp-betrag-titel"></span><input id="vp-betrag" inputmode="decimal" autocomplete="off" value="${p.betrag === 0 ? "0" : (p.betrag < 0 && p.klasse !== "schuld" ? "-" : "") + zahl(p.betrag)}" placeholder="0,00"></label>
+    <div id="vp-schuld">
+      <div class="zwei"><label class="feld"><span>Monatsrate (€)</span><input id="vp-rate" inputmode="decimal" autocomplete="off" value="${zahl(p.rate)}" placeholder="freiwillig"></label>
+        <label class="feld"><span>Rate am (Tag)</span><input id="vp-tag" inputmode="numeric" autocomplete="off" value="${p.rate_tag || 1}"></label></div>
+      <div class="zwei"><label class="feld"><span>Zinssatz (%)</span><input id="vp-zins" inputmode="decimal" autocomplete="off" value="${zahl(p.zins)}" placeholder="0"></label>
+        <label class="feld"><span>Ursprünglich (€)</span><input id="vp-anfang" inputmode="decimal" autocomplete="off" value="${zahl(p.anfang)}" placeholder="freiwillig"></label></div>
+      <p class="leise" style="font-size:13px;margin:8px 4px">Mit Monatsrate sinkt die Restschuld an jedem Ratentag von selbst. Deine Ausgaben ändern sich dadurch nicht. Ab und zu mit dem Kontoauszug abgleichen, z. B. nach Sondertilgungen.</p></div>
+    <label class="feld"><span>Symbol (Emoji)</span><input id="vp-icon" value="${esc(p.icon)}" maxlength="8" autocomplete="off"></label>
+    ${checkZeile("vp-zaehlt", p.zaehlt, "<b>Ins Vermögen einrechnen</b>")}
+    ${k ? '<div class="knopfreihe"><button class="knopf gefahr" id="vp-weg">Löschen</button></div>' : ""}`);
+  const art = () => {
+    $$("#vp-klasse button").forEach((b) => b.classList.toggle("aktiv", b.dataset.c === p.klasse));
+    $("#vp-hilfe").textContent = KLASSEN[p.klasse].hilfe;
+    $("#vp-betrag-titel").textContent = p.klasse === "schuld" ? "Restschuld heute (€)" : p.klasse === "sachwert" ? "Heutiger Wert (€)" : "Betrag (€)";
+    $("#vp-name").placeholder = { konto: "z. B. Bargeld zu Hause", anlage: "z. B. Bausparvertrag", sachwert: "z. B. Auto", schuld: "z. B. Autokredit" }[p.klasse];
+    $("#vp-icon").placeholder = KLASSEN[p.klasse].icon;
+    $("#vp-schuld").hidden = p.klasse !== "schuld";
+  };
+  $$("#vp-klasse button").forEach((b) => (b.onclick = () => { p.klasse = b.dataset.c; art(); }));
+  art();
+  const fertig = async (text) => { await metaLaden(); sheetSchliessen(); await kontostandAnsicht(); toast(text); };
+  $("#ok").onclick = async (ev) => {
+    const lesen = (id) => { const t = $(id).value.trim(); return t ? zahlLesen(t) : 0; };
+    const body = { name: $("#vp-name").value.trim(), betrag: $("#vp-betrag").value.trim() ? lesen("#vp-betrag") : null, klasse: p.klasse, icon: $("#vp-icon").value.trim() };
+    if (p.klasse === "schuld") Object.assign(body, { rate: lesen("#vp-rate"), rate_tag: lesen("#vp-tag"), zins: lesen("#vp-zins"), anfang: lesen("#vp-anfang") });
+    if (Object.values(body).some((x) => typeof x === "number" && !Number.isFinite(x))) { toast("Bitte die Zahlen prüfen"); return; }
+    const knopf = ev.currentTarget;
+    knopf.disabled = true;
+    try {
+      body.zaehlt = $("#vp-zaehlt").checked;
+      await api(k ? `kontostand/${k.id}` : "kontostand", { method: k ? "PUT" : "POST", body });
+      await fertig("Gesichert");
+    } catch (e) { toast(e.message); knopf.disabled = false; }
+  };
+  $("#vp-weg")?.addEventListener("click", async () => {
+    if (!confirm(`„${k.name}“ löschen? Auch der Verlauf dieses Postens geht verloren.`)) return;
+    try { await api(`kontostand/${k.id}`, { method: "DELETE" }); await fertig("Gelöscht"); } catch (e) { toast(e.message); }
+  });
 }
 // Alle Buchungen eines Kontos – nur zum Nachsehen, sie zählen in keiner Auswertung.
 const KU_SEITE = 200;
@@ -3389,10 +3534,14 @@ async function trUmsaetzeLaden(knopf, fertig) {
 function kontostandBearbeiten(k, danach) {
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Konto</h3><button class="fett" id="ok">Sichern</button></div>
     <label class="feld"><span>Name</span><input id="ks-name" value="${esc(k.eigener_name)}" placeholder="${esc(k.name)}" maxlength="60"></label>
-    ${checkZeile("ks-zaehlt", k.zaehlt, "<b>In die Summe einrechnen</b>")}`);
+    ${k.depot ? "" : `<div class="segment" id="ks-klasse">${["konto", "anlage"].map((c) => `<button data-c="${c}" class="${k.klasse === c ? "aktiv" : ""}">${KLASSEN[c].name}</button>`).join("")}</div>
+      <p class="leise" style="font-size:13px;margin:8px 4px 12px">„Angelegt“ passt z. B. für Festgeld. Es zählt dann nicht zum verfügbaren Geld.</p>`}
+    ${checkZeile("ks-zaehlt", k.zaehlt, "<b>Ins Vermögen einrechnen</b>")}`);
+  let klasse = k.klasse;
+  $$("#ks-klasse button").forEach((b) => (b.onclick = () => { klasse = b.dataset.c; $$("#ks-klasse button").forEach((x) => x.classList.toggle("aktiv", x === b)); }));
   $("#ok").onclick = async () => {
     try {
-      await api(`kontostand/${k.id}`, { method: "PUT", body: { eigener_name: $("#ks-name").value, zaehlt: $("#ks-zaehlt").checked } });
+      await api(`kontostand/${k.id}`, { method: "PUT", body: { eigener_name: $("#ks-name").value, zaehlt: $("#ks-zaehlt").checked, klasse } });
       await metaLaden(); sheetSchliessen(); danach();
     } catch (e) { toast(e.message); }
   };
@@ -4903,7 +5052,7 @@ function zielseite() {
   const lesen = (ort) => new URLSearchParams(ort.search).get("ansicht") || "";
   let ziel = location.hash.replace("#", "") || lesen(location);
   if (!ziel && window.parent !== window) { try { ziel = lesen(window.parent.location); } catch (_) { /* fremde Seite */ } }
-  return ziel;
+  return ziel === "vermoegen" ? "kontostand" : ziel;
 }
 async function start() {
   const imRahmen = document.documentElement.classList.contains("eingebettet") || location.pathname.includes("hassio_ingress");

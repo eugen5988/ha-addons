@@ -34,12 +34,20 @@ Alle Zugangsdaten werden in der App eingerichtet (Mehr → Banken):
 - Überweisungen an eigene Konten erkennt die App an der IBAN und an den Umbuchungsbegriffen
   (Mehr → Banken). Den eigenen Namen dort eintragen, damit Überträge nicht als Ausgabe zählen.
 
-## Kontostand
+## Vermögen
 
-Bei jedem Abruf kommt auch der Kontostand mit (gleiche Anmeldung). Die Summe steht in der Übersicht, die einzelnen
-Konten unter Mehr → Kontostand. Das Depot von Trade Republic steht
-als eigene Zeile dabei (Wertpapiere mit Kurs und Gewinn seit Kauf) und zählt nur auf Wunsch in die Summe. Verlangt eine Bank für den
-Kontostand eine eigene Freigabe, fragt die App ihn nicht weiter ab.
+Mehr → Vermögen zeigt Konten, Depot, Sachwerte und Schulden zusammen, mit Verlaufskurve ab dem ersten Abruf.
+Kontostände und Depot kommen bei jedem Abruf der Umsätze mit (gleiche Anmeldung). Verlangt eine Bank für den Kontostand
+eine eigene Freigabe, fragt die App ihn nicht weiter ab.
+
+- **Verfügbar / Angelegt:** Bei einem Bankkonto unter „Bearbeiten“ umstellen, z. B. für Festgeld. Das Depot gilt immer als angelegt.
+- **Neuer Posten:** Auto, Haus, Bargeld usw. Den Wert pflegst du selbst.
+- **Neue Schuld:** Restschuld, dazu freiwillig Monatsrate, Tag der Rate, Zinssatz und ursprünglicher Betrag. Mit Rate sinkt die
+  Restschuld an jedem Ratentag um Rate minus Zinsen (Zinssatz ÷ 12). Das ist eine Näherung, ab und zu mit dem Kontoauszug abgleichen.
+  Ausgaben entstehen dadurch nicht, die Rate kommt weiter als Umsatz von der Bank.
+- **Auge:** verdeckt die Beträge auf der Anzeige dieses Geräts. Das ist nur ein Sichtschutz, kein Zugriffsschutz.
+
+Alle Werte liegen unverschlüsselt in der Datenbank und damit auch in Backups.
 
 Antippen eines Kontos zeigt seine Umsätze. „Alle abrufen“ holt alles, was die Bank noch bereithält; je Konto kann
 dafür eine Freigabe in der Banking-App nötig sein. Diese Umsätze zählen in keiner Auswertung.
@@ -97,7 +105,7 @@ tap_action:
 ```
 
 Mit `?ansicht=…` öffnet die Kachel direkt eine Seite: `pruefen`, `neu` (Eintrag erfassen), `uebersicht`, `eintraege`,
-`verlauf`, `kontostand`, `banken`, `wiederkehrend`. Ohne Angabe kommt die Startseite aus Mehr → Startseite.
+`verlauf`, `vermoegen`, `banken`, `wiederkehrend`. Ohne Angabe kommt die Startseite aus Mehr → Startseite.
 
 ```yaml
 type: tile

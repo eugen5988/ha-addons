@@ -264,7 +264,7 @@ with TestClient(app) as c:
     Depot.positionen = [pos("AA", 2, 100), pos("BB", 0.5, 40), pos("CC", 0, 5)]
     Depot.kurse = {"AA": 150, "BB": 30}
     x, z, dep = depot_abruf()
-    pruef("Depotwert, zählt zunächst nicht mit", (z["betrag"], z["zaehlt"], x["summe"], x["mit_depot"]) == (315, False, 999.5, 1314.5))
+    pruef("Depotwert: angelegt, nicht verfügbar", (z["betrag"], z["klasse"], x["summe"], x["gesamt"]) == (315, "anlage", 999.5, 1314.5))
     pruef("Positionen nach Wert, mit Gewinn; Bestand 0 fehlt", [(p["name"], p["wert"], p["gewinn"]) for p in dep["positionen"]]
           == [("Name AA", 300, 100), ("Name BB", 15, -5)] and (dep["gewinn"], dep["einstand"]) == (95, 220))
     Depot.kurse = {"AA": 160, "BB": "Fehler"}
@@ -279,9 +279,9 @@ with TestClient(app) as c:
     pruef("Kurs bleibt aus: die anderen zählen trotzdem", z["betrag"] == 355)
     Depot.positionen = RuntimeError("weg")
     pruef("Depot nicht abrufbar: letzter Stand bleibt", depot_abruf()[1]["betrag"] == 355)
-    c.put(f"/api/kontostand/{z['id']}", headers=H, json={"zaehlt": True})
+    c.put(f"/api/kontostand/{z['id']}", headers=H, json={"zaehlt": False, "klasse": "konto"})
     x = depot_abruf()[0]
-    pruef("Auf Wunsch in der Summe", (x["summe"], x["mit_depot"]) == (1354.5, None))
+    pruef("Abgewählt: nicht im Vermögen, Klasse bleibt", (x["summe"], x["gesamt"], z["klasse"]) == (999.5, 999.5, "anlage"))
     Depot.positionen = []
     pruef("Alles verkauft: 0", depot_abruf()[1]["betrag"] == 0)
     kb = tr_sync._kurs_bereinigt
@@ -290,8 +290,60 @@ with TestClient(app) as c:
 
     kontostand.merken("bank1:usd", "Dollar", 5000, "USD", None, bid)
     pruef("Fremdwährung nicht in der Euro-Summe", c.get("/api/kontostand", headers=H).json()["summe"] == 999.5)
-    c.put("/api/einstellungen", headers=H, json={"kontostand_uebersicht": False})
-    pruef("In der Übersicht abschaltbar", c.get("/api/meta", headers=H).json()["kontostand"]["uebersicht"] is False)
+    c.put("/api/einstellungen", headers=H, json={"kontostand_uebersicht": "aus"})
+    pruef("In der Übersicht abschaltbar", c.get("/api/meta", headers=H).json()["kontostand"]["uebersicht"] == "aus")
+
+    # Eigene Posten, Verlauf, Reichweite
+    neu = lambda **d: c.post("/api/kontostand", headers=H, json=d)  # noqa: E731
+    v0 = c.get("/api/kontostand", headers=H).json()
+    neu(name="Auto", betrag=8000, klasse="sachwert", icon="🚗")
+    v = neu(name="Kredit", betrag=3000, klasse="schuld").json()
+    pruef("Schulden mindern das Vermögen, Verfügbares bleibt", (v["gesamt"], v["summe"]) == (v0["gesamt"] + 5000, v0["summe"]))
+    pruef("Klassen getrennt", v["klassen"]["sachwert"] == 8000 and v["klassen"]["schuld"] == -3000)
+    kredit, auto = v["konten"][-1], v["konten"][-2]
+    pruef("Eigene Posten gekennzeichnet", kredit["hand"] and auto["icon"] == "🚗" and not v["konten"][0]["hand"])
+    v = c.put(f"/api/kontostand/{kredit['id']}", headers=H, json={"betrag": 2500}).json()
+    pruef("Betrag geändert, bleibt negativ", v["konten"][-1]["betrag"] == -2500 and v["konten"][-1]["name"] == "Kredit")
+    v = c.put(f"/api/kontostand/{kredit['id']}", headers=H, json={"zaehlt": False}).json()
+    pruef("Abwählen ändert den Betrag nicht", v["konten"][-1]["betrag"] == -2500 and v["gesamt"] == v0["gesamt"] + 8000)
+    c.put(f"/api/kontostand/{kredit['id']}", headers=H, json={"zaehlt": True})
+    pruef("Falsche Eingaben abgelehnt", [neu(**d).status_code for d in (dict(name="", betrag=1, klasse="konto"), dict(name="x", betrag="abc", klasse="konto"),
+          dict(name="x", betrag=1, klasse="quatsch"), dict(name="x", betrag="nan", klasse="konto"))] == [422] * 4)
+    pruef("Bankkonto nicht löschbar", c.delete(f"/api/kontostand/{k1}", headers=H).status_code == 422)
+    pruef("Bankkonto als Anlage", c.put(f"/api/kontostand/{k1}", headers=H, json={"klasse": "anlage"}).json()["konten"][1]["klasse"] == "anlage")
+    c.put(f"/api/kontostand/{k1}", headers=H, json={"klasse": "konto"})
+    db.x("DELETE FROM kontostand_verlauf")
+    for tag, konto, betrag in (("2026-01-01", k1, 100), ("2026-01-02", auto["id"], 8000), ("2026-01-03", k1, 150)):
+        db.x("INSERT INTO kontostand_verlauf VALUES (?,?,?)", (konto, tag, betrag))
+    v = c.get("/api/kontostand", headers=H).json()["verlauf"]
+    pruef("Verlauf ohne Sprung bei neuem Posten", [(p["tag"][-2:], p["konto"], p["sachwert"]) for p in v]
+          == [("01", 100, 8000), ("02", 100, 8000), ("03", 150, 8000)])
+    pruef("Reichweite erst ab 3 Monaten", kontostand.ausgaben_im_monat() is None)
+    monat = date.today().replace(day=1)
+    for i in range(3):
+        monat = (monat - timedelta(days=1)).replace(day=1)
+        db.x("INSERT INTO eintraege(datum, betrag, waehrung, betrag_eur, bezeichnung) VALUES (?, ?, 'EUR', ?, 'x')", (monat.isoformat() + "T10:00:00", 100 * (i + 1), 100 * (i + 1)))
+    pruef("Ausgaben im Monat: Schnitt voller Monate", kontostand.ausgaben_im_monat() == 200)
+    # Schuld mit Monatsrate: Rate senkt die Restschuld, Versäumtes wird nachgeholt, nichts doppelt
+    pruef("Rate unter den Zinsen abgelehnt", neu(name="x", betrag=100000, klasse="schuld", rate=100, zins=5).status_code == 422)
+    a = neu(name="Autokredit", betrag=1000, klasse="schuld", rate=100, rate_tag=31, zins=12, anfang=2000).json()["konten"][-1]
+    pruef("Nächste Rate liegt in der Zukunft", a["naechste"] > date.today().isoformat() and a["betrag"] == -1000)
+    frei = lambda **d: kontostand.schuldenfrei({"betrag": -1000, "rate": 100, "zins": 0, "naechste": "2026-01-31", **d})  # noqa: E731
+    pruef("Abbezahlt: ohne Zinsen 10 Raten, mit 12 % 11, letzte Rate allein", (frei(), frei(zins=12), frei(betrag=-50)) == ("2026-10", "2026-11", "2026-01"))
+    vormonat = kontostand._monat_weiter(date.today().replace(day=1), 1, -1).isoformat()
+    db.x("UPDATE kontostaende SET naechste=?, rate_tag=1 WHERE id=?", (vormonat, a["id"]))
+    rest = round(round(1000 * 1.01 - 100, 2) * 1.01 - 100, 2)  # am 1. des Vormonats und am 1. dieses Monats
+    a = c.get("/api/kontostand", headers=H).json()["konten"][-1]
+    pruef("Zwei fällige Raten nachgeholt", a["betrag"] == -rest and a["naechste"] == kontostand._monat_weiter(date.today(), 1).isoformat())
+    pruef("Kein zweites Mal", c.get("/api/kontostand", headers=H).json()["konten"][-1]["betrag"] == -rest)
+    db.x("UPDATE kontostaende SET betrag=-50, naechste=? WHERE id=?", (vormonat, a["id"]))
+    a = c.get("/api/kontostand", headers=H).json()["konten"][-1]
+    pruef("Letzte Rate: endet bei 0", a["betrag"] == 0 and a["schuldenfrei"] is None)
+    pruef("Monatsende", [kontostand._monat_weiter(date(2026, 1, 31), 31, n).isoformat() for n in (1, 2, 12)] == ["2026-02-28", "2026-03-31", "2027-01-31"])
+    c.delete(f"/api/kontostand/{a['id']}", headers=H)
+    for x in (kredit, auto):
+        c.delete(f"/api/kontostand/{x['id']}", headers=H)
+    pruef("Eigene Posten gelöscht", not any(x["hand"] for x in c.get("/api/kontostand", headers=H).json()["konten"]))
     pruef("Ohne Token kein Zugriff", c.get("/api/kontostand").status_code == 401)
     pruef("Kontostände nicht in der Diagnose-Datei", not any(w in c.post("/api/diagnose", headers=H, json={}).text for w in ("kontostaende", "Arbeitgeber")))
 
@@ -299,4 +351,15 @@ with TestClient(app) as c:
     fints_sync.bank_loeschen(bid)
     pruef("Zugänge entfernt: Stände und Verlauf weg", c.get("/api/kontostand", headers=H).json()["konten"] == []
           and db.q1("SELECT (SELECT COUNT(*) FROM kontostaende) + (SELECT COUNT(*) FROM kontostand_verlauf) + (SELECT COUNT(*) FROM kontoumsaetze) + (SELECT COUNT(*) FROM depot_positionen) n")["n"] == 0)
+
+# Umstieg von 1.64.0: Tabelle ohne klasse/icon, Depot zählte nicht mit
+db.x("DROP TABLE kontostaende")
+db.verbindung().executescript(kontostand.SCHEMA)
+db.x("INSERT INTO kontostaende(schluessel, name, betrag, abgerufen, zaehlt) VALUES ('tr','Guthaben',10,'x',1), ('tr-depot','Depot',90,'x',0)")
+kontostand.schema_anlegen()
+z = kontostand.zusammenfassung()
+pruef("Umstieg: Depot zählt als Anlage", (z["summe"], z["gesamt"], z["klassen"]) == (10, 100, {"anlage": 90, "konto": 10}))
+db.x("UPDATE kontostaende SET zaehlt=0 WHERE schluessel='tr-depot'")
+kontostand.schema_anlegen()
+pruef("Nur einmal: spätere Abwahl bleibt", kontostand.zusammenfassung()["gesamt"] == 10)
 print("Alle Kontostand-Tests bestanden")
