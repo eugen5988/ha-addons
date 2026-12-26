@@ -62,6 +62,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - `diagnose.py` – Diagnose-Datei (`POST /api/diagnose`, Mehr → Info): Einträge, Einstellungen, Protokoll (Ringpuffer);
   Zugangsdaten werden entfernt und zusätzlich überall im Text ersetzt, IBANs gekürzt. Neue geheime Einstellungen in
   `GEHEIME_EINSTELLUNGEN` eintragen!
+- `eintraege.fix` (1 fix, 0 variabel, NULL automatisch) geht in „Fix & variabel“ und Monatsbericht allem vor (`fixGesetzt` in `app.js`,
+  `ist_fix` in `monatsbericht.py`); Massenänderung `POST /api/eintraege/fix`
 - `kategorien.fix=1`: Kategorie zählt in „Fix & variabel“ immer als fix (`katFix` in `app.js`); Massenänderung über
   `POST /api/eintraege/kategorie` (Filter wie die Liste, Rückgängig per `vorher`)
 - Reihenfolge der Kategorien: `main.kategorien_sortiert()` (Einstellung `kat_auto`: 12m = Standard, alle, aus = eigene `sortierung`);

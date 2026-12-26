@@ -1388,8 +1388,8 @@ function auswahlZeigen() {
   const alleGewaehlt = n && n === (alleMoeglich ? gesamt : S.liste.eintraege.length);
   const aus = n && !S.liste.offline ? "" : "disabled";
   leiste.innerHTML = `<div class="aw-zahl">${n ? `${n.toLocaleString("de-DE")} ausgewählt` : "Einträge antippen"}</div>
-    <div class="aw-reihe"><button id="aw-alle">${alleGewaehlt ? "Keine" : alleMoeglich ? `Alle ${gesamt.toLocaleString("de-DE")}` : "Alle geladenen"}</button>
-    <span style="flex:1"></span><button id="aw-name" ${aus}>Name</button><button id="aw-kat" ${aus}>Kategorie</button>
+    <div class="aw-reihe"><button id="aw-alle" aria-label="${alleGewaehlt ? "Keine" : alleMoeglich ? `Alle ${gesamt.toLocaleString("de-DE")} Treffer` : "Alle geladenen"} auswählen">${alleGewaehlt ? "Keine" : "Alle"}</button>
+    <span style="flex:1"></span><button id="aw-name" ${aus}>Name</button><button id="aw-kat" ${aus}>Kategorie</button><button id="aw-fix" ${aus}>Fix</button>
     <button id="aw-weg" class="gefahr" ${aus}>Löschen</button></div>`;
   $("#aw-name").onclick = () => auswahlName();
   $("#aw-alle").onclick = () => {
@@ -1400,6 +1400,7 @@ function auswahlZeigen() {
   };
   $("#aw-weg").onclick = () => auswahlLoeschen();
   $("#aw-kat").onclick = () => auswahlKategorie();
+  $("#aw-fix").onclick = () => auswahlFix();
 }
 function auswahlKoerper() {
   const a = S.auswahl;
@@ -1428,6 +1429,34 @@ function auswahlLoeschen() {
       } } : null);
     } catch (err) { toast(err.message); ev.currentTarget.disabled = false; }
   };
+}
+// Fix oder variabel je Eintrag (eintraege.fix); leer = Automatik
+const FIX_ARTEN = [["", "Automatisch"], ["1", "Fixkosten"], ["0", "Variable Ausgabe"]];
+const FIX_TEXT = { "": "wieder automatisch", 1: "als Fixkosten", 0: "als variabel" };
+async function fixAendern(koerper, wert, danach) {
+  const r = await api("eintraege/fix", { method: "POST", body: { ...koerper, fix: wert === "" ? null : +wert }, zeitlimit: 60000 });
+  S._zweiJahre = S._zehnJahre = null;
+  await danach();
+  toast(r.anzahl ? `${anzahlText(r.anzahl)} ${r.anzahl === 1 ? "zählt" : "zählen"} jetzt ${FIX_TEXT[wert]}` : "War schon so eingestellt", r.anzahl ? { label: "Rückgängig", fn: async () => {
+    try { await api("eintraege/fix", { method: "POST", body: { vorher: r.vorher } }); S._zweiJahre = S._zehnJahre = null; await danach(); toast("Rückgängig gemacht"); }
+    catch (err) { toast(err.message); }
+  } } : null);
+}
+function auswahlFix() {
+  const n = auswahlAnzahl(), koerper = auswahlKoerper();
+  const zeilen = [["1", "📌", "Fixkosten"], ["0", "🛒", "Variable Ausgabe"], ["", "✨", "Automatisch"]];
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Zählt als</h3><span style="width:60px"></span></div>
+    <p style="font-size:15px;margin:4px 4px 12px">${anzahlText(n)} in der Haushaltsbilanz zählen als …</p>
+    <div class="mehr-liste">${zeilen.map(([w, i, t]) => `<button data-f="${w}"><span class="ic">${i}</span>${t}</button>`).join("")}</div>
+    <p class="leise" style="font-size:13px;margin:12px 4px">Gilt nur für diese Einträge und geht der Kategorie vor. „Automatisch“ richtet sich wieder nach Kategorie und Regelmäßigkeit. Einnahmen bleiben, wie sie sind.</p>`);
+  $$("#sheet [data-f]").forEach((b) => (b.onclick = async () => {
+    try {
+      await fixAendern(koerper, b.dataset.f, async () => {
+        sheetSchliessen(); if (S.auswahl) auswahlBeenden(false);
+        S.listeMindestens = S.liste.eintraege.length; await eintraegeAnsicht(); nachMassenaenderung();
+      });
+    } catch (err) { toast(err.message); }
+  }));
 }
 function auswahlName() {
   const n = auswahlAnzahl(), koerper = auswahlKoerper();
@@ -1719,6 +1748,7 @@ function erfassen(e = null) {
     <div class="gruppe">
     <div class="zwei"><label class="feld"><span>Datum<i class="nur-klassisch"> und Uhrzeit</i></span><input id="datum" type="datetime-local" value="${esc(d.datum.slice(0, 16))}"></label>
       <label class="feld"><span>Konto</span><select id="konto">${S.meta.konten.filter((k) => !k.archiviert || k.id === d.konto_id).map((k) => `<option value="${k.id}" ${k.id === d.konto_id ? "selected" : ""}>${esc(k.icon)} ${esc(k.name)}</option>`).join("")}</select></label></div>
+    <label class="feld" id="fix-feld" ${modusStart === "einnahme" ? "hidden" : ""}><span>Zählt als</span><select id="fix">${FIX_ARTEN.map(([w, t]) => `<option value="${w}" ${w === String(e?.fix ?? "") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <label class="feld"><span>Notiz</span><input id="notiz" value="${esc(d.notiz || "")}" placeholder="optional"></label>
     ${checkZeile("offen", !!(e && e.offen), "<b>Noch offen</b> – Betrag kann sich noch ändern oder der Eintrag entfällt evtl.")}
     <label class="feld"><span>Mein Anteil<i class="nur-klassisch"> (leer = voller Betrag)</i></span><input id="anteil" autocomplete="off" value="${esc(e ? anteilText(e) : "")}" placeholder="z. B. 1/6, 50 % oder 2,67"></label>
@@ -1788,6 +1818,7 @@ function erfassen(e = null) {
     $$(".vorzeichen button").forEach((x) => x.classList.toggle("aktiv", x === b));
     const einnahme = modus === "einnahme";
     $$("#katgitter button[data-k]").forEach((x) => (x.hidden = !!x.dataset.einnahme !== einnahme));
+    $("#fix-feld").hidden = einnahme;
     if (neu) $("#erf-titel").textContent = einnahme ? "Neue Einnahme" : modus === "ein" ? "Neue Erstattung" : "Neue Ausgabe";
     if (katId && istEinnahmeKat(katId) !== einnahme) {
       katId = null;
@@ -2093,7 +2124,7 @@ function erfassen(e = null) {
       betrag: Math.abs(betrag) * vorzeichen, waehrung: $("#waehrung").value, kategorie_id: katId,
       bezeichnung: $("#bezeichnung").value.trim(), notiz: $("#notiz").value.trim(), datum: $("#datum").value,
       konto_id: +$("#konto").value, regel_lernen: $("#regel") ? $("#regel").checked : false,
-      offen: $("#offen").checked,
+      offen: $("#offen").checked, fix: modus === "einnahme" || $("#fix").value === "" ? null : +$("#fix").value,
     };
     if (kurs && daten.waehrung !== "EUR") daten.kurs = kurs;
     // Haken auch ohne geänderten Anteil: aus einem einzelnen Anteil nachträglich eine Regel machen
@@ -2123,6 +2154,7 @@ function erfassen(e = null) {
       } else {
         await api(`eintraege/${e.id}`, { method: "PUT", body: daten });
       }
+      S._zweiJahre = S._zehnJahre = null; // Haushaltsbilanz neu rechnen
       sheetSchliessen();
       toast(neu ? `Gesichert: ${daten.bezeichnung || kat(katId).name}, ${geld(daten.betrag, daten.waehrung)}` : "Änderung gesichert");
       await metaLaden(); neuZeichnen();
@@ -2770,6 +2802,8 @@ function wkFixSetzen(liste) {
   api("einstellungen", { method: "PUT", body: { wk_fix: liste } }).catch(() => {});
 }
 const wkSchluessel = (e) => (e.bezeichnung || e.haendler_roh || "").trim().toLowerCase();
+// Am Eintrag gesetzt (1 fix, 0 variabel) geht allem vor; sonst entscheidet die Automatik
+const fixGesetzt = (e) => e.fix === 0 || e.fix === 1;
 const katFix = (e) => !!kat(e.kategorie_id)?.fix; // Kategorie „immer als Fixkosten zählen“
 
 // ---------------------------------------------------------------- Fix & variabel
@@ -2816,7 +2850,7 @@ async function fvJahresvergleich(f) {
       const t = e.datum.slice(0, 10), w = eigen(e);
       if (t < yv || t > yb || w == null) continue;
       const s = wkSchluessel(e);
-      if (posten.has(s) || manuell.includes(s) || katFix(e)) fx += w; else va += w;
+      if (fixGesetzt(e) ? e.fix : posten.has(s) || manuell.includes(s) || katFix(e)) fx += w; else va += w;
     }
     const laufend = y === diesesJahr;
     daten.push({ jahr: y, label: laufend ? `${y} (bis heute)` : String(y), kurz: String(y), fx, va, ein: Math.max(0, einJeJahr.get(y) || 0), aktiv: y === f.monat.getFullYear(),
@@ -2906,7 +2940,9 @@ async function fixVariabelAnsicht() {
   const MONATE_JE = { "alle 2 Monate": 2, vierteljährlich: 3, halbjährlich: 6, jährlich: 12 };
   const monatsanteil = (x) => (MONATE_JE[x.rhythmus] ? x.betrag / MONATE_JE[x.rhythmus] : x.proMonat);
   const postenNach = new Map(posten.map((x) => [x.schluessel, x]));
-  const istFix = (e) => postenNach.has(wkSchluessel(e)) || manuell.includes(wkSchluessel(e)) || katFix(e);
+  const istFix = (e) => fixGesetzt(e) ? !!e.fix : postenNach.has(wkSchluessel(e)) || manuell.includes(wkSchluessel(e)) || katFix(e);
+  // Monatsanteil seltener Posten: entfällt, wenn die letzte Buchung bis dahin von Hand variabel ist (sonst zählte sie doppelt)
+  const anteilGilt = (x, ende) => alle.findLast((e) => wkSchluessel(e) === x.schluessel && e.datum.slice(0, 10) <= ende)?.fix !== 0;
   const imMonat = alle.filter((e) => e.datum.slice(0, 10) >= von && e.datum.slice(0, 10) <= bis && eigen(e) != null);
   const selten = (x) => x && x.tage > 40; // alle 2 Monate, vierteljährlich, halbjährlich, jährlich
 
@@ -2917,12 +2953,12 @@ async function fixVariabelAnsicht() {
     const x = postenNach.get(wkSchluessel(e));
     if (umlegen && selten(x)) continue; // wird unten als Monatsanteil gezählt
     fix.push({ art: "buchung", e, name: e.bezeichnung || e.haendler_roh || "Ohne Bezeichnung", betrag: eigen(e),
-      kategorie_id: e.kategorie_id, rhythmus: x ? x.rhythmus : katFix(e) && !manuell.includes(wkSchluessel(e)) ? "Kategorie immer fix" : "als fix markiert",
-      schluessel: wkSchluessel(e), katFix: !x && !manuell.includes(wkSchluessel(e)) && katFix(e) });
+      kategorie_id: e.kategorie_id, rhythmus: fixGesetzt(e) && !x ? "am Eintrag gesetzt" : x ? x.rhythmus : katFix(e) && !manuell.includes(wkSchluessel(e)) ? "Kategorie immer fix" : "als fix markiert",
+      schluessel: wkSchluessel(e), vonHand: fixGesetzt(e), katFix: !x && !manuell.includes(wkSchluessel(e)) && katFix(e) });
   }
   if (umlegen) {
     for (const x of posten.filter(selten)) {
-      const lief = x.erster <= bis && tageZwischen(x.letzter, von) <= x.tage + 10; // im Monat noch aktiv
+      const lief = x.erster <= bis && tageZwischen(x.letzter, von) <= x.tage + 10 && anteilGilt(x, bis); // im Monat noch aktiv
       if (!lief) continue;
       const katId = alle.findLast((e) => wkSchluessel(e) === x.schluessel)?.kategorie_id ?? null;
       fix.push({ art: "anteil", name: x.name, betrag: monatsanteil(x), kategorie_id: katId, rhythmus: x.rhythmus, schluessel: x.schluessel, posten: x });
@@ -2938,7 +2974,7 @@ async function fixVariabelAnsicht() {
       if (mitUmlegen && selten(postenNach.get(wkSchluessel(e)))) continue;
       fx += w;
     }
-    if (mitUmlegen) for (const x of posten.filter(selten)) if (x.erster <= mBis && tageZwischen(x.letzter, mVon) <= x.tage + 10) fx += monatsanteil(x);
+    if (mitUmlegen) for (const x of posten.filter(selten)) if (x.erster <= mBis && tageZwischen(x.letzter, mVon) <= x.tage + 10 && anteilGilt(x, mBis)) fx += monatsanteil(x);
     return { fx, va };
   };
   const heuteIso = isoTag(new Date());
@@ -3115,6 +3151,7 @@ async function fixVariabelAnsicht() {
   diagrammKlicks();
   $("#fv-umlegen")?.addEventListener("change", (ev) => { f.umlegen = ev.target.checked; fixVariabelAnsicht(); });
   const alleBuchungen = (name) => { sheetSchliessen(); Object.assign(S.suche, { q: name, kategorie: "", konto: "", pruefen: false, offen: false, von: jahr ? von : "", bis: jahr ? bis : "", sortierung: "" }); tabWechseln("eintraege"); };
+  const einzelnFix = (id, wert) => fixAendern({ ids: [id] }, wert, async () => { sheetSchliessen(); if (S.unterseiteAktiv === fixVariabelAnsicht) await fixVariabelAnsicht(); }).catch((err) => toast(err.message));
   const eintragOeffnen = (id) => { const e = alle.find((x) => x.id === id); if (e) { sheetSchliessen(); erfassen(e); } };
   $$("[data-fix]").forEach((b) => (b.onclick = () => {
     const s = b.dataset.fix, x = fixZeilen.find((y) => y.schluessel === s && (!b.dataset.id || String(y.e?.id) === b.dataset.id));
@@ -3124,12 +3161,16 @@ async function fixVariabelAnsicht() {
       <div class="mehr-liste">
         ${x.e ? `<button id="fv-oeffnen"><span class="ic">✏️</span>Buchung öffnen<span class="rechts zahl">${geld(x.betrag)}</span></button>` : ""}
         <button id="fv-alle"><span class="ic">🔎</span>Alle Buchungen von „${esc(x.name)}“${jahr ? ` in ${f.monat.getFullYear()}` : ""}</button>
-        ${katGrund ? `<button id="fv-kat"><span class="ic">${esc(katGrund.icon)}</span>Kategorie „${esc(katGrund.name)}“ bearbeiten</button>`
-          : `<button id="fv-variabel" style="color:var(--pruefen)"><span class="ic">↔️</span>Nicht als Fixkosten zählen</button>`}
+        ${x.e ? `<button id="fv-nur"><span class="ic">🛒</span>Nur diese Buchung als variabel zählen</button>` : ""}
+        ${x.vonHand ? `<button id="fv-auto"><span class="ic">✨</span>Diese Buchung wieder automatisch</button>` : ""}
+        ${x.vonHand && !postenNach.has(s) && !manuell.includes(s) ? "" : katGrund ? `<button id="fv-kat"><span class="ic">${esc(katGrund.icon)}</span>Kategorie „${esc(katGrund.name)}“ bearbeiten</button>`
+          : `<button id="fv-variabel" style="color:var(--pruefen)"><span class="ic">↔️</span>„${esc(x.name)}“ nie als Fixkosten zählen</button>`}
       </div>
-      ${katGrund ? `<p class="leise" style="font-size:13px">Zählt als fix, weil die Kategorie „${esc(katGrund.name)}“ auf „Immer als Fixkosten zählen“ steht.</p>` : ""}
+      ${x.vonHand ? '<p class="leise" style="font-size:13px">Fixkosten: direkt an dieser Buchung gesetzt.</p>' : katGrund ? `<p class="leise" style="font-size:13px">Zählt als fix, weil die Kategorie „${esc(katGrund.name)}“ auf „Immer als Fixkosten zählen“ steht.</p>` : ""}
       ${x.posten || postenNach.get(s) ? `<p class="leise" style="font-size:13px">${esc((x.posten || postenNach.get(s)).rhythmus)}, zuletzt ${geld((x.posten || postenNach.get(s)).betrag)}.</p>` : ""}`);
     $("#fv-oeffnen")?.addEventListener("click", () => eintragOeffnen(x.e.id));
+    $("#fv-nur")?.addEventListener("click", () => einzelnFix(x.e.id, "0"));
+    $("#fv-auto")?.addEventListener("click", () => einzelnFix(x.e.id, ""));
     $("#fv-alle").onclick = () => alleBuchungen(x.name);
     $("#fv-kat")?.addEventListener("click", () => { sheetSchliessen(); kategorieBearbeiten(katGrund, fixVariabelAnsicht); });
     $("#fv-variabel")?.addEventListener("click", () => {
@@ -3158,8 +3199,12 @@ async function fixVariabelAnsicht() {
     sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Schließen</button><h3>${esc(name || "Ausgabe")}</h3><span style="width:60px"></span></div>
       <div class="mehr-liste">
         <button id="fv-oeffnen"><span class="ic">✏️</span>Buchung öffnen<span class="rechts zahl">${geld(eigen(e))}</span></button>
-        ${name ? `<button id="fv-fix"><span class="ic">📌</span>„${esc(name)}“ immer als Fixkosten zählen</button>` : ""}
-      </div>`);
+        <button id="fv-nur"><span class="ic">📌</span>Nur diese Buchung als Fixkosten zählen</button>
+        ${fixGesetzt(e) ? `<button id="fv-auto"><span class="ic">✨</span>Diese Buchung wieder automatisch</button>` : ""}
+        ${name ? `<button id="fv-fix"><span class="ic">🔁</span>„${esc(name)}“ immer als Fixkosten zählen</button>` : ""}
+      </div>${fixGesetzt(e) ? '<p class="leise" style="font-size:13px">Variabel: direkt an dieser Buchung gesetzt.</p>' : ""}`);
+    $("#fv-nur").onclick = () => einzelnFix(e.id, "1");
+    $("#fv-auto")?.addEventListener("click", () => einzelnFix(e.id, ""));
     $("#fv-oeffnen").onclick = () => eintragOeffnen(e.id);
     $("#fv-fix")?.addEventListener("click", () => {
       const s = wkSchluessel(e);

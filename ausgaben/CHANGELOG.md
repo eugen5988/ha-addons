@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.69.0
+
+- Fix oder variabel lässt sich jetzt je Eintrag festlegen: im Eintrag unter „Zählt als“ (Automatisch, Fixkosten, Variable Ausgabe)
+- Mehrere auf einmal: in der Liste markieren und unten auf „Fix“ tippen, mit Rückgängig
+- In der Haushaltsbilanz: Buchung antippen → „Nur diese Buchung …“
+- Was am Eintrag steht, geht der Kategorie und der automatischen Erkennung vor, auch im Monatsbericht
+
 ## 1.68.0
 
 - „Konten“ und „Banken“ sind jetzt eine Seite: Mehr → Konten & Banken. Oben stehen die verbundenen Banken mit ihrem Logo, darunter die selbst geführten Konten

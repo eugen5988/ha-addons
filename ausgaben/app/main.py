@@ -372,6 +372,20 @@ def _offen_setzen(eid, d):
         db.x("UPDATE eintraege SET offen=? WHERE id=?", (1 if d.get("offen") else 0, eid))
 
 
+def _fix_lesen(wert):
+    """Fix/variabel eines Eintrags: 1, 0 oder None (automatisch)"""
+    if wert is None or wert == "":
+        return None
+    if wert in (0, 1, "0", "1"):
+        return int(wert)
+    raise HTTPException(422, "Fix muss 1, 0 oder leer sein")
+
+
+def _fix_setzen(eid, d):
+    if "fix" in d:
+        db.x("UPDATE eintraege SET fix=? WHERE id=?", (_fix_lesen(d["fix"]), eid))
+
+
 @app.post("/api/eintraege/{eid}/offen")
 def eintrag_offen(eid: int, d: dict = Body(default={})):
     _eintrag_laden(eid)
@@ -387,6 +401,7 @@ def eintrag_anlegen(d: dict = Body(...)):
         if vorhanden:
             return _eintrag_laden(vorhanden["id"])
     roh, anteil = d, _anteil_lesen(d)
+    _fix_lesen(d.get("fix"))
     d = _validieren({k: d.get(k) for k in FELDER + ("kurs",) if k in d})
     if d.get("kurs"):
         d["kurs_manuell"] = True
@@ -401,6 +416,7 @@ def eintrag_anlegen(d: dict = Body(...)):
          ("app:" + ref) if ref else None, 1 if roh.get("pruefen") else 0, jetzt, jetzt))
     _anteil_uebernehmen(eid, anteil, roh)
     _offen_setzen(eid, roh)
+    _fix_setzen(eid, roh)
     sensoren_aktualisieren()
     return _eintrag_laden(eid)
 
@@ -408,6 +424,7 @@ def eintrag_anlegen(d: dict = Body(...)):
 @app.put("/api/eintraege/{eid}")
 def eintrag_aendern(eid: int, d: dict = Body(...)):
     anteil = _anteil_lesen(d)
+    _fix_lesen(d.get("fix"))
     alt = _eintrag_laden(eid)
     neu = _validieren({k: d[k] for k in FELDER + ("kurs",) if k in d}, teilweise=True)
     zusammen = {**alt, **neu}
@@ -432,6 +449,7 @@ def eintrag_aendern(eid: int, d: dict = Body(...)):
         kategorisierung.lerne_aus_korrektur(zusammen)
     _anteil_uebernehmen(eid, anteil, d)
     _offen_setzen(eid, d)
+    _fix_setzen(eid, d)
     sensoren_aktualisieren()
     return _eintrag_laden(eid)
 
@@ -488,10 +506,10 @@ def eintrag_aufteilen(eid: int, d: dict = Body(...)):
                 ref = f'{e["quelle_ref"]}#{n}' if e["quelle_ref"] else None
                 ids.append(c.execute(
                     "INSERT INTO eintraege(datum, betrag, betrag_eur, kategorie_id, bezeichnung, waehrung, kurs, notiz, "
-                    "konto_id, quelle, quelle_ref, haendler_roh, pruefen, kategorisiert_durch, betrag_original, erstellt, geaendert) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,'nutzer',?,?,?)",
+                    "konto_id, quelle, quelle_ref, haendler_roh, pruefen, kategorisiert_durch, betrag_original, erstellt, geaendert, fix) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,'nutzer',?,?,?,?)",
                     (e["datum"], *werte, e["waehrung"], kurs, e["notiz"], e["konto_id"], e["quelle"], ref,
-                     e["haendler_roh"], original, jetzt, jetzt)).lastrowid)
+                     e["haendler_roh"], original, jetzt, jetzt, e["fix"])).lastrowid)
         return ids
 
     ids = db.transaktion(ausfuehren)
@@ -765,6 +783,25 @@ def eintraege_kategorie_setzen(d: dict = Body(...)):
     sensoren_aktualisieren()
     return {"anzahl": len(aendern), "vorher": [[z["id"], z["kategorie_id"], z["pruefen"]] for z in aendern],
             "regeln": [list(r) for r in regeln.items()]}
+
+
+@app.post("/api/eintraege/fix")
+def eintraege_fix_setzen(d: dict = Body(...)):
+    """Massenänderung fix/variabel: {"ids"|"filter"+"ausser", "fix": 1|0|null} → {"anzahl", "vorher": [[id, alter_wert], ...]}.
+    Einnahmen bleiben unberührt. {"vorher": …} macht es rückgängig."""
+    if d.get("vorher") is not None:
+        return _spalte_zuruecksetzen("fix", [[z[0], _fix_lesen(z[1])] for z in d["vorher"]])
+    if "fix" not in d:
+        raise HTTPException(422, "Fix fehlt")
+    wert = _fix_lesen(d["fix"])
+    zeilen = []
+    for block in _in_bloecken(_auswahl_ids(d)):
+        zeilen += db.q("SELECT e.id, e.fix FROM eintraege e LEFT JOIN kategorien k ON k.id=e.kategorie_id "
+                       f"WHERE COALESCE(k.einnahme, 0)=0 AND e.id IN ({','.join('?' * len(block))})", block)
+    aendern = [z for z in zeilen if z["fix"] != wert]
+    db.transaktion(lambda c: c.executemany("UPDATE eintraege SET fix=?, geaendert=? WHERE id=?",
+                                           [(wert, db.jetzt_iso(), z["id"]) for z in aendern]))
+    return {"anzahl": len(aendern), "vorher": [[z["id"], z["fix"]] for z in aendern]}
 
 
 @app.post("/api/eintraege/bezeichnung")
