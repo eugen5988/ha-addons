@@ -129,10 +129,23 @@ def _erlaubt(url):
     return u.scheme == "https" and u.port in (None, 443) and (u.hostname == DOMAIN or (u.hostname or "").endswith("." + DOMAIN))
 
 
-def _anfrage(c, methode, url, daten=None, folgen=True):
+def _nur_https(url):
+    """Hinter einem Proxy nennt Bondora sich selbst teils mit http://; eigene Adressen trotzdem nur verschlüsselt aufrufen."""
+    u = urlparse(url)
+    sicher = u._replace(scheme="https", netloc=u.hostname or "").geturl()
+    return sicher if u.scheme == "http" and u.port in (None, 80) and _erlaubt(sicher) else url
+
+
+def _anfrage(c, methode, url, daten=None, folgen=True, fremd_ok=False):
+    """`fremd_ok`: Führt eine Weiterleitung woandershin, dort aufhören statt abbrechen (aufgerufen wird sie nie)."""
+    r = None
     for _ in range(12):
+        url = _nur_https(url)
         if not _erlaubt(url):
-            raise Fehler("fehler", "Bondora leitet auf eine unbekannte Adresse weiter, abgebrochen")
+            if fremd_ok and r is not None:
+                return r
+            u = urlparse(url)
+            raise Fehler("fehler", f"Bondora leitet auf eine unbekannte Adresse weiter ({u.scheme}://{u.hostname}), abgebrochen")
         try:
             r = c.request(methode, url, data=daten)
         except httpx.HTTPError as e:
@@ -186,7 +199,10 @@ def _anmelden(c, mail, passwort):
     weiter = next((f for f in formulare if "code" in f["felder"] and "state" in f["felder"]
                    and all(typ == "hidden" for typ, _ in f["felder"].values())), None)
     if weiter:  # OpenID Connect form_post: Diese Seite schickt der Browser sonst selbst ab
-        r = _anfrage(c, "POST", urljoin(str(r.url), weiter["ziel"]), {n: w for n, (_, w) in weiter["felder"].items()})
+        r = _anfrage(c, "POST", urljoin(str(r.url), weiter["ziel"]), {n: w for n, (_, w) in weiter["felder"].items()}, fremd_ok=True)
+        # Ab hier steht die Sitzung; wohin die Webseite danach springt, ist für den Abruf egal
+        ort = urlparse(urljoin(str(r.url), r.headers.get("location", "")))
+        return f"{r.status_code}, weiter zu {ort.hostname}" if r.is_redirect else f"{r.status_code}, {urlparse(str(r.url)).path[:40]}"
     if urlparse(str(r.url)).hostname == SSO:
         eingaben = [n for f in formulare for n, (typ, _) in f["felder"].items() if typ != "hidden"]
         if not weiter and any(re.search(r"otp|code|pin|sms", n, re.I) for n in eingaben):
@@ -239,10 +255,10 @@ def _holen(mail, passwort, sitzung):
         if konten is None:
             if not passwort:
                 raise Fehler("anmeldung", "Die Sitzung bei Bondora ist abgelaufen. Bitte neu anmelden")
-            _anmelden(c, mail, passwort)
+            ende = _anmelden(c, mail, passwort)
             konten = _lesen(c)
             if konten is None:
-                raise Fehler("fehler", "Anmeldung bei Bondora hat geklappt, die Konten sind aber nicht lesbar")
+                raise Fehler("fehler", f"Anmeldung bei Bondora hat geklappt, die Konten sind aber nicht lesbar ({ende or 'ohne Passwort'})")
         return konten, _sitzung(c)
 
 
