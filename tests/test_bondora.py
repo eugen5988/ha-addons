@@ -77,7 +77,8 @@ class Gegenstelle:
             assert daten == {"code": "c1", "state": "s&1", "id_token": "t1"}
             self.nr += 1
             self.gueltig = {f"SITZUNG={self.nr}"}
-            return httpx.Response(302, headers={"location": "/de/gogrow", "set-cookie": f"SITZUNG={self.nr}; Domain=.goandgrow.eu; Path=/; Secure; HttpOnly"})
+            weiter = {"http": "http://app.goandgrow.eu/de/gogrow", "fremd": "https://www.example.org/start"}.get(self.modus, "/de/gogrow")
+            return httpx.Response(302, headers={"location": weiter, "set-cookie": f"SITZUNG={self.nr}; Domain=.goandgrow.eu; Path=/; Secure; HttpOnly"})
         if host == "app.goandgrow.eu":
             return html("<h1>Go & Grow</h1>")
         if host == "api.prd.goandgrow.eu" and pfad == "/investor/api/v2/gogrow":
@@ -140,6 +141,11 @@ with TestClient(app) as c:
         bondora.beim_aktualisieren()
         pruef(f"{modus}: angehalten, kein neuer Versuch, letzter Wert bleibt", s["zustand"] == zustand and s["haelt"] and not bondora.faellig()
               and g.anmeldungen() == n and s["konten"][0]["wert"] == 1235)
+    for modus in ("http", "fremd"):
+        g.modus, n = modus, len(g.anfragen)
+        r = c.post("/api/bondora", headers=H, json={"mail": MAIL, "passwort": PW})
+        pruef(f"Weiterleitung nach der Anmeldung ({modus}): Abruf klappt, fremde Adresse nie aufgerufen",
+              r.status_code == 200 and not any("example.org" in h for _, h, *_ in g.anfragen[n:]))
     g.modus = "hinweis"
     m = c.post("/api/bondora", headers=H, json={"mail": MAIL, "passwort": PW}).json()["detail"]
     pruef("Unbekannte Seite: Meldung nennt sie, ohne Werte", all(x in m for x in ("login-terms", "Update terms", "accept")) and "GEHEIMCODE" not in m)
@@ -171,7 +177,7 @@ with TestClient(app) as c:
     g.modus = ""
 
     n = len(g.anfragen)
-    for boese in ("https://sso.goandgrow.eu.example.org/x", "http://sso.goandgrow.eu/x", "https://app.goandgrow.eu/x", "https://example.org/x"):
+    for boese in ("https://sso.goandgrow.eu.example.org/x", "http://sso.goandgrow.eu:8080/x", "https://app.goandgrow.eu/x", "https://example.org/x"):
         g.ziel = boese
         c.post("/api/bondora", headers=H, json={"mail": MAIL, "passwort": PW})
     pruef("Passwort geht nur an die Anmeldestelle", not any("password" in d for *_, d in g.anfragen[n:]))

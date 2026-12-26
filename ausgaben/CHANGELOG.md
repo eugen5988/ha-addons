@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.67.2
+
+- Behoben: Bondora brach nach erfolgreicher Anmeldung mit „leitet auf eine unbekannte Adresse weiter“ ab
+
 ## 1.67.1
 
 - Behoben: Bondora meldete nach richtiger Anmeldung „verlangt einen weiteren Schritt“, obwohl kein Code nötig war
