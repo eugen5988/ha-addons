@@ -75,4 +75,15 @@ with TestClient(app) as c:
     r = c.get("/api/eintraege", params={"sortierung": "haeufig", "von": "2023-02-01", "bis": "2023-03-31", "limit": 2}, headers=H).json()
     pruef("Häufigste Namen zuerst, Anzahl über alle Treffer", [(e["bezeichnung"], e["gleiche"]) for e in r["eintraege"]] == [("Wez", 4), ("Wez", 4)])
 
+    # Vorschläge: Wortanfang zählt überall gleich, dann die Häufigkeit; Treffer mitten im Wort danach
+    for name, n in [("Simkarte", 1), ("Bäckerei Simon", 6), ("Simon", 2), ("Kasimir", 9), ("Zubehör (Sim-Set)", 3)]:
+        for i in range(n):
+            db.x("INSERT INTO eintraege(datum, betrag, waehrung, betrag_eur, kategorie_id, bezeichnung) "
+                 "VALUES (?, ?, 'EUR', 1, ?, ?)", (f"2024-06-{i + 1:02d}T10:00:00", i + 1, kat, name))
+    v = c.get("/api/vorschlaege", params={"q": "Sim"}, headers=H).json()
+    pruef("Vorschläge: häufigster Name mit passendem Wort zuerst",
+          [x["bezeichnung"] for x in v] == ["Bäckerei Simon", "Zubehör (Sim-Set)", "Simon", "Simkarte", "Kasimir"])
+    pruef("Vorschläge: Anzahl und letzter Betrag", (v[0]["n"], v[0]["letzter_betrag"]) == (6, 6))
+    pruef("Vorschläge: Sonderzeichen", c.get("/api/vorschlaege", params={"q": "(Sim"}, headers=H).json()[0]["bezeichnung"] == "Zubehör (Sim-Set)")
+
 print("Alle Such-Tests bestanden")

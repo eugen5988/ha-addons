@@ -1188,7 +1188,10 @@ function suchVorschlaege() {
       const alt = zusammen.get(x.bezeichnung);
       if (alt) alt.n += x.n; else zusammen.set(x.bezeichnung, { ...x });
     }
-    const liste = [...zusammen.values()].filter((x) => x.bezeichnung.toLowerCase() !== wort).sort((a, b) => b.n - a.n).slice(0, 5);
+    // wie der Server: erst Treffer am Wortanfang („Bäckerei Simon“ bei „sim“), darin die häufigsten
+    const anfang = new RegExp("(^|[^\\p{L}\\p{N}_])" + wort.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&"), "iu");
+    const liste = [...zusammen.values()].filter((x) => x.bezeichnung.toLowerCase() !== wort)
+      .sort((a, b) => anfang.test(b.bezeichnung) - anfang.test(a.bezeichnung) || b.n - a.n).slice(0, 5);
     const kats = S.meta.kategorien.filter((k) => !k.archiviert && k.name.toLowerCase().includes(wort)).slice(0, 2);
     if (!liste.length && !kats.length) { box.hidden = true; return; }
     box.innerHTML = `<div class="vorschlagsliste">${kats.map((k) => `<button type="button" data-kat="${k.id}"><span>${esc(k.icon)}</span><span>${esc(k.name)}</span><span class="rechts">Kategorie</span></button>`).join("")}${liste.map((x, i) => {

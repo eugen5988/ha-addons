@@ -521,15 +521,22 @@ def neu_kategorisieren():
 
 @app.get("/api/vorschlaege")
 def vorschlaege(q: str = ""):
-    """Autovervollstaendigung fuer die Bezeichnung inkl. ueblicher Kategorie und letztem Betrag."""
-    if len(q.strip()) < 1:
+    """Autovervollstaendigung fuer die Bezeichnung inkl. ueblicher Kategorie und letztem Betrag.
+
+    Reihenfolge: Treffer am Anfang irgendeines Wortes („Sim“ → „Bäckerei Simon“), darin die häufigsten zuerst;
+    Treffer mitten im Wort („Kasimir“) kommen danach."""
+    q = q.strip()
+    if not q:
         return []
-    return db.q(
-        "SELECT bezeichnung, kategorie_id, COUNT(*) n, MAX(datum) zuletzt, "
-        "(SELECT betrag FROM eintraege x WHERE x.bezeichnung=e.bezeichnung ORDER BY datum DESC LIMIT 1) letzter_betrag "
-        "FROM eintraege e WHERE bezeichnung LIKE ? AND kategorie_id IS NOT NULL "
-        "GROUP BY bezeichnung, kategorie_id ORDER BY (bezeichnung LIKE ?) DESC, n DESC LIMIT 8",
-        (f"%{q.strip()}%", f"{q.strip()}%"))
+    treffer = db.q("SELECT bezeichnung, kategorie_id, COUNT(*) n, MAX(datum) zuletzt FROM eintraege "
+                   "WHERE bezeichnung LIKE ? AND kategorie_id IS NOT NULL GROUP BY bezeichnung, kategorie_id", (f"%{q}%",))
+    wortanfang = re.compile(r"(?<!\w)" + re.escape(q), re.IGNORECASE)
+    treffer.sort(key=lambda r: r["zuletzt"], reverse=True)  # bei gleicher Häufigkeit der jüngste
+    treffer.sort(key=lambda r: (not wortanfang.search(r["bezeichnung"]), -r["n"]))
+    for r in treffer[:8]:
+        r["letzter_betrag"] = db.q1("SELECT betrag FROM eintraege WHERE bezeichnung=? ORDER BY datum DESC LIMIT 1",
+                                    (r["bezeichnung"],))["betrag"]
+    return treffer[:8]
 
 
 @app.get("/api/schnellerfassung")

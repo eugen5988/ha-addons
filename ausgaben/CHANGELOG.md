@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.62.3
+
+- Vorschläge beim Erfassen und Suchen: „Sim“ zeigt jetzt auch „Bäckerei Simon“ ganz oben, wenn es davon die meisten Einträge gibt. Bisher standen Namen, die mit dem Text anfangen, immer davor
+
 ## 1.62.2
 
 - Übersicht: Tippst du im Kategorienbalken auf eine Farbe, bleibt auch in der Liste darunter nur diese Kategorie hervorgehoben, die anderen werden blass. Noch einmal tippen hebt die Auswahl auf
