@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS depot_positionen (
 TR = "tr"
 DEPOT = "tr-depot"
 HAND = 0
+BONDORA = -1  # bank_id der Konten aus bondora.py
 KLASSEN = ("konto", "anlage", "sachwert", "schuld")
 
 
@@ -211,6 +212,11 @@ def entfernen(bank_id=None):
     db.x("DELETE FROM kontoumsaetze WHERE schluessel LIKE ?", (f"bank{bank_id}:%" if bank_id is not None else f"{TR}%",))
     if bank_id is None:
         db.x("DELETE FROM depot_positionen")
+
+
+def bondora_konto_weg(schluessel):
+    db.x("DELETE FROM kontostand_verlauf WHERE konto IN (SELECT id FROM kontostaende WHERE schluessel=? AND bank_id=?)", (schluessel, BONDORA))
+    db.x("DELETE FROM kontostaende WHERE schluessel=? AND bank_id=?", (schluessel, BONDORA))
 
 
 def _zahl(wert, feld, hoechstens=1e10):
@@ -407,14 +413,14 @@ def liste():
     da = {r["schluessel"]: r for r in db.q("SELECT * FROM kontostaende ORDER BY id")}
     konten = []
 
-    def zeile(r, bank, konto_id, grund=""):
+    def zeile(r, bank, konto_id, grund="", gewinn=None):
         ist_depot = r.get("schluessel") == DEPOT
         konten.append({"id": r.get("id"), "bank": bank, "konto_id": konto_id, "name": r["name"],
                        "eigener_name": r.get("eigener_name") or "", "betrag": r.get("betrag"),
                        "waehrung": r.get("waehrung") or "EUR", "stand": r.get("stand"), "abgerufen": r.get("abgerufen"),
                        "zaehlt": bool(r.get("zaehlt", 1)), "grund": grund, "depot": ist_depot,
                        "klasse": r.get("klasse") or "konto", "icon": r.get("icon") or "", "hand": r.get("bank_id") == HAND,
-                       "gewinn": depot()["gewinn"] if ist_depot else None,
+                       "bondora": r.get("bank_id") == BONDORA, "gewinn": depot()["gewinn"] if ist_depot else gewinn,
                        **{f: r.get(f) for f in ("rate", "rate_tag", "zins", "anfang", "naechste", "basis_tag")},
                        "schuldenfrei": schuldenfrei(r) if r.get("klasse") == "schuld" else None})
 
@@ -426,6 +432,10 @@ def liste():
         for k in json.loads(b["konten"] or "[]"):
             r = da.get(_bank_schluessel(b["id"], k["schluessel"]))
             zeile({**(r or {}), "name": k["name"]}, b["name"], b["konto_id"], "" if r else grund)
+    ertrag = {k["schluessel"]: k["ertrag"] for k in json.loads(db.einstellung("bondora_konten") or "[]")}
+    for r in da.values():
+        if r["bank_id"] == BONDORA:
+            zeile(r, "Bondora", None, gewinn=ertrag.get(r["schluessel"]))
     for r in da.values():
         if r["bank_id"] == HAND:
             zeile(r, "", None)

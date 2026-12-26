@@ -47,6 +47,9 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   Seite „Vermögen“ (`kontostandAnsicht`): `klasse` je Zeile (konto/anlage/sachwert/schuld), eigene Posten `bank_id=0` (NULL = Trade
   Republic!), Schulden negativ; `raten_buchen` senkt sie am Ratentag (läuft beim Lesen, holt nach), `zinsen_buchen` lässt eigene Guthaben mit `zins` täglich ab `anfang`/`basis_tag` wachsen, `verlauf()` füllt Lücken auf.
   `summe` = nur verfügbar, `gesamt` = alles. Beträge auf der Seite mit Klasse `zahl`, damit `body.verdeckt` greift
+- `bondora.py` – Go & Grow über den Zugang der Webseite (Keycloak-Formular → `form_post` → `/investor/api/v2/gogrow`), nur lesen; Zeilen in
+  `kontostaende` mit `bank_id=-1`. Nur Adressen unter goandgrow.eu, Passwort nur an `SSO`; nach Ablehnung/Code/Roboter-Prüfung kein
+  automatischer neuer Versuch (`HALT`), Prüfungen nie umgehen. Adressen der Anmeldung nie protokollieren (Filter auf `httpx`)
 - `csv_import.py` – CSV-Exporte (Banking4, DKB, comdirect …) für „Altbestand nachholen“ aus Datei
   (`POST /api/banken/{id}/csv` → `fints_sync.csv_nachholen` → Durchsicht); Duplikate auch gegen Bank-Einträge des Kontos
   und bei PayPal/Klarna & Co. mit ±14 Tagen. Gleicher Tag und Betrag wird nur ausgelassen, wenn der Inhalt passt
@@ -139,6 +142,7 @@ python tests/test_sprache.py
 python tests/test_design.py
 python tests/test_kontostand.py
 python tests/test_konten.py
+python tests/test_bondora.py
 node tests/test_gesprochen.js
 node tests/test_suche_app.js
 python tests/test_whatsapp_archiv.py

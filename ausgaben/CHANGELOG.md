@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.67.0
+
+- Bondora Go & Grow lässt sich verbinden (Mehr → Vermögen → „Bondora verbinden“): Wert, Einzahlungen und Ertrag kommen einmal am Tag von selbst, nur lesend
+- Lehnt Bondora die Anmeldung ab oder verlangt eine Prüfung, hält der Abruf an, damit das Konto nicht gesperrt wird
+
 ## 1.66.0
 
 - Vermögen: Eigene Guthaben und Anlagen können einen Zinssatz haben, z. B. Bondora Go & Grow. Der Betrag wächst dann jeden Tag von selbst. Nach Ein- und Auszahlungen den neuen Betrag eintragen
