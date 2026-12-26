@@ -287,7 +287,7 @@ html.ios .block > .check-zeile:only-child { margin: -6px 0 !important; }
 html.ios .feld { margin: 0 0 18px; }
 html.ios .feld > span { font-size: 15px; line-height: 19px; margin: 0 16px 6px; }
 html.ios :is(.feld, .teil) :is(input, select, textarea):not([type="checkbox"]) { min-height: 52px; padding: 0 16px; border: 0; border-radius: 26px; font-size: 17px; background-color: var(--flaeche); outline: none; }
-html.ios .feld textarea { padding: 14px 16px; min-height: 96px; }
+html.ios .feld textarea:not([type="checkbox"]) { padding: 14px 16px; min-height: 104px; }
 html.ios #leertaste { border-radius: 18px; }
 html.ios .feld input[type="file"] { padding: 9px 16px 9px 9px; font-size: 15px; color: var(--leise); }
 html.ios .feld input[type="file"]::file-selector-button { -webkit-appearance: none; appearance: none; height: 34px; margin: 0 12px 0 0; padding: 0 14px; border: 0; border-radius: 17px; background: var(--fuell); color: var(--akzent); font: inherit; font-weight: 500; }
@@ -485,7 +485,6 @@ html.ios #m-anteile { --i: var(--i-anteil); --if: #AC7F5E; }
 html.ios #m-bericht { --i: var(--i-brief); --if: #0088FF; }
 html.ios :is(#m-pruefen, #zum-pruefen) { --i: var(--i-lupe); --if: #FF8D28; }
 html.ios :is(#m-offen, #zum-offen) { --i: var(--i-uhr); --if: #6155F5; }
-html.ios #m-banken { --i: var(--i-bank); --if: #0088FF; }
 html.ios #m-ki { --i: var(--i-funken); --if: #6155F5; }
 html.ios #m-export { --i: var(--i-teilen); --if: #0088FF; }
 html.ios #m-import { --i: var(--i-rein); --if: #0088FF; }

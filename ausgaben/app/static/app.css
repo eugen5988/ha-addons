@@ -47,7 +47,8 @@
 :root.eingebettet { --oben: 0px; --unten: 0px; --unten-leiste: 8px; }
 :root.eingebettet #ansicht { padding-top: 4px; }
 :root.eingebettet .kopf { margin-top: 2px; }
-*, *::before, *::after { box-sizing: inherit; }
+/* nicht „inherit“: In <details> erbt der Inhalt sonst content-box und Felder laufen über den Rand */
+*, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; background: var(--grund); color: var(--tinte); font-family: var(--schrift);
   font-size: 16px; line-height: 1.4; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; touch-action: manipulation; overscroll-behavior-x: none; }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--oben);
@@ -221,7 +222,7 @@ button { cursor: pointer; }
 .feld > span { display: block; font-size: 13px; color: var(--leise); margin: 0 0 5px 2px; }
 .feld input, .feld select, .feld textarea { width: 100%; border: 1px solid var(--linie); background: var(--flaeche);
   border-radius: 11px; padding: 11px 12px; font-size: 16px; }
-.feld textarea { min-height: 70px; resize: vertical; }
+.feld textarea { min-height: 96px; resize: vertical; }
 .zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .zwei .feld { margin: 0; }
 .zwei > * { min-width: 0; }

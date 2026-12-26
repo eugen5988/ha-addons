@@ -320,7 +320,7 @@ class Job(threading.Thread):
             if not pin:
                 raise Abbruch("PIN fehlt")
             if not produkt_id():
-                raise Abbruch("FinTS-Produkt-ID fehlt (Mehr → Banken)")
+                raise Abbruch("FinTS-Produkt-ID fehlt (Mehr → Konten & Banken)")
             # Fehlersuche: python-fints schreibt die Nachrichten (PIN ausgeblendet) ins Add-on-Protokoll
             logging.getLogger("fints").setLevel(logging.DEBUG if db.einstellung("fints_protokoll") == "1" else logging.INFO)
             log.info("FinTS-Abruf %s: BLZ %s, URL %s, Anmeldename %s Zeichen, Produkt-ID %s Zeichen",

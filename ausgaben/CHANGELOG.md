@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.68.0
+
+- „Konten“ und „Banken“ sind jetzt eine Seite: Mehr → Konten & Banken. Oben stehen die verbundenen Banken mit ihrem Logo, darunter die selbst geführten Konten
+- Antippen einer Bank öffnet Zugang, Abruf und jetzt auch Name und Logo
+- Bondora steht mit in der Liste und lässt sich auch dort verbinden
+- Umbuchungsbegriffe und FinTS-Produkt-ID sind eingeklappt
+- Behoben: Felder in aufklappbaren Bereichen ragten rechts über den Rand
+
 ## 1.67.2
 
 - Behoben: Bondora brach nach erfolgreicher Anmeldung mit „leitet auf eine unbekannte Adresse weiter“ ab
