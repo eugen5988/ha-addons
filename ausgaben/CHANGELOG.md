@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.65.0
+
+- Aus „Kontostand“ wird „Vermögen“ (Mehr → Vermögen): Gesamtvermögen mit Verlaufskurve, Aufteilung in Verfügbar, Angelegt, Sachwerte und Schulden
+- Schulden erfassen: Restschuld eintragen, sie mindert das Vermögen. Mit Monatsrate und Zinssatz rechnet die App die Restschuld jeden Monat weiter und zeigt, wann sie etwa abbezahlt ist
+- Eigene Posten wie Auto, Haus, Bargeld oder Bausparvertrag lassen sich von Hand anlegen
+- „Reicht für etwa … Monate“: wie lange das verfügbare Geld bei deinen durchschnittlichen Ausgaben reicht
+- Das Auge neben „Gesamtvermögen“ verdeckt die Beträge, nur auf diesem Gerät
+- Die Zeile in der Übersicht zeigt wahlweise das verfügbare Geld (wie bisher) oder das Vermögen
+- Das Depot zählt jetzt ins Vermögen, aber nicht zum verfügbaren Geld
+
 ## 1.64.0
 
 - Kontostand: Das Depot bei Trade Republic steht jetzt als eigene Zeile dabei. Antippen zeigt jedes Wertpapier mit Stückzahl, Kurs, Wert und Gewinn oder Verlust seit Kauf

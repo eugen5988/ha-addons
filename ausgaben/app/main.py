@@ -815,10 +815,27 @@ def kontostaende():
 
 @app.put("/api/kontostand/{kid}")
 def kontostand_aendern(kid: int, d: dict = Body(...)):
+    return _vermoegen(kontostand.aendern, kid, d)
+
+
+@app.post("/api/kontostand")
+def vermoegen_posten_anlegen(d: dict = Body(...)):
+    """Eigener Posten: {"name", "betrag", "klasse": konto|anlage|sachwert|schuld, "icon"}"""
+    return _vermoegen(kontostand.anlegen, d)
+
+
+@app.delete("/api/kontostand/{kid}")
+def vermoegen_posten_loeschen(kid: int):
+    return _vermoegen(kontostand.loeschen, kid)
+
+
+def _vermoegen(aktion, *args):
     try:
-        kontostand.aendern(kid, d)
-    except KeyError:
-        raise HTTPException(404, "Konto nicht gefunden")
+        aktion(*args)
+    except KeyError as e:
+        raise HTTPException(404, str(e.args[0]))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
     return kontostand.liste()
 
 
@@ -957,9 +974,11 @@ def einstellungen_speichern(d: dict = Body(...)):
         db.setze_einstellung("startseite", d["startseite"])
     if "wohnort" in d:
         db.setze_einstellung("ki_wohnort", str(d["wohnort"] or "").strip()[:60])
-    for schalter in ("einnahmen_erfassen", "einnahmen_uebersicht", "einnahmen_eintraege", "kontostand_uebersicht"):
+    for schalter in ("einnahmen_erfassen", "einnahmen_uebersicht", "einnahmen_eintraege"):
         if schalter in d:
             db.setze_einstellung(schalter, "1" if d[schalter] else "0")
+    if d.get("kontostand_uebersicht") in ("aus", "verfuegbar", "gesamt"):
+        db.setze_einstellung("kontostand_uebersicht", {"aus": "0", "verfuegbar": "1", "gesamt": "gesamt"}[d["kontostand_uebersicht"]])
     if "bargeld_ignorieren" in d:
         db.setze_einstellung("bargeld_ignorieren", "1" if d["bargeld_ignorieren"] else "0")
     if "paypal_me" in d:

@@ -515,6 +515,26 @@ details.version li { margin: 4px 0; overflow-wrap: anywhere; }
 .mehr-liste .rechts.ks-betrag { flex: none; color: var(--tinte); font-weight: 600; font-size: 16px; white-space: nowrap; }
 .ks-aus { opacity: .55; }
 .ks-minus, .mehr-liste .rechts.ks-minus { color: var(--pruefen); }
+/* Vermögen */
+.vm-oben { display: flex; justify-content: space-between; align-items: center; min-height: 32px; }
+#vm-auge { border: 0; background: none; color: var(--leise); padding: 11px; margin: -11px; display: flex; }
+#vm-delta { min-height: 20px; }
+.vm-flaeche { position: relative; height: 96px; margin: 12px 0 10px; touch-action: pan-y; }
+.vm-flaeche svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.vm-linie { fill: none; stroke: var(--akzent); stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.vm-marke { position: absolute; width: 11px; height: 11px; margin: -5.5px; border-radius: 50%; background: var(--akzent); border: 2px solid var(--flaeche); box-sizing: border-box; pointer-events: none; }
+.band > i { min-width: 3px; }
+.vm-punkt { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; }
+.vm-reicht { display: flex; align-items: center; gap: 12px; }
+.vm-reicht > span:first-child { font-size: 26px; }
+.vm-abschnitt { display: flex; justify-content: space-between; gap: 12px; }
+#vp-schuld .zwei + .zwei { margin-top: 12px; }
+.vm-tilgung { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+.vm-tilgung i { flex: 1; max-width: 130px; height: 5px; border-radius: 3px; background: var(--flaeche-2); overflow: hidden; }
+.vm-tilgung b { display: block; height: 100%; background: var(--gutschrift); }
+body.verdeckt :is(.ks-gesamt, .vm-reicht, .vm-abschnitt, .ks-betrag, #ku-liste, #zum-kontostand, #m-kontostand).zahl,
+body.verdeckt :is(.ks-gesamt, .vm-reicht, .vm-abschnitt, #ku-liste, #zum-kontostand, #m-kontostand) .zahl,
+body.verdeckt .vm-kopf ~ .fv-kacheln .zahl { filter: blur(9px); user-select: none; -webkit-user-select: none; }
 .fv-block { padding-top: 4px; padding-bottom: 4px; }
 details.fv-gruppe + details.fv-gruppe { border-top: 1px solid var(--linie); }
 details.fv-gruppe summary { list-style: none; cursor: pointer; }

@@ -6,9 +6,15 @@ Je Tag bleibt ein Wert in `kontostand_verlauf`.
 
 `kontoumsaetze` hält alle gelieferten Buchungen, auch Umbuchungen und Gutschriften, getrennt von den Einträgen: Sie zählen
 in keiner Auswertung. `ref` ist gleich `eintraege.quelle_ref`, darüber findet die Anzeige den passenden Eintrag.
+
+Seite „Vermögen“: Jede Zeile gehört zu einer `klasse` (KLASSEN). Eigene Posten (Auto, Kredit …) haben `bank_id=0` und den
+Schlüssel „hand:…“; Schulden stehen negativ in `betrag`. `bank_id` NULL heißt Trade Republic.
 """
+import calendar
 import json
+import math
 import re
+import uuid
 from datetime import date, datetime
 
 from . import db
@@ -57,22 +63,35 @@ CREATE TABLE IF NOT EXISTS depot_positionen (
 """
 TR = "tr"
 DEPOT = "tr-depot"
+HAND = 0
+KLASSEN = ("konto", "anlage", "sachwert", "schuld")
 
 
 def schema_anlegen():
     db.verbindung().executescript(SCHEMA)
+    spalten = {r["name"] for r in db.q("PRAGMA table_info(kontostaende)")}
+    if "icon" not in spalten:
+        db.x("ALTER TABLE kontostaende ADD COLUMN icon TEXT DEFAULT ''")
+    if "rate" not in spalten:  # Schulden: Monatsrate, Tag der Rate, Sollzins in %, ursprünglicher Betrag, nächste Rate
+        for s in ("rate REAL NOT NULL DEFAULT 0", "rate_tag INTEGER NOT NULL DEFAULT 1", "zins REAL NOT NULL DEFAULT 0",
+                  "anfang REAL", "naechste TEXT"):
+            db.x(f"ALTER TABLE kontostaende ADD COLUMN {s}")
+    if "klasse" not in spalten:
+        db.x("ALTER TABLE kontostaende ADD COLUMN klasse TEXT NOT NULL DEFAULT 'konto'")
+        # Bis 1.64.0 zählte das Depot nicht mit; jetzt steht es getrennt von den Konten unter „Angelegt“
+        db.x("UPDATE kontostaende SET klasse='anlage', zaehlt=1 WHERE schluessel=?", (DEPOT,))
 
 
 def _bank_schluessel(bank_id, konto):
     return f"bank{bank_id}:{konto}"
 
 
-def merken(schluessel, name, betrag, waehrung="EUR", stand=None, bank_id=None, zaehlt=1):
-    """Aktuellen Stand speichern; eigener Name und „zählt“ bleiben erhalten (`zaehlt` gilt nur beim ersten Mal)."""
-    db.x("INSERT INTO kontostaende(schluessel, bank_id, name, betrag, waehrung, stand, abgerufen, zaehlt) VALUES (?,?,?,?,?,?,?,?) "
+def merken(schluessel, name, betrag, waehrung="EUR", stand=None, bank_id=None, klasse="konto"):
+    """Aktuellen Stand speichern; eigener Name, „zählt“ und Klasse bleiben erhalten (`klasse` gilt nur beim ersten Mal)."""
+    db.x("INSERT INTO kontostaende(schluessel, bank_id, name, betrag, waehrung, stand, abgerufen, klasse) VALUES (?,?,?,?,?,?,?,?) "
          "ON CONFLICT(schluessel) DO UPDATE SET name=excluded.name, betrag=excluded.betrag, waehrung=excluded.waehrung, "
          "stand=excluded.stand, abgerufen=excluded.abgerufen",
-         (schluessel, bank_id, name, round(float(betrag), 2), waehrung or "EUR", stand, db.jetzt_iso(), zaehlt))
+         (schluessel, bank_id, name, round(float(betrag), 2), waehrung or "EUR", stand, db.jetzt_iso(), klasse))
     kid = db.q1("SELECT id FROM kontostaende WHERE schluessel=?", (schluessel,))["id"]
     db.x("INSERT INTO kontostand_verlauf(konto, tag, betrag) VALUES (?,?,?) "
          "ON CONFLICT(konto, tag) DO UPDATE SET betrag=excluded.betrag", (kid, date.today().isoformat(), round(float(betrag), 2)))
@@ -97,8 +116,7 @@ def tr_merken(antwort):
 
 
 def depot_merken(positionen):
-    """positionen: Liste mit isin, name, boerse, typ, anteile, kaufkurs, kurs (None = gerade kein Kurs, dann gilt der letzte).
-    Der Depotwert zählt anfangs nicht in die Summe: Er ist kein verfügbares Geld und schwankt mit den Kursen."""
+    """positionen: Liste mit isin, name, boerse, typ, anteile, kaufkurs, kurs (None = gerade kein Kurs, dann gilt der letzte)."""
     if not positionen and not db.q1("SELECT 1 FROM kontostaende WHERE schluessel=?", (DEPOT,)):
         return  # kein Depot
     jetzt = db.jetzt_iso()
@@ -111,7 +129,7 @@ def depot_merken(positionen):
             c.execute("INSERT OR REPLACE INTO depot_positionen(isin, name, boerse, typ, anteile, kaufkurs, kurs, kurs_vom) "
                       "VALUES (?,?,?,?,?,?,?,?)", (p["isin"], p["name"], p["boerse"], p["typ"], p["anteile"], p["kaufkurs"], kurs, vom))
     db.transaktion(speichern)
-    merken(DEPOT, "Depot", db.q1("SELECT COALESCE(SUM(ROUND(anteile*kurs, 2)), 0) s FROM depot_positionen")["s"], zaehlt=0)
+    merken(DEPOT, "Depot", db.q1("SELECT COALESCE(SUM(ROUND(anteile*kurs, 2)), 0) s FROM depot_positionen")["s"], klasse="anlage")
 
 
 def depot_bekannt():
@@ -193,42 +211,192 @@ def entfernen(bank_id=None):
         db.x("DELETE FROM depot_positionen")
 
 
+def _zahl(wert, feld, hoechstens=1e10):
+    try:
+        x = float(wert or 0)
+    except (TypeError, ValueError):
+        raise ValueError(f"{feld}: bitte eine Zahl eingeben") from None
+    if not math.isfinite(x) or abs(x) >= hoechstens:
+        raise ValueError(f"{feld}: der Wert ist zu groß")
+    return x
+
+
+def _eigener_posten(d):
+    """Eingaben eines eigenen Postens prüfen → Spaltenwerte. Schulden werden negativ gespeichert."""
+    klasse = d.get("klasse")
+    p = {"name": str(d.get("name") or "").strip()[:60], "klasse": klasse, "icon": str(d.get("icon") or "").strip()[:8],
+         "rate": 0, "rate_tag": 1, "zins": 0, "anfang": None, "naechste": None}
+    if not p["name"]:
+        raise ValueError("Bitte einen Namen eingeben")
+    if klasse not in KLASSEN:
+        raise ValueError("Unbekannte Art")
+    if d.get("betrag") in (None, ""):
+        raise ValueError("Bitte einen Betrag eingeben")
+    p["betrag"] = _zahl(d["betrag"], "Betrag")
+    if klasse == "schuld":
+        p["betrag"] = -abs(p["betrag"])
+        p["rate"], p["zins"] = abs(_zahl(d.get("rate"), "Monatsrate")), abs(_zahl(d.get("zins"), "Zinssatz", 100))
+        p["anfang"] = abs(_zahl(d.get("anfang"), "Ursprünglicher Betrag")) or None
+        p["rate_tag"] = min(31, max(1, int(_zahl(d.get("rate_tag"), "Tag der Rate") or 1)))
+        if p["rate"]:
+            if p["betrag"] and p["rate"] <= -p["betrag"] * p["zins"] / 1200:
+                raise ValueError("Die Rate deckt nicht einmal die Zinsen – bitte Rate und Zinssatz prüfen")
+            heute = date.today()
+            n = _ratentag(heute.year, heute.month, p["rate_tag"])
+            p["naechste"] = (n if n > heute else _monat_weiter(n, p["rate_tag"])).isoformat()
+    return p
+
+
+def _ratentag(jahr, monat, tag):
+    return date(jahr, monat, min(tag, calendar.monthrange(jahr, monat)[1]))
+
+
+def _monat_weiter(d, tag, monate=1):
+    m = d.month - 1 + monate
+    return _ratentag(d.year + m // 12, m % 12 + 1, tag)
+
+
+def raten_buchen():
+    """Schulden mit Monatsrate: Restschuld an jedem fälligen Ratentag um Rate minus Zinsen senken (holt Versäumtes nach)."""
+    heute = date.today()
+    for r in db.q("SELECT * FROM kontostaende WHERE klasse='schuld' AND rate>0 AND betrag<0 AND naechste<=?", (heute.isoformat(),)):
+        betrag, faellig = r["betrag"], date.fromisoformat(r["naechste"])
+        while faellig <= heute and betrag < 0:
+            betrag = min(0.0, round(betrag * (1 + r["zins"] / 1200) + r["rate"], 2))
+            db.x("INSERT INTO kontostand_verlauf(konto, tag, betrag) VALUES (?,?,?) "
+                 "ON CONFLICT(konto, tag) DO UPDATE SET betrag=excluded.betrag", (r["id"], faellig.isoformat(), betrag))
+            faellig = _monat_weiter(faellig, r["rate_tag"])
+        # „naechste“ in der Bedingung: zwei gleichzeitige Aufrufe buchen dieselbe Rate nicht doppelt
+        db.x("UPDATE kontostaende SET betrag=?, naechste=?, abgerufen=? WHERE id=? AND naechste=?",
+             (betrag, faellig.isoformat(), db.jetzt_iso(), r["id"], r["naechste"]))
+
+
+def schuldenfrei(r):
+    """Monat der letzten Rate („JJJJ-MM“) bei gleichbleibender Rate; None ohne Rate, ohne Restschuld oder nach über 100 Jahren."""
+    if not r.get("rate") or not r.get("naechste") or r["betrag"] >= 0:
+        return None
+    rest, zins = -r["betrag"], r["zins"] / 1200
+    if zins and r["rate"] <= rest * zins:
+        return None
+    raten = math.ceil(round(-math.log(1 - rest * zins / r["rate"]) / math.log(1 + zins) if zins else rest / r["rate"], 6))
+    return _monat_weiter(date.fromisoformat(r["naechste"]), 1, raten - 1).isoformat()[:7] if raten <= 1200 else None
+
+
+POSTEN_FELDER = ("name", "betrag", "klasse", "icon", "rate", "rate_tag", "zins", "anfang")
+
+
+def _posten_speichern(schluessel, p):
+    merken(schluessel, p["name"], p["betrag"], bank_id=HAND, klasse=p["klasse"])
+    felder = ("klasse", "icon", "rate", "rate_tag", "zins", "anfang", "naechste")
+    db.x(f"UPDATE kontostaende SET {', '.join(f + '=?' for f in felder)} WHERE schluessel=?", (*(p[f] for f in felder), schluessel))
+
+
+def anlegen(d):
+    schluessel = f"hand:{uuid.uuid4().hex}"
+    _posten_speichern(schluessel, _eigener_posten(d))
+    if d.get("zaehlt") is False:
+        db.x("UPDATE kontostaende SET zaehlt=0 WHERE schluessel=?", (schluessel,))
+
+
+def loeschen(kid):
+    r = db.q1("SELECT bank_id FROM kontostaende WHERE id=?", (kid,))
+    if not r:
+        raise KeyError("Posten nicht gefunden")
+    if r["bank_id"] != HAND:
+        raise ValueError("Nur eigene Posten lassen sich löschen")
+    db.x("DELETE FROM kontostand_verlauf WHERE konto=?", (kid,))
+    db.x("DELETE FROM kontostaende WHERE id=?", (kid,))
+
+
 def aendern(kid, d):
-    if not db.q1("SELECT id FROM kontostaende WHERE id=?", (kid,)):
+    raten_buchen()
+    r = db.q1("SELECT * FROM kontostaende WHERE id=?", (kid,))
+    if not r:
         raise KeyError("Konto nicht gefunden")
+    if r["bank_id"] == HAND and any(f in d for f in POSTEN_FELDER):
+        _posten_speichern(r["schluessel"], _eigener_posten({**r, **d}))
+    elif r["schluessel"] != DEPOT and d.get("klasse") in ("konto", "anlage"):
+        db.x("UPDATE kontostaende SET klasse=? WHERE id=?", (d["klasse"], kid))
     if "eigener_name" in d:
         db.x("UPDATE kontostaende SET eigener_name=? WHERE id=?", ((d["eigener_name"] or "").strip()[:60], kid))
     if "zaehlt" in d:
         db.x("UPDATE kontostaende SET zaehlt=? WHERE id=?", (int(bool(d["zaehlt"])), kid))
 
 
+def uebersicht():
+    """Was die Zeile in der Übersicht zeigt: „verfuegbar“, „gesamt“ oder „aus“."""
+    e = db.einstellung("kontostand_uebersicht")
+    return "aus" if e == "0" else "gesamt" if e == "gesamt" else "verfuegbar"
+
+
 def zusammenfassung():
-    """Für /api/meta: Summe der mitzählenden Euro-Konten und ältester Abruf."""
-    r = db.q1("SELECT COUNT(*) n, COALESCE(SUM(betrag),0) s, MIN(abgerufen) seit FROM kontostaende "
-              "WHERE zaehlt=1 AND waehrung='EUR'")
-    d = db.q1("SELECT betrag FROM kontostaende WHERE schluessel=? AND zaehlt=0", (DEPOT,))
-    return {"summe": round(r["s"], 2), "anzahl": r["n"], "abgerufen": r["seit"],
-            "mit_depot": round(r["s"] + d["betrag"], 2) if d else None,
-            "uebersicht": db.einstellung("kontostand_uebersicht") != "0"}
+    """Für /api/meta: Summen der mitzählenden Euro-Posten (`summe` = verfügbar, `gesamt` = alles abzüglich Schulden)."""
+    raten_buchen()
+    klassen = {r["klasse"]: round(r["s"], 2) for r in db.q(
+        "SELECT klasse, SUM(betrag) s FROM kontostaende WHERE zaehlt=1 AND waehrung='EUR' GROUP BY klasse")}
+    r = db.q1("SELECT COUNT(*) n, MIN(CASE WHEN bank_id IS NOT 0 THEN abgerufen END) seit FROM kontostaende WHERE zaehlt=1 AND waehrung='EUR'")
+    return {"summe": klassen.get("konto", 0), "gesamt": round(sum(klassen.values()), 2), "klassen": klassen,
+            "anzahl": r["n"], "abgerufen": r["seit"], "uebersicht": uebersicht()}
+
+
+def verlauf():
+    """Tageswerte je Klasse: [{"tag", "konto", "anlage", "sachwert", "schuld"}, …]. Fehlt an einem Tag ein Wert, gilt der
+    letzte davor. Vor dem ersten Wert eines Postens gilt dieser erste – sonst spränge die Kurve, wenn ein Konto dazukommt."""
+    werte, klasse = {}, {}
+    for r in db.q("SELECT v.konto, v.tag, v.betrag, k.klasse FROM kontostand_verlauf v JOIN kontostaende k ON k.id=v.konto "
+                  "WHERE k.zaehlt=1 AND k.waehrung='EUR' ORDER BY v.tag"):
+        werte.setdefault(r["tag"], {})[r["konto"]] = r["betrag"]
+        klasse[r["konto"]] = r["klasse"]
+    stand = {}
+    for tag in werte:
+        for konto, betrag in werte[tag].items():
+            stand.setdefault(konto, betrag)
+    punkte = []
+    for tag, neu in werte.items():
+        stand.update(neu)
+        p = {"tag": tag, **dict.fromkeys(KLASSEN, 0.0)}
+        for konto, betrag in stand.items():
+            p[klasse[konto]] += betrag
+        punkte.append({k: v if k == "tag" else round(v, 2) for k, v in p.items()})
+    return punkte
+
+
+def ausgaben_im_monat():
+    """Durchschnitt der letzten bis zu 12 vollen Monate mit Ausgaben; None, wenn es weniger als 3 sind."""
+    from . import auswertung
+    bis = date.today().replace(day=1)
+    r = db.q1(f"SELECT COUNT(DISTINCT substr(e.datum, 1, 7)) n, SUM({auswertung.BETRAG}) s FROM eintraege e "
+              f"WHERE e.datum >= ? AND e.datum < ? AND {auswertung.OHNE_AUSGEBLENDETE}",
+              (bis.replace(year=bis.year - 1).isoformat(), bis.isoformat()))
+    return round(r["s"] / r["n"], 2) if r["n"] >= 3 and r["s"] > 0 else None
 
 
 def liste():
-    """Alle Konten in der Reihenfolge der Zugänge; `betrag` ist None, solange die Bank keinen Stand geliefert hat."""
+    """Alle Posten in der Reihenfolge der Zugänge; `betrag` ist None, solange die Bank keinen Stand geliefert hat."""
+    raten_buchen()
     da = {r["schluessel"]: r for r in db.q("SELECT * FROM kontostaende ORDER BY id")}
     konten = []
 
     def zeile(r, bank, konto_id, grund=""):
+        ist_depot = r.get("schluessel") == DEPOT
         konten.append({"id": r.get("id"), "bank": bank, "konto_id": konto_id, "name": r["name"],
                        "eigener_name": r.get("eigener_name") or "", "betrag": r.get("betrag"),
                        "waehrung": r.get("waehrung") or "EUR", "stand": r.get("stand"), "abgerufen": r.get("abgerufen"),
-                       "zaehlt": bool(r.get("zaehlt", 1)), "grund": grund, "depot": r.get("schluessel") == DEPOT})
+                       "zaehlt": bool(r.get("zaehlt", 1)), "grund": grund, "depot": ist_depot,
+                       "klasse": r.get("klasse") or "konto", "icon": r.get("icon") or "", "hand": r.get("bank_id") == HAND,
+                       "gewinn": depot()["gewinn"] if ist_depot else None,
+                       **{f: r.get(f) for f in ("rate", "rate_tag", "zins", "anfang", "naechste")},
+                       "schuldenfrei": schuldenfrei(r) if r.get("klasse") == "schuld" else None})
 
     if db.einstellung("tr_telefon"):
-        for r in [r for s, r in da.items() if r["bank_id"] is None] or [{"name": "Guthaben"}]:
+        for r in [r for r in da.values() if r["bank_id"] is None] or [{"name": "Guthaben"}]:
             zeile(r, "Trade Republic", db.konto_id("auto_tr"))
     for b in db.q("SELECT id, name, konten, konto_id FROM banken ORDER BY id"):
         grund = "Die Bank verlangt dafür jedes Mal eine Freigabe" if db.einstellung(f"saldo_tan_{b['id']}") else ""
         for k in json.loads(b["konten"] or "[]"):
             r = da.get(_bank_schluessel(b["id"], k["schluessel"]))
             zeile({**(r or {}), "name": k["name"]}, b["name"], b["konto_id"], "" if r else grund)
-    return {**zusammenfassung(), "konten": konten}
+    for r in da.values():
+        if r["bank_id"] == HAND:
+            zeile(r, "", None)
+    return {**zusammenfassung(), "konten": konten, "verlauf": verlauf(), "ausgaben_monat": ausgaben_im_monat()}
