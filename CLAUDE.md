@@ -78,6 +78,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   `/api/eintraege/bezeichnung` (Name, optional `merken` → Regel je Händler, Rückgängig per `vorher`); beide Massenänderungen nehmen „prüfen“ weg (Name nur mit `geprueft`), Kategorie zieht gelernte Regeln mit
 - Zielseite beim Öffnen: `zielseite()` in `app.js` (`#pruefen` oder `?ansicht=pruefen`, im HA-Panel aus der Adresse des
   Elternfensters gelesen, weil HA nichts an das Add-on weiterreicht)
+- Seite „Konten & Banken“: `kontenAnsicht` (verbundene Banken inkl. Trade Republic und Bondora, dazu selbst geführte Konten); Name/Logo des
+  Kontos einer Bank über `kontoZeile` auf ihrer Seite. Es gibt keine getrennten Seiten „Konten“ und „Banken“ mehr
 - Konto löschen: `main._konto_loeschpruefung` (Sperren, Ziele), Einträge wandern immer auf ein anderes Konto
 - `next_import.py`, `export.py`, `auswertung.py`, `waehrung.py`, `einstellungen.py`
 - `static/` – Web-App ohne Build-Schritt (`index.html`, `app.js`, `app.css`, Symbole)

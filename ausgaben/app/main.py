@@ -903,7 +903,7 @@ def _konto_loeschpruefung(kid):
     if k["typ"] == "auto_tr":
         sperre = "Trade Republic lässt sich nur archivieren – neue Umsätze brauchen dieses Konto."
     elif db.q1("SELECT 1 FROM banken WHERE konto_id=?", (kid,)):
-        sperre = "Dieses Konto gehört zu einer verbundenen Bank. Zuerst unter Mehr → Banken die Bank entfernen."
+        sperre = "Dieses Konto gehört zu einer verbundenen Bank. Zuerst unter Mehr → Konten & Banken die Bank entfernen."
     elif k["typ"] == "manuell" and not k["archiviert"] and \
             not db.q1("SELECT 1 FROM konten WHERE typ='manuell' AND archiviert=0 AND id<>?", (kid,)):
         sperre = "Mindestens ein manuelles Konto muss bleiben, z. B. für Bargeld."

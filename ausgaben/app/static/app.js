@@ -2269,7 +2269,7 @@ async function mehrAnsicht() {
     <div class="abschnitt">Daten</div>
     <div class="mehr-liste">
       <button id="m-kat"><span class="ic">🏷️</span>Kategorien<span class="rechts">${m.kategorien.filter((k) => !k.archiviert).length}</span></button>
-      <button id="m-konten"><span class="ic">💳</span>Konten<span class="rechts">${m.konten.filter((k) => !k.archiviert).length}</span></button>
+      <button id="m-konten"><span class="ic">💳</span>Konten &amp; Banken<span class="rechts">${bankRechts}</span></button>
       ${m.banken.offen_nachholen ? `<button id="m-nach"><span class="ic">📋</span>Bankumsätze durchsehen<span class="rechts"><span class="marke pruefen">${m.banken.offen_nachholen}</span></span></button>` : ""}
       <button id="m-dup"><span class="ic">👯</span>Doppelte Einträge finden</button>
       <button id="m-einnahmen"><span class="ic">💶</span>Einnahmen<span class="rechts">${m.einstellungen.einnahmen_erfassen ? "werden erfasst" : "aus"}</span></button>
@@ -2284,7 +2284,6 @@ async function mehrAnsicht() {
     </div>
     <div class="abschnitt">Automatik</div>
     <div class="mehr-liste">
-      <button id="m-banken"><span class="ic">🏦</span>Banken<span class="rechts">${bankRechts}</span></button>
       <button id="m-ki"><span class="ic">✨</span>KI-Kategorisierung<span class="rechts">${!m.ki.aktiv ? "aus" : m.ki.kosten_monat_eur ? `${kostenText(m.ki.kosten_monat_eur)} im ${MON_KURZ[new Date().getMonth()]}.` : esc(m.ki.modell)}</span></button>
     </div>
     <div class="abschnitt">Austausch</div>
@@ -2312,7 +2311,7 @@ async function mehrAnsicht() {
   $("#m-version").onclick = $("#m-app").onclick = versionAnsicht;
   $("#m-diagnose").onclick = diagnoseAnsicht;
   $("#m-update")?.addEventListener("click", versionAnsicht);
-  $("#m-konten").onclick = kontenVerwalten;
+  $("#m-konten").onclick = kontenAnsicht;
   $("#m-regeln").onclick = regelnAnsicht;
   $("#m-anteile").onclick = anteileAnsicht;
   $("#m-bericht").onclick = monatsberichtAnsicht;
@@ -2328,7 +2327,6 @@ async function mehrAnsicht() {
   $("#m-pruefen").onclick = pruefenAnsicht;
   $("#m-offen").onclick = offeneAnzeigen;
   $("#m-ki").onclick = kiAnsicht;
-  $("#m-banken").onclick = bankenAnsicht;
   $("#m-nach")?.addEventListener("click", () => nachholenAnsicht());
   $("#m-export").onclick = () => exportSheet({});
   $("#m-import").onclick = importSheet;
@@ -3273,7 +3271,7 @@ async function kontostandAnsicht() {
       <div class="leise">${c === "schuld" ? (summeBesitz > 0 && wert(c) ? `${Math.round(-wert(c) / summeBesitz * 100)} % des Besitzes` : "&nbsp;")
         : summeBesitz > 0 && wert(c) > 0 ? `${Math.round(wert(c) / summeBesitz * 100)} %` : "&nbsp;"}</div></div>`;
   const knoepfe = `<div class="knopfreihe"><button class="knopf zweit" id="vm-neu">Neuer Posten</button><button class="knopf zweit" id="vm-schuld">Neue Schuld</button></div>`;
-  unterseite("Vermögen", !d.konten.length ? `<div class="leer">Hier siehst du alles auf einen Blick: Konten, Depot, Sachwerte und Schulden. Konten kommen von selbst, sobald unter Mehr → Banken eine Bank eingerichtet ist.</div>${knoepfe}` : `
+  unterseite("Vermögen", !d.konten.length ? `<div class="leer">Hier siehst du alles auf einen Blick: Konten, Depot, Sachwerte und Schulden. Konten kommen von selbst, sobald unter Mehr → Konten & Banken eine Bank eingerichtet ist.</div>${knoepfe}` : `
     <div class="block ks-gesamt vm-kopf"><div class="vm-oben"><span class="leise">Gesamtvermögen</span><button id="vm-auge" aria-label="Beträge verdecken"></button></div>
       <div class="fv-wert zahl${d.gesamt < 0 ? " ks-minus" : ""}" id="vm-wert">${d.anzahl ? geld(d.gesamt) : "–"}</div>
       <div id="vm-delta" class="leise"></div><div id="vm-kurve"></div>
@@ -3295,7 +3293,7 @@ async function kontostandAnsicht() {
   S.unterseiteAktiv = kontostandAnsicht;
   $("#vm-neu").onclick = () => postenBearbeiten(null, "sachwert");
   $("#vm-schuld").onclick = () => postenBearbeiten(null, "schuld");
-  $("#vm-bondora")?.addEventListener("click", () => bondoraAnmelden());
+  $("#vm-bondora")?.addEventListener("click", () => { bondoraVon = kontostandAnsicht; bondoraAnmelden(); });
   if (!d.konten.length) return;
   const auge = $("#vm-auge");
   const augeZeigen = () => {
@@ -3321,7 +3319,7 @@ async function kontostandAnsicht() {
   $$("[data-ks]").forEach((b) => (b.onclick = () => {
     const k = d.konten.find((x) => x.id === +b.dataset.ks);
     if (k.hand) { postenBearbeiten(k); return; }
-    if (k.bondora) { bondoraAnsicht(); return; }
+    if (k.bondora) { bondoraAnsicht(kontostandAnsicht); return; }
     S.ku = null; kontoUmsaetze(k.id);
   }));
 }
@@ -3370,10 +3368,13 @@ function vermoegenKurve(d) {
   zeichnen();
 }
 // Bondora Go & Grow: Anmeldung wie auf der Webseite, nur lesen (Server: bondora.py)
-async function bondoraAnsicht() {
+let bondoraVon = null; // Seite, zu der „‹“ führt
+async function bondoraAnsicht(von) {
+  if (typeof von === "function") bondoraVon = von;
+  const zurueck = bondoraVon || kontostandAnsicht;
   const nr = ansichtNr, b = await api("bondora");
   if (nr !== ansichtNr) return; // inzwischen woanders hin
-  if (!b.eingerichtet) { kontostandAnsicht(); return; }
+  if (!b.eingerichtet) { zurueck(); return; }
   const liste = (await api("kontostand")).konten.filter((k) => k.bondora);
   if (nr !== ansichtNr) return;
   const wert = b.konten.reduce((s, k) => s + k.wert, 0), ertrag = b.konten.reduce((s, k) => s + k.ertrag, 0);
@@ -3396,7 +3397,7 @@ async function bondoraAnsicht() {
       <div class="zeile">Passwort<span class="rechts">${b.passwort_gespeichert ? "gespeichert" : "nicht gespeichert"}</span></div></div>
     <div class="knopfreihe"><button class="knopf gefahr" id="bo-weg">Bondora entfernen</button></div>
     <p class="leise" style="font-size:13px;margin:12px 4px">Der Abruf läuft einmal am Tag und liest nur. Bondora bietet dafür keine offizielle Schnittstelle, er kann also jederzeit ausfallen. Lehnt Bondora die Anmeldung ab, versucht es die App nicht von selbst noch einmal, damit dein Konto nicht gesperrt wird.</p>`);
-  $("#zurueck").onclick = () => kontostandAnsicht();
+  $("#zurueck").onclick = () => zurueck();
   S.unterseiteAktiv = bondoraAnsicht;
   $$("[data-bo]").forEach((x) => (x.onclick = () => kontostandBearbeiten(liste.find((k) => k.id === +x.dataset.bo), bondoraAnsicht)));
   $$("[data-doppelt]").forEach((x) => (x.onclick = async () => {
@@ -3414,7 +3415,7 @@ async function bondoraAnsicht() {
   });
   $("#bo-weg").onclick = async () => {
     if (!confirm("Bondora entfernen? Zugangsdaten, Konten und ihr Verlauf werden gelöscht.")) return;
-    try { await api("bondora", { method: "DELETE" }); await metaLaden(); toast("Bondora entfernt"); kontostandAnsicht(); } catch (e) { toast(e.message); }
+    try { await api("bondora", { method: "DELETE" }); await metaLaden(); S.bondora = null; toast("Bondora entfernt"); zurueck(); } catch (e) { toast(e.message); }
   };
 }
 function bondoraAnmelden(b) {
@@ -3430,7 +3431,7 @@ function bondoraAnmelden(b) {
     knopf.disabled = true; $("#bo-fehler").textContent = ""; toast("Melde bei Bondora an …");
     try {
       await api("bondora", { method: "POST", body: { mail, passwort, speichern: $("#bo-merken").checked }, zeitlimit: 90000 });
-      await metaLaden(); sheetSchliessen(); toast("Bondora verbunden"); bondoraAnsicht();
+      await metaLaden(); sheetSchliessen(); S.bondora = null; toast("Bondora verbunden"); bondoraAnsicht();
     } catch (e) { if (knopf.isConnected) { knopf.disabled = false; $("#bo-fehler").textContent = e.message; } else toast(e.message); }
   };
 }
@@ -3816,31 +3817,24 @@ function kategorieBearbeiten(k, zurueck = kategorienVerwalten, vorgabe = {}) {
     } catch (err) { toast(err.message); }
   };
 }
-function kontenVerwalten() {
-  unterseite("Konten", `<div class="mehr-liste">${S.meta.konten.map((k) => `<button data-k="${k.id}" style="${k.archiviert ? "opacity:.5" : ""}">${kontoSymbol(k)}${esc(k.name)}<span class="rechts">${(k.typ || "").startsWith("auto") ? "automatisch" : "manuell"}</span></button>`).join("")}</div>
-    <p class="leise" style="font-size:12.5px;margin:6px 4px 14px">Logos kommen von der Webseite der Bank. Bei Sparkassen, Volksbanken oder eigenen Konten die Webseite im Konto eintragen.</p>
-    <div class="zwei" style="grid-template-columns:70px 1fr auto;align-items:end"><label class="feld"><span>Symbol</span><input id="kicon" value="💳" style="text-align:center"></label>
-      <label class="feld"><span>Neues Konto</span><input id="kname" placeholder="z. B. Sparkasse, Amex"></label><button class="knopf" id="kneu" style="margin-bottom:12px">Anlegen</button></div>`);
-  $("#kneu").onclick = async () => { try { await api("konten", { method: "POST", body: { name: $("#kname").value, icon: $("#kicon").value } }); await metaLaden(); kontenVerwalten(); } catch (e) { toast(e.message); } };
-  $$("[data-k]").forEach((b) => (b.onclick = () => kontoBearbeiten(S.meta.konten.find((x) => x.id === +b.dataset.k))));
-}
-function kontoBearbeiten(k) {
+// `danach`: Seite nach dem Sichern; bei Konten verbundener Banken die Seite der Bank
+function kontoBearbeiten(k, danach = kontenAnsicht, verbunden = false) {
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Konto</h3><button class="fett" id="ok">Sichern</button></div>
     <div class="zwei symbolname" style="grid-template-columns:80px 1fr"><label class="feld"><span>Symbol</span><input id="kb-icon" value="${esc(k.icon || "")}" style="text-align:center;font-size:22px"></label>
       <label class="feld"><span>Name</span><input id="kb-name" value="${esc(k.name)}"></label></div>
     <label class="feld"><span>Webseite der Bank (für das Logo)</span><input id="kb-web" value="${esc(k.webseite || "")}" placeholder="${(k.typ || "").startsWith("auto") ? "automatisch" : "z. B. sparkasse-musterstadt.de"}" autocapitalize="off" autocorrect="off" inputmode="url"></label>
     <div class="zeile-logo" style="display:flex;align-items:center;gap:12px;margin:0 4px 12px"><span class="kb-logo">${kontoSymbol(k)}</span><span class="leise" style="font-size:13px;flex:1">${k.logo ? "Logo geladen" : "Noch kein Logo – dann steht das Symbol da."}</span><button class="knopf zweit klein" id="kb-neu" style="width:auto">Logo neu laden</button></div>
     <label class="schalter" style="display:flex;gap:8px;align-items:center;margin:10px 2px"><input type="checkbox" id="kb-archiv" ${k.archiviert ? "checked" : ""}> Archiviert</label>
-    <div id="kb-loeschen"><div class="knopfreihe"><button class="knopf gefahr" id="kb-weg">Konto löschen</button></div></div>`);
+    ${verbunden ? "" : '<div id="kb-loeschen"><div class="knopfreihe"><button class="knopf gefahr" id="kb-weg">Konto löschen</button></div></div>'}`);
   const loeschen = async (ziel) => {
     try {
       const r = await api(`konten/${k.id}` + (ziel ? `?ziel=${ziel}` : ""), { method: "DELETE" });
       if (String(S.suche.konto) === String(k.id)) S.suche.konto = "";
-      await metaLaden(); sheetSchliessen(); kontenVerwalten();
+      await metaLaden(); sheetSchliessen(); kontenAnsicht();
       toast(r.verschoben ? `Konto gelöscht, ${r.verschoben.toLocaleString("de-DE")} Einträge verschoben` : "Konto gelöscht");
     } catch (e) { toast(e.message); }
   };
-  $("#kb-weg").onclick = async () => {
+  if (!verbunden) $("#kb-weg").onclick = async () => {
     let p;
     try { p = await api(`konten/${k.id}/loeschen`); } catch (e) { toast(e.message); return; }
     if (p.sperre) { $("#kb-loeschen").innerHTML = `<div class="hinweis"><span>${esc(p.sperre)}</span></div>`; return; }
@@ -3858,8 +3852,8 @@ function kontoBearbeiten(k) {
       await api(`konten/${k.id}`, { method: "PUT", body: { name: $("#kb-name").value.trim() || k.name, icon: $("#kb-icon").value.trim() || k.icon, webseite: $("#kb-web").value.trim(), archiviert: $("#kb-archiv").checked, logo_neu: logoNeu }, zeitlimit: 60000 });
       await metaLaden();
       const neu = S.meta.konten.find((x) => x.id === k.id);
-      kontenVerwalten();
-      if (logoNeu) { toast(neu.logo ? "Logo geladen" : "Kein Logo gefunden"); kontoBearbeiten(neu); } else sheetSchliessen();
+      await danach();
+      if (logoNeu) { toast(neu.logo ? "Logo geladen" : "Kein Logo gefunden"); kontoBearbeiten(neu, danach, verbunden); } else sheetSchliessen();
     } catch (e) { toast(e.message); }
   };
   $("#ok").onclick = () => sichern(false);
@@ -3990,9 +3984,9 @@ const abrufBlockKlicks = () => $("#ae-an").addEventListener("change", (ev) => { 
 
 async function trAnsicht() {
   const t = (S.tr = await api("tr"));
-  if (!t.eingerichtet) { await bankenAnsicht(); return bankHinzufuegen("tr"); }
+  if (!t.eingerichtet) { await kontenAnsicht(); return bankHinzufuegen("tr"); }
   const problem = ["login_noetig", "fehler"].includes(t.zustand);
-  const ab = (t.import_ab || "").slice(0, 10);
+  const ab = (t.import_ab || "").slice(0, 10), konto = S.meta.konten.find((k) => k.typ === "auto_tr");
   const knopfAbruf = `<button class="knopf ${problem ? "zweit" : ""}" id="tr-abruf">Jetzt abrufen</button>`;
   const knopfLogin = `<button class="knopf ${problem ? "" : "zweit"}" id="tr-login">Anmelden</button>`;
   unterseite("Trade Republic", `
@@ -4007,6 +4001,7 @@ async function trAnsicht() {
     </div>
     ${t.vor_stichtag ? `<div class="hinweis" style="display:block"><b>${t.vor_stichtag === 1 ? "1 Trade-Republic-Eintrag liegt" : `${t.vor_stichtag} Trade-Republic-Einträge liegen`} vor dem ${new Date(t.import_ab).toLocaleDateString("de-DE")}.</b> Diese Zeit ist schon über Next abgedeckt, ${t.vor_stichtag === 1 ? "er ist" : "sie sind"} also doppelt.
       <div class="knopfreihe" style="margin:8px 0 0"><button class="knopf warnung" id="tr-vorher">${t.vor_stichtag === 1 ? "1 Eintrag" : `${t.vor_stichtag} Einträge`} entfernen</button></div></div>` : ""}
+    ${kontoZeile(konto)}
     ${abrufBlock({ ab, an: t.aktiv, text: "mehrmals am Tag, ohne Freigabe",
       takt: `<label class="feld"><span>Abrufen alle (Minuten)</span><input type="number" id="tr-int" min="5" max="1440" inputmode="numeric" value="${t.intervall}"></label>` })}
     <label class="feld"><span>Telefonnummer</span><input id="tr-tel" inputmode="tel" autocomplete="tel" value="${esc(t.telefon)}"></label>
@@ -4020,8 +4015,9 @@ async function trAnsicht() {
     <div class="knopfreihe"><button class="knopf zweit" id="tr-voll">Ab Startdatum neu laden</button>${t.pin_gespeichert ? '<button class="knopf zweit" id="tr-pinweg">Gespeicherte PIN löschen</button>' : ""}</div>
     <div class="knopfreihe"><button class="knopf gefahr" id="tr-weg">Trade Republic entfernen</button></div>
     <p class="leise" style="font-size:13px;margin:12px 4px">Trade Republic verlangt bei jeder neuen Anmeldung eine Bestätigung in der TR-App. Danach läuft der Abruf ohne Rückfrage, bis Trade Republic die Sitzung beendet. Dann steht hier „Anmeldung nötig“.</p>`);
-  $("#zurueck").onclick = bankenAnsicht;
+  $("#zurueck").onclick = kontenAnsicht;
   abrufBlockKlicks();
+  $("#bk-konto")?.addEventListener("click", () => kontoBearbeiten(konto, trAnsicht, true));
   const abruf = async (voll) => {
     toast("Rufe Trade Republic ab …");
     try {
@@ -4053,7 +4049,7 @@ async function trAnsicht() {
   $("#tr-pinweg")?.addEventListener("click", async () => { await api("tr", { method: "PUT", body: { pin: "" } }); toast("PIN gelöscht"); trAnsicht(); });
   $("#tr-weg").onclick = async () => {
     if (!confirm("Trade Republic entfernen? Telefonnummer, PIN und Sitzung werden gelöscht. Bereits übernommene Einträge bleiben erhalten.")) return;
-    await api("tr", { method: "DELETE" }); S.tr = null; toast("Trade Republic entfernt"); bankenAnsicht();
+    await api("tr", { method: "DELETE" }); S.tr = null; toast("Trade Republic entfernt"); kontenAnsicht();
   };
 }
 
@@ -4366,31 +4362,50 @@ async function doppelteAnsicht() {
 
 // ---------------------------------------------------------------- Banken (FinTS)
 const BANK_LOGIN = { dkb: "Anmeldename", comdirect: "Zugangsnummer" };
-async function bankenAnsicht() {
-  const [d, t] = await Promise.all([api("banken"), api("tr")]);
-  S.banken = d; S.tr = t;
+// Eine Seite für alles: verbundene Banken (Tippen öffnet Zugang und Abruf) und selbst geführte Konten
+async function kontenAnsicht() {
+  let d = { banken: [], umbuchung_begriffe: [] }, t = { eingerichtet: false }, bo = { eingerichtet: false }, offline = false;
+  try { [d, t, bo] = await Promise.all([api("banken"), api("tr"), api("bondora")]); S.banken = d; S.tr = t; S.bondora = bo; }
+  catch (e) { if (!e.offline) throw e; offline = true; } // ohne Netz wenigstens die Konten zeigen
   const zustand = (b) => !b.aktiv ? "deaktiviert" : b.job && ["laeuft", "tan_noetig"].includes(b.job.zustand) ? "läuft …"
     : b.meldung ? "Fehler" : b.letzter_abruf ? "zuletzt " + kurzZeit(b.letzter_abruf)
     : b.konten.length ? "verbunden" : "noch nicht verbunden";
-  const trProblem = ["login_noetig", "fehler"].includes(t.zustand);
-  const fints = d.banken;
-  unterseite("Banken", `
-    ${fints.length && !d.produkt_id ? `<div class="hinweis" style="display:block"><b>Produkt-ID fehlt.</b> DKB, comdirect und andere Banken lassen den Abruf nur mit einer registrierten FinTS-Produkt-ID zu. Beantragen kannst du sie kostenlos auf fints.org unter Hersteller → Produktregistrierung. Trag sie unten ein, sobald die E-Mail da ist.</div>` : ""}
-    <div class="mehr-liste">
-      ${t.eingerichtet ? `<button id="b-tr"><span class="ic">🟦</span><span style="flex:1;min-width:0">Trade Republic<br><small class="leise">${esc(t.telefon_anzeige)} · ${esc(trStatusText(t))}</small></span>${trProblem ? '<span class="marke pruefen">!</span>' : ""}</button>` : ""}
-      ${fints.map((b) => `<button data-b="${b.id}" ${b.aktiv ? "" : 'style="opacity:.55"'}><span class="ic">🏦</span><span style="flex:1;min-width:0">${esc(b.name)}<br><small class="leise">${b.konten.filter((k) => k.aktiv).length} von ${b.konten.length} Konten · ${esc(zustand(b))}</small></span>
-        ${b.offen_nachholen ? `<span class="marke pruefen">${b.offen_nachholen} offen</span>` : ""}${b.meldung && b.aktiv ? '<span class="marke pruefen">!</span>' : ""}</button>`).join("")}
-      ${!t.eingerichtet && !fints.length ? '<div class="leer">Noch keine Bank verbunden.</div>' : ""}
-    </div>
-    <div class="knopfreihe"><button class="knopf" id="b-neu">Bank hinzufügen</button></div>
+  const konten = S.meta.konten, fints = d.banken, achtung = '<span class="marke pruefen">!</span>';
+  const trKonto = t.eingerichtet && konten.find((k) => k.typ === "auto_tr");
+  const verbunden = new Set([trKonto?.id, ...fints.map((b) => b.konto_id)]);
+  const eigene = konten.filter((k) => !verbunden.has(k.id));
+  const zeile = (attr, k, name, unten, rechts = "", blass = false) => `<button ${attr} ${blass ? 'style="opacity:.55"' : ""}>${kontoSymbol(k)}<span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(name)}${unten ? `<br><small class="leise">${esc(unten)}</small>` : ""}</span>${rechts}</button>`;
+  const bankZeile = (b) => {
+    const k = konten.find((x) => x.id === b.konto_id) || { icon: "🏦", name: b.name };
+    return zeile(`data-b="${b.id}"`, k, k.name, [k.name === b.name ? "" : b.name, `${b.konten.filter((x) => x.aktiv).length} von ${b.konten.length} Konten`, zustand(b), k.archiviert ? "archiviert" : ""].filter(Boolean).join(" · "),
+      (b.offen_nachholen ? `<span class="marke pruefen">${b.offen_nachholen} offen</span>` : "") + (b.meldung && b.aktiv ? achtung : ""), !b.aktiv || k.archiviert);
+  };
+  const banken = [
+    t.eingerichtet ? zeile('id="b-tr"', trKonto || { icon: "🟦" }, trKonto?.name || "Trade Republic", trStatusText(t), ["login_noetig", "fehler"].includes(t.zustand) ? achtung : "") : "",
+    ...fints.map(bankZeile),
+    bo.eingerichtet ? zeile('id="b-bondora"', { icon: "🌱" }, "Bondora", ["Go & Grow", bo.meldung ? "Fehler" : bo.letzter_abruf ? "zuletzt " + kurzZeit(bo.letzter_abruf) : ""].filter(Boolean).join(" · "), bo.meldung ? achtung : "") : ""].join("");
+  const pidFehlt = fints.length && !d.produkt_id;
+  unterseite("Konten & Banken", `
+    ${pidFehlt ? `<div class="hinweis" style="display:block"><b>Produkt-ID fehlt.</b> DKB, comdirect und andere Banken lassen den Abruf nur mit einer registrierten FinTS-Produkt-ID zu. Beantragen kannst du sie kostenlos auf fints.org unter Hersteller → Produktregistrierung. Trag sie unten ein, sobald die E-Mail da ist.</div>` : ""}
+    ${offline ? '<div class="hinweis" style="display:block">Offline: Der Stand der Bankverbindungen ist gerade nicht abrufbar.</div>' : `<div class="abschnitt">Mit Bank verbunden</div>
+    <div class="mehr-liste">${banken || '<div class="leer">Noch keine Bank verbunden.</div>'}</div>
+    <div class="knopfreihe"><button class="knopf zweit" id="b-neu">Bank hinzufügen</button></div>`}
+    <div class="abschnitt">${offline ? "Konten" : "Selbst geführt"}</div>
+    <div class="mehr-liste">${eigene.map((k) => zeile(`data-k="${k.id}"`, k, k.name, k.archiviert ? "archiviert" : "", "", k.archiviert)).join("") || '<div class="leer">Keine weiteren Konten.</div>'}</div>
+    <div class="knopfreihe"><button class="knopf zweit" id="k-neu">Konto anlegen</button></div>
+    ${offline ? "" : `<div class="abschnitt">Einstellungen</div>
     ${checkZeile("b-bargeld", S.meta.einstellungen.bargeld_ignorieren !== false, "<b>Bargeldabhebungen ignorieren</b> – Abhebungen am Automaten werden nicht als Ausgabe übernommen (Trade Republic und Banken); das Bargeld erfasst du beim Ausgeben.")}
-    <p class="leise" style="font-size:13px;margin:12px 4px">Zugangsdaten, Startdatum und Abrufzeiten stellst du je Bank ein. Gespeicherte PINs liegen unverschlüsselt in der Add-on-Datenbank und damit in deinen Home-Assistant-Backups.</p>
-    ${fints.length || d.produkt_id ? `<div class="abschnitt">DKB, comdirect und andere (FinTS)</div>
-    <label class="feld"><span>FinTS-Produkt-ID (aus der Registrierungs-E-Mail)</span><input id="b-pid" value="${esc(d.produkt_id)}" autocomplete="off" autocapitalize="characters"></label>
-    <label class="feld"><span>Umbuchungen erkennen an (Komma-getrennt, z. B. Empfänger eigener Konten)</span><textarea id="b-umb">${esc(d.umbuchung_begriffe.join(", "))}</textarea></label>
-    ${checkZeile("b-protokoll", d.protokoll, "Fehlersuche: Bank-Kommunikation ins Add-on-Protokoll schreiben (PIN wird ausgeblendet)")}
-    <div class="knopfreihe"><button class="knopf zweit" id="b-speichern">Einstellungen sichern</button></div>
-    <p class="leise" style="font-size:13px;margin:12px 4px">Überweisungen an eigene Konten (gleiche IBAN wie ein verbundenes Konto) und Buchungen mit diesen Begriffen gelten als Umbuchung und zählen nicht als Ausgabe. Gutschriften wie Gehalt werden ebenfalls ausgelassen.</p>` : ""}`);
+    ${fints.length || d.produkt_id ? `<details class="erweitert" ${pidFehlt ? "open" : ""}><summary>Umbuchungen und FinTS-Zugang</summary>
+      <label class="feld"><span>Umbuchungen erkennen an (Komma-getrennt, z. B. Empfänger eigener Konten)</span><textarea id="b-umb">${esc(d.umbuchung_begriffe.join(", "))}</textarea></label>
+      <p class="leise" style="font-size:13px;margin:8px 4px 12px">Überweisungen an eigene Konten (gleiche IBAN wie ein verbundenes Konto) und Buchungen mit diesen Begriffen gelten als Umbuchung und zählen nicht als Ausgabe.</p>
+      <label class="feld"><span>FinTS-Produkt-ID (aus der Registrierungs-E-Mail)</span><input id="b-pid" value="${esc(d.produkt_id)}" autocomplete="off" autocapitalize="characters"></label>
+      ${checkZeile("b-protokoll", d.protokoll, "Fehlersuche: Bank-Kommunikation ins Add-on-Protokoll schreiben (PIN wird ausgeblendet)")}
+      <div class="knopfreihe"><button class="knopf zweit" id="b-speichern">Einstellungen sichern</button></div></details>` : ""}
+    <p class="leise" style="font-size:13px;margin:12px 4px">Gespeicherte PINs und Passwörter liegen unverschlüsselt in der Add-on-Datenbank und damit in deinen Home-Assistant-Backups.</p>`}`);
+  S.unterseiteAktiv = kontenAnsicht;
+  $("#k-neu").onclick = kontoAnlegen;
+  $$("[data-k]").forEach((x) => (x.onclick = () => kontoBearbeiten(konten.find((k) => k.id === +x.dataset.k))));
+  if (offline) return;
   $("#b-neu").onclick = () => bankHinzufuegen();
   $("#b-bargeld").onchange = async (ev) => {
     await api("einstellungen", { method: "PUT", body: { bargeld_ignorieren: ev.target.checked } });
@@ -4398,12 +4413,25 @@ async function bankenAnsicht() {
     toast(ev.target.checked ? "Abhebungen werden ab jetzt ignoriert; bereits übernommene verschwinden beim nächsten Abruf" : "Abhebungen werden wieder übernommen");
   };
   $("#b-tr")?.addEventListener("click", trAnsicht);
+  $("#b-bondora")?.addEventListener("click", () => bondoraAnsicht(kontenAnsicht));
   $("#b-speichern")?.addEventListener("click", async () => {
     await api("banken/einstellungen", { method: "PUT", body: { produkt_id: $("#b-pid").value, umbuchung_begriffe: $("#b-umb").value.split(","), protokoll: $("#b-protokoll").checked } });
-    toast("Gesichert"); bankenAnsicht();
+    toast("Gesichert"); kontenAnsicht();
   });
   $$("[data-b]").forEach((x) => (x.onclick = () => bankDetail(+x.dataset.b)));
 }
+function kontoAnlegen() {
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Neues Konto</h3><button class="fett" id="ok">Anlegen</button></div>
+    <div class="zwei symbolname" style="grid-template-columns:80px 1fr"><label class="feld"><span>Symbol</span><input id="kicon" value="💳" style="text-align:center;font-size:22px"></label>
+      <label class="feld"><span>Name</span><input id="kname" placeholder="z. B. Sparkasse, Amex"></label></div>
+    <p class="leise" style="font-size:13px;margin:12px 4px">Für Konten ohne Abruf: Die Ausgaben trägst du selbst ein.</p>`);
+  $("#ok").onclick = async () => {
+    try { await api("konten", { method: "POST", body: { name: $("#kname").value, icon: $("#kicon").value } }); await metaLaden(); sheetSchliessen(); kontenAnsicht(); toast("Konto angelegt"); }
+    catch (e) { toast(e.message); }
+  };
+}
+// Zeile auf der Seite einer Bank: Name, Logo und Archiv des zugehörigen Kontos
+const kontoZeile = (k) => k ? `<div class="abschnitt">Anzeige in der App</div><div class="mehr-liste"><button id="bk-konto">${kontoSymbol(k)}<span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(k.name)}<br><small class="leise">Name, Logo, Archivieren</small></span></button></div>` : "";
 
 async function bankHinzufuegen(start) {
   if (!S.banken) S.banken = await api("banken");
@@ -4433,7 +4461,9 @@ async function bankHinzufuegen(start) {
       ${checkZeile("bn-merken", true, "PIN im Add-on speichern (nötig für den täglichen Abruf; liegt unverschlüsselt in der Add-on-Datenbank und damit in HA-Backups)")}
       <div class="zwei" style="margin-top:12px"><label class="feld"><span>Laufend übernehmen ab</span><input type="date" id="bn-ab" value="${esc(standardAb)}"></label>
         <label class="feld"><span>Täglich abrufen um (optional)</span><input type="time" id="bn-uhr"></label></div>
-      <p class="leise" style="font-size:13px">Ältere Umsätze holst du danach gezielt über „Altbestand nachholen“ zur Durchsicht.</p>`}`);
+      <p class="leise" style="font-size:13px">Ältere Umsätze holst du danach gezielt über „Altbestand nachholen“ zur Durchsicht.</p>`}
+      ${S.bondora && !S.bondora.eingerichtet ? '<div class="knopfreihe"><button class="knopf zweit" id="bn-bondora">Stattdessen Bondora Go &amp; Grow verbinden</button></div>' : ""}`);
+    $("#bn-bondora")?.addEventListener("click", () => { bondoraVon = kontenAnsicht; bondoraAnmelden(); });
     $$("#sheet [data-v]").forEach((b) => (b.onclick = () => { vorlage = b.dataset.v; zeichnen(); }));
     $("#bn-ok").onclick = async () => {
       const pin = $("#bn-pin").value.trim();
@@ -4465,7 +4495,8 @@ async function bankDetail(id) {
   const d = await api("banken");
   S.banken = d;
   const b = d.banken.find((x) => x.id === id);
-  if (!b) return bankenAnsicht();
+  if (!b) return kontenAnsicht();
+  const konto = S.meta.konten.find((k) => k.id === b.konto_id);
   unterseite(b.name, `
     ${checkZeile("bd-aktiv", !!b.aktiv, "<b>Bank aktiv</b>")}
     <p class="leise" style="font-size:13px;margin:-4px 4px 12px">${b.aktiv ? `Wird ${b.abruf_uhrzeit && b.pin_gespeichert ? `täglich um ${esc(b.abruf_uhrzeit)} Uhr und ` : ""}beim Herunterziehen abgerufen.${b.pin_gespeichert ? "" : " Dafür muss die PIN gespeichert sein."}`
@@ -4481,6 +4512,7 @@ async function bankDetail(id) {
     </div>
     <div class="abschnitt">Konten</div>
     <div class="mehr-liste">${b.konten.map((k) => `<label class="zeile"><input type="checkbox" data-k="${esc(k.schluessel)}" ${k.aktiv ? "checked" : ""}><span>${esc(k.name)}</span><span class="rechts">${esc(k.iban ? "Konto" : "Karte/Unterkonto")}</span></label>`).join("") || '<div class="leer">Noch keine Konten geladen.</div>'}</div>
+    ${kontoZeile(konto)}
     ${abrufBlock({ ab: (b.import_ab || "").slice(0, 10), an: !!b.abruf_uhrzeit, text: "einmal am Tag, mit Freigabe in der Banking-App",
       takt: `<label class="feld"><span>Täglich abrufen um</span><input type="time" id="bd-uhr" value="${esc(b.abruf_uhrzeit || "08:00")}"></label>` })}
     ${b.tan_verfahren_liste.length ? `<label class="feld"><span>TAN-Verfahren</span><select id="bd-tan">${b.tan_verfahren_liste.map((v) => `<option value="${esc(v.code)}" ${v.code === b.tan_verfahren ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select></label>` : ""}
@@ -4492,7 +4524,7 @@ async function bankDetail(id) {
       ${b.pin_gespeichert ? '<button class="knopf zweit" id="bd-pinweg">Gespeicherte PIN löschen</button>' : ""}</div>
     <div class="knopfreihe"><button class="knopf gefahr" id="bd-weg">Bank entfernen</button></div>
     <p class="leise" style="font-size:13px;margin:12px 4px">Die Bank verlangt bei jedem Abruf eine Freigabe in ihrer App. Beim täglichen Abruf kommt also zur eingestellten Uhrzeit eine Anfrage aufs Handy, die du innerhalb von 5 Minuten bestätigen musst.</p>`);
-  $("#zurueck").onclick = bankenAnsicht;
+  $("#zurueck").onclick = kontenAnsicht;
   abrufBlockKlicks();
   $("#bd-aktiv").onchange = async (ev) => {
     const an = ev.target.checked;
@@ -4500,6 +4532,7 @@ async function bankDetail(id) {
     toast(an ? `${b.name} ist wieder aktiv` : `${b.name} deaktiviert`);
     await metaLaden(); bankDetail(id);
   };
+  $("#bk-konto")?.addEventListener("click", () => kontoBearbeiten(konto, () => bankDetail(id), true));
   $("#bd-nach")?.addEventListener("click", () => nachholenAnsicht(id));
   $("#bd-abruf").onclick = () => auftragStarten(id, { art: "abruf" }, () => bankDetail(id), b.pin_gespeichert);
   $("#bd-einrichten").onclick = () => auftragStarten(id, { art: "einrichten" }, () => bankDetail(id), b.pin_gespeichert);
@@ -4528,7 +4561,7 @@ async function bankDetail(id) {
   $("#bd-pinweg")?.addEventListener("click", async () => { await api(`banken/${id}`, { method: "PUT", body: { pin: "" } }); toast("PIN gelöscht"); bankDetail(id); });
   $("#bd-weg").onclick = async () => {
     if (!confirm(`${b.name} entfernen? Bereits übernommene Einträge bleiben erhalten.`)) return;
-    await api(`banken/${id}`, { method: "DELETE" }); toast("Bank entfernt"); bankenAnsicht();
+    await api(`banken/${id}`, { method: "DELETE" }); toast("Bank entfernt"); kontenAnsicht();
   };
 }
 
@@ -4730,7 +4763,7 @@ async function nachholenAnsicht(bankId = 0, neuGezeichnet = false) {
   S.unterseiteAktiv = () => nachholenAnsicht(bankId, true);
   $("#zurueck").onclick = () => (bankId ? bankDetail(bankId) : mehrAnsicht());
   const box = $("#nh-gruppen"), knopf = $("#nh-ueb");
-  if (!zeilen.length) { box.innerHTML = '<div class="leer">Nichts offen. Altbestand holst du unter Mehr → Banken → Bank → „Altbestand nachholen“.</div>'; return; }
+  if (!zeilen.length) { box.innerHTML = '<div class="leer">Nichts offen. Altbestand holst du unter Mehr → Konten & Banken → Bank → „Altbestand nachholen“.</div>'; return; }
   $(".kopf").insertAdjacentHTML("beforeend", `<div class="suchfeld"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--leise)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input id="nh-q" type="search" placeholder="Suchen: Name, Zweck, 22€, März 2024" value="${esc(N.q)}" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Umsätze durchsuchen">
     <button type="button" class="such-weg" id="nh-q-weg" aria-label="Suche löschen" ${N.q ? "" : "hidden"}>✕</button></div>`);
@@ -5147,7 +5180,7 @@ async function start() {
   if (hash === "neu") { tabWechseln("uebersicht"); erfassen(); }
   else if (hash === "pruefen") pruefenAnsicht();
   else if (hash === "design") { S.tab = "mehr"; $$(".tabs [data-tab]").forEach((x) => x.classList.toggle("aktiv", x.dataset.tab === "mehr")); designAnsicht(); }
-  else if (hash === "banken" || hash === "tr") { S.tab = "mehr"; $$(".tabs [data-tab]").forEach((x) => x.classList.toggle("aktiv", x.dataset.tab === "mehr")); (hash === "tr" ? trAnsicht : bankenAnsicht)(); }
+  else if (hash === "banken" || hash === "tr") { S.tab = "mehr"; $$(".tabs [data-tab]").forEach((x) => x.classList.toggle("aktiv", x.dataset.tab === "mehr")); (hash === "tr" ? trAnsicht : kontenAnsicht)(); }
   else if (hash === "wiederkehrend") {
     S.tab = "mehr";
     $$(".tabs [data-tab]").forEach((x) => x.classList.toggle("aktiv", x.dataset.tab === "mehr"));

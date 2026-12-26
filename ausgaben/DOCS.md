@@ -7,7 +7,7 @@ Haushaltsbuch für Home Assistant, als Ersatz für die iOS-App „Next“.
 1. Add-on installieren und starten, in der Info-Ansicht **„In Seitenleiste anzeigen“** einschalten.
 2. Optional in der **Konfiguration**: Anthropic-API-Key für die KI und einen Zugriffs-Token für die
    iPhone-Web-App eintragen.
-3. In der App unter **Mehr → Banken** Trade Republic, DKB, comdirect oder andere Banken verbinden.
+3. In der App unter **Mehr → Konten & Banken** Trade Republic, DKB, comdirect oder andere Banken verbinden.
 4. Optional unter **Mehr → Import** die Daten aus Next übernehmen.
 
 ## Optionen
@@ -23,7 +23,7 @@ Haushaltsbuch für Home Assistant, als Ersatz für die iOS-App „Next“.
 
 ## Banken
 
-Alle Zugangsdaten werden in der App eingerichtet (Mehr → Banken):
+Alle Zugangsdaten werden in der App eingerichtet (Mehr → Konten & Banken):
 
 - **Trade Republic:** Telefonnummer und PIN, Bestätigung in der TR-App. Abruf im eingestellten Intervall.
 - **DKB, comdirect, andere (FinTS):** Anmeldename und PIN. Nötig ist eine kostenlose
@@ -32,7 +32,7 @@ Alle Zugangsdaten werden in der App eingerichtet (Mehr → Banken):
 - Die PIN kann gespeichert werden. Sie liegt dann unverschlüsselt in der Datenbank und damit auch
   in Backups.
 - Überweisungen an eigene Konten erkennt die App an der IBAN und an den Umbuchungsbegriffen
-  (Mehr → Banken). Den eigenen Namen dort eintragen, damit Überträge nicht als Ausgabe zählen.
+  (Mehr → Konten & Banken). Den eigenen Namen dort eintragen, damit Überträge nicht als Ausgabe zählen.
 
 ## Vermögen
 
