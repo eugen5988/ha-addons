@@ -213,6 +213,81 @@ with TestClient(app) as c:
     kontostand.tr_umsaetze([ereignis("a", -10, "CANCELED")], tr_sync.ABBRUCH_STATUS)
     pruef("TR: Abgebrochenes verschwindet", [u["betrag"] for u in lesen(tr_id)] == [3])
 
+    # Depot
+    class Fehler(ValueError):
+        def __init__(self, sid):
+            super().__init__("weg")
+            self.subscription_id = sid
+
+    class Depot(TR):
+        positionen, kurse, gefragt = [], {}, []
+
+        def neu(self, art, antwort):
+            self.nr = getattr(self, "nr", 10) + 1
+            self._q.append((str(self.nr), {"type": art}, antwort))
+            return str(self.nr)
+
+        async def recv(self):
+            if not self._q:
+                await asyncio.sleep(60)  # wie TR: keine Antwort mehr
+            sid, sub, r = self._q.pop(0)
+            if r == "Fehler":
+                raise Fehler(sid)
+            return sid, sub, r
+
+        async def compact_portfolio(self):
+            if isinstance(Depot.positionen, Exception):
+                raise Depot.positionen
+            return self.neu("compactPortfolioByType", {"categories": [{"positions": Depot.positionen[:1]}, {"positions": Depot.positionen[1:]}]})
+
+        async def instrument_details(self, isin):
+            Depot.gefragt.append(isin)
+            return self.neu("instrument", {"shortName": f"Name {isin}", "exchangeIds": ["XYZ", "LSX"]})
+
+        async def ticker(self, isin, exchange="LSX"):
+            assert exchange == "LSX"
+            r = Depot.kurse[isin]
+            if r is None:  # bleibt ohne Antwort
+                self.nr = getattr(self, "nr", 10) + 1
+                return str(self.nr)
+            return self.neu("ticker", r if r == "Fehler" else {"last": {"price": str(r)}})
+
+    def depot_abruf():
+        Depot.gefragt = []
+        asyncio.run(tr_sync._timeline(Depot([{"currencyId": "EUR", "amount": 99.5}]), None))
+        x = c.get("/api/kontostand", headers=H).json()
+        zeile = next((k for k in x["konten"] if k["depot"]), None)
+        return x, zeile, zeile and c.get(f"/api/kontostand/{zeile['id']}/umsaetze", headers=H).json()["depot"]
+
+    pruef("Leeres Depot: keine Zeile", depot_abruf()[1] is None)
+    pos = lambda i, n, k: {"isin": i, "netSize": str(n), "averageBuyIn": str(k)}  # noqa: E731
+    Depot.positionen = [pos("AA", 2, 100), pos("BB", 0.5, 40), pos("CC", 0, 5)]
+    Depot.kurse = {"AA": 150, "BB": 30}
+    x, z, dep = depot_abruf()
+    pruef("Depotwert, zählt zunächst nicht mit", (z["betrag"], z["zaehlt"], x["summe"], x["mit_depot"]) == (315, False, 999.5, 1314.5))
+    pruef("Positionen nach Wert, mit Gewinn; Bestand 0 fehlt", [(p["name"], p["wert"], p["gewinn"]) for p in dep["positionen"]]
+          == [("Name AA", 300, 100), ("Name BB", 15, -5)] and (dep["gewinn"], dep["einstand"]) == (95, 220))
+    Depot.kurse = {"AA": 160, "BB": "Fehler"}
+    x, z, dep = depot_abruf()
+    pruef("Namen nicht erneut erfragt", Depot.gefragt == [])
+    pruef("Fehler bei einem Kurs: der letzte gilt", z["betrag"] == 335 and dep["positionen"][1]["kurs"] == 30)
+    warten = asyncio.wait_for
+    tr_sync.asyncio.wait_for = lambda a, t: warten(a, 0.2 if t == 10 else t)
+    Depot.kurse = {"AA": 170, "BB": None}
+    x, z, dep = depot_abruf()
+    tr_sync.asyncio.wait_for = warten
+    pruef("Kurs bleibt aus: die anderen zählen trotzdem", z["betrag"] == 355)
+    Depot.positionen = RuntimeError("weg")
+    pruef("Depot nicht abrufbar: letzter Stand bleibt", depot_abruf()[1]["betrag"] == 355)
+    c.put(f"/api/kontostand/{z['id']}", headers=H, json={"zaehlt": True})
+    x = depot_abruf()[0]
+    pruef("Auf Wunsch in der Summe", (x["summe"], x["mit_depot"]) == (1354.5, None))
+    Depot.positionen = []
+    pruef("Alles verkauft: 0", depot_abruf()[1]["betrag"] == 0)
+    kb = tr_sync._kurs_bereinigt
+    pruef("Anleihe in Prozent, Fonds mit Jahreszahl nicht", (kb(98.5, 0.97, "Feb. 2030", ""), kb(5.2, 5.0, "iBonds Dec 2028", ""), kb(300, 10, "Aktie", ""))
+          == (0.985, 5.2, 300))
+
     kontostand.merken("bank1:usd", "Dollar", 5000, "USD", None, bid)
     pruef("Fremdwährung nicht in der Euro-Summe", c.get("/api/kontostand", headers=H).json()["summe"] == 999.5)
     c.put("/api/einstellungen", headers=H, json={"kontostand_uebersicht": False})
@@ -223,5 +298,5 @@ with TestClient(app) as c:
     c.delete("/api/tr", headers=H)
     fints_sync.bank_loeschen(bid)
     pruef("Zugänge entfernt: Stände und Verlauf weg", c.get("/api/kontostand", headers=H).json()["konten"] == []
-          and db.q1("SELECT (SELECT COUNT(*) FROM kontostaende) + (SELECT COUNT(*) FROM kontostand_verlauf) + (SELECT COUNT(*) FROM kontoumsaetze) n")["n"] == 0)
+          and db.q1("SELECT (SELECT COUNT(*) FROM kontostaende) + (SELECT COUNT(*) FROM kontostand_verlauf) + (SELECT COUNT(*) FROM kontoumsaetze) + (SELECT COUNT(*) FROM depot_positionen) n")["n"] == 0)
 print("Alle Kontostand-Tests bestanden")
