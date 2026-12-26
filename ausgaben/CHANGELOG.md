@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.63.0
+
+- Auswählen → Name: schlägt beim Tippen deine bisherigen Namen vor, die häufigsten zuerst
+- Auswählen → Kategorie: „prüfen“ verschwindet jetzt, auch wenn die Kategorie schon stimmte. Beim Umbenennen gibt es dafür den Schalter „Damit sind sie geprüft“
+- Behoben: Wer erst umbenannte und dann die Kategorie änderte, bekam bei künftigen Einträgen den neuen Namen mit der alten Kategorie
+
 ## 1.62.3
 
 - Vorschläge beim Erfassen und Suchen: „Sim“ zeigt jetzt auch „Bäckerei Simon“ ganz oben, wenn es davon die meisten Einträge gibt. Bisher standen Namen, die mit dem Text anfangen, immer davor

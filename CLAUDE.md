@@ -67,7 +67,7 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   offline `herkunftPasst` in `app.js` – beide gleich halten
 - Markieren: `S.auswahl` + `auswahlStarten/auswahlZeigen` in `app.js` (Leiste `#auswahl-leiste`, `body.markieren`);
   `POST /api/eintraege/loeschen` (`ids` oder `filter`+`ausser`, Antwort `papierkorb`), `/api/eintraege/wiederherstellen`,
-  `/api/eintraege/bezeichnung` (Name, optional `merken` → Regel je Händler, Rückgängig per `vorher`)
+  `/api/eintraege/bezeichnung` (Name, optional `merken` → Regel je Händler, Rückgängig per `vorher`); beide Massenänderungen nehmen „prüfen“ weg (Name nur mit `geprueft`), Kategorie zieht gelernte Regeln mit
 - Zielseite beim Öffnen: `zielseite()` in `app.js` (`#pruefen` oder `?ansicht=pruefen`, im HA-Panel aus der Adresse des
   Elternfensters gelesen, weil HA nichts an das Add-on weiterreicht)
 - Konto löschen: `main._konto_loeschpruefung` (Sperren, Ziele), Einträge wandern immer auf ein anderes Konto
