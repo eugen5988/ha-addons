@@ -68,6 +68,8 @@ class _Formulare(HTMLParser):
             self._offen = {"id": a.get("id", ""), "ziel": a.get("action", ""), "felder": {}}
             self.liste.append(self._offen)
         elif tag in ("input", "select", "textarea") and self._offen is not None and a.get("name"):
+            if a.get("type", "").lower() in ("submit", "button", "image", "reset"):
+                return  # Knöpfe zählen nicht als Felder (Keycloak hat im form_post einen „continue“-Knopf für Browser ohne JavaScript)
             self._offen["felder"][a["name"]] = (a.get("type", "text").lower(), a.get("value", ""))
 
     def handle_endtag(self, tag):
@@ -154,6 +156,14 @@ def _roboterpruefung(html):
     return re.search(r"g-recaptcha|h-captcha|cf-turnstile|data-sitekey|cf-chl-|<title>\s*just a moment", html, re.I)
 
 
+def _beschreibung(r, eingaben):
+    """Woran man die Seite erkennt, für die Fehlersuche: Status, Seitenkennung, Titel und Feldnamen, nie Werte."""
+    kennung = re.search(r'data-page-id="([\w-]{1,40})"', r.text)
+    titel = re.search(r"<title>([^<]{1,60})", r.text, re.I)
+    return ", ".join([str(r.status_code), *([kennung[1]] if kennung else []), *([titel[1].strip()] if titel else []),
+                      *(["Felder: " + " ".join(n[:30] for n in eingaben[:5])] if eingaben else [])])
+
+
 def _anmelden(c, mail, passwort):
     r = _anfrage(c, "GET", START)
     if r.status_code == 403 or _roboterpruefung(r.text):
@@ -178,7 +188,11 @@ def _anmelden(c, mail, passwort):
     if weiter:  # OpenID Connect form_post: Diese Seite schickt der Browser sonst selbst ab
         r = _anfrage(c, "POST", urljoin(str(r.url), weiter["ziel"]), {n: w for n, (_, w) in weiter["felder"].items()})
     if urlparse(str(r.url)).hostname == SSO:
-        raise Fehler("code", "Bondora verlangt einen weiteren Schritt, z. B. einen Code. Bitte einmal im Browser anmelden und nachsehen")
+        eingaben = [n for f in formulare for n, (typ, _) in f["felder"].items() if typ != "hidden"]
+        if not weiter and any(re.search(r"otp|code|pin|sms", n, re.I) for n in eingaben):
+            raise Fehler("code", "Bondora verlangt zusätzlich einen Code. Damit ist kein automatischer Abruf möglich")
+        raise Fehler("code", f"Bondora zeigt nach der Anmeldung eine unbekannte Seite ({_beschreibung(r, eingaben)}). "
+                             "Bitte einmal im Browser anmelden und nachsehen")
 
 
 def _lesen(c):

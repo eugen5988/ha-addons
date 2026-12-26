@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.67.1
+
+- Behoben: Bondora meldete nach richtiger Anmeldung „verlangt einen weiteren Schritt“, obwohl kein Code nötig war
+- Zeigt Bondora wirklich eine unbekannte Seite, nennt die Meldung jetzt, welche
+
 ## 1.67.0
 
 - Bondora Go & Grow lässt sich verbinden (Mehr → Vermögen → „Bondora verbinden“): Wert, Einzahlungen und Ertrag kommen einmal am Tag von selbst, nur lesend
