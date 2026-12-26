@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.63.1
+
+- Banken und Trade Republic haben jetzt dieselben Abruf-Einstellungen: Schalter „Automatisch abrufen“, darunter Startdatum und Takt (Minuten bzw. Uhrzeit)
+- Eine neu eingestellte Uhrzeit, die heute schon vorbei ist, gilt ab morgen und löst nicht mehr sofort einen Abruf aus
+
 ## 1.63.0
 
 - Auswählen → Name: schlägt beim Tippen deine bisherigen Namen vor, die häufigsten zuerst

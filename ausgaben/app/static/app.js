@@ -3734,6 +3734,13 @@ const checkText = (text) => text.includes("</b> – ") ? text.replace("</b> – 
   : text.replace(/^([^<(]+)( \()([^<]{20,})(\))$/, '$1<i class="cz-strich">$2</i><span class="cz-text">$3</span><i class="cz-strich">$4</i>');
 const checkZeile = (id, an, text) => `<label class="check-zeile"><input type="checkbox" id="${id}" ${an ? "checked" : ""}><span>${checkText(text)}</span></label>`;
 
+// Abruf-Einstellungen, gleich für Trade Republic und Banken; nur der Takt unterscheidet sich (Minuten bzw. Uhrzeit)
+const abrufBlock = ({ ab, an, takt, text }) => `<div class="abschnitt">Einstellungen</div>
+    ${checkZeile("ae-an", an, `<b>Automatisch abrufen</b> – ${text}`)}
+    <div class="zwei"><label class="feld"><span>Laufend übernehmen ab</span><input type="date" id="ae-ab" value="${esc(ab)}"></label>
+      <div id="ae-takt" ${an ? "" : "hidden"}>${takt}</div></div>`;
+const abrufBlockKlicks = () => $("#ae-an").addEventListener("change", (ev) => { $("#ae-takt").hidden = !ev.target.checked; });
+
 async function trAnsicht() {
   const t = (S.tr = await api("tr"));
   if (!t.eingerichtet) { await bankenAnsicht(); return bankHinzufuegen("tr"); }
@@ -3753,10 +3760,8 @@ async function trAnsicht() {
     </div>
     ${t.vor_stichtag ? `<div class="hinweis" style="display:block"><b>${t.vor_stichtag === 1 ? "1 Trade-Republic-Eintrag liegt" : `${t.vor_stichtag} Trade-Republic-Einträge liegen`} vor dem ${new Date(t.import_ab).toLocaleDateString("de-DE")}.</b> Diese Zeit ist schon über Next abgedeckt, ${t.vor_stichtag === 1 ? "er ist" : "sie sind"} also doppelt.
       <div class="knopfreihe" style="margin:8px 0 0"><button class="knopf warnung" id="tr-vorher">${t.vor_stichtag === 1 ? "1 Eintrag" : `${t.vor_stichtag} Einträge`} entfernen</button></div></div>` : ""}
-    <div class="abschnitt">Einstellungen</div>
-    <div class="zwei"><label class="feld"><span>Laufend übernehmen ab</span><input type="date" id="tr-ab" value="${esc(ab)}"></label>
-      <label class="feld"><span>Abrufen alle (Minuten)</span><input type="number" id="tr-int" min="5" max="1440" inputmode="numeric" value="${t.intervall}"></label></div>
-    ${checkZeile("tr-aktiv", t.aktiv, "Automatisch abrufen")}
+    ${abrufBlock({ ab, an: t.aktiv, text: "mehrmals am Tag, ohne Freigabe",
+      takt: `<label class="feld"><span>Abrufen alle (Minuten)</span><input type="number" id="tr-int" min="5" max="1440" inputmode="numeric" value="${t.intervall}"></label>` })}
     <label class="feld"><span>Telefonnummer</span><input id="tr-tel" inputmode="tel" autocomplete="tel" value="${esc(t.telefon)}"></label>
     <label class="feld"><span>PIN ändern bzw. speichern (leer lassen = unverändert)</span><input type="password" id="tr-pin" inputmode="numeric" maxlength="4" autocomplete="new-password"></label>
     <details class="erweitert"><summary>Erweitert: Ereignistypen</summary>
@@ -3769,6 +3774,7 @@ async function trAnsicht() {
     <div class="knopfreihe"><button class="knopf gefahr" id="tr-weg">Trade Republic entfernen</button></div>
     <p class="leise" style="font-size:13px;margin:12px 4px">Trade Republic verlangt bei jeder neuen Anmeldung eine Bestätigung in der TR-App. Danach läuft der Abruf ohne Rückfrage, bis Trade Republic die Sitzung beendet. Dann steht hier „Anmeldung nötig“.</p>`);
   $("#zurueck").onclick = bankenAnsicht;
+  abrufBlockKlicks();
   const abruf = async (voll) => {
     toast("Rufe Trade Republic ab …");
     try {
@@ -3787,8 +3793,8 @@ async function trAnsicht() {
   });
   $("#tr-sichern").onclick = async () => {
     const liste = (id) => $(id).value.split(",").map((x) => x.trim()).filter(Boolean);
-    const body = { intervall: +$("#tr-int").value || 15, aktiv: $("#tr-aktiv").checked, typen: liste("#tr-typen"), ignorieren: liste("#tr-ign") };
-    if ($("#tr-ab").value !== ab) body.import_ab = $("#tr-ab").value ? $("#tr-ab").value + "T00:00:00" : "";
+    const body = { intervall: +$("#tr-int").value || 15, aktiv: $("#ae-an").checked, typen: liste("#tr-typen"), ignorieren: liste("#tr-ign") };
+    if ($("#ae-ab").value !== ab) body.import_ab = $("#ae-ab").value ? $("#ae-ab").value + "T00:00:00" : "";
     if ($("#tr-tel").value.trim() && $("#tr-tel").value.trim() !== t.telefon) body.telefon = $("#tr-tel").value;
     if ($("#tr-pin").value) body.pin = $("#tr-pin").value;
     try {
@@ -4215,22 +4221,21 @@ async function bankDetail(id) {
   if (!b) return bankenAnsicht();
   unterseite(b.name, `
     ${checkZeile("bd-aktiv", !!b.aktiv, "<b>Bank aktiv</b>")}
-    <p class="leise" style="font-size:13px;margin:-4px 4px 12px">${b.aktiv ? "Wird täglich zur eingestellten Uhrzeit und beim Herunterziehen abgerufen."
+    <p class="leise" style="font-size:13px;margin:-4px 4px 12px">${b.aktiv ? `Wird ${b.abruf_uhrzeit && b.pin_gespeichert ? `täglich um ${esc(b.abruf_uhrzeit)} Uhr und ` : ""}beim Herunterziehen abgerufen.${b.pin_gespeichert ? "" : " Dafür muss die PIN gespeichert sein."}`
       : "Deaktiviert: kein täglicher Abruf und kein Abruf beim Herunterziehen. Zugang und Einstellungen bleiben gespeichert; „Jetzt abrufen“ geht weiterhin zum Testen."}</p>
     ${b.meldung ? `<div class="hinweis">${esc(b.meldung)}</div>` : ""}
     ${b.offen_nachholen ? `<button class="hinweis" id="bd-nach"><b>${b.offen_nachholen}</b><span>nachgeholte Umsätze warten auf Durchsicht</span><span style="margin-left:auto">›</span></button>` : ""}
     <div class="knopfreihe" style="margin-top:0"><button class="knopf" id="bd-abruf">Jetzt abrufen</button><button class="knopf zweit" id="bd-nachholen">Altbestand nachholen</button></div>
     <div class="abschnitt">Zugang</div>
     <div class="mehr-liste">
-      <div class="zeile">Status<span class="rechts">${b.meldung ? "Fehler" : b.letzter_abruf ? "zuletzt " + esc(kurzZeit(b.letzter_abruf)) : b.konten.length ? "verbunden" : "noch nicht verbunden"}</span></div>
+      <div class="zeile">Status<span class="rechts">${b.meldung ? "Fehler" : b.letzter_abruf ? "zuletzt " + esc(kurzZeit(b.letzter_abruf)) + (b.abruf_uhrzeit ? "" : " · automatisch aus") : b.konten.length ? "verbunden" : "noch nicht verbunden"}</span></div>
       <div class="zeile">${esc(BANK_LOGIN[b.vorlage] || "Anmeldename")}<span class="rechts">${esc(b.login)}</span></div>
       <div class="zeile">PIN<span class="rechts">${b.pin_gespeichert ? "gespeichert" : "wird bei jedem Abruf abgefragt"}</span></div>
     </div>
     <div class="abschnitt">Konten</div>
     <div class="mehr-liste">${b.konten.map((k) => `<label class="zeile"><input type="checkbox" data-k="${esc(k.schluessel)}" ${k.aktiv ? "checked" : ""}><span>${esc(k.name)}</span><span class="rechts">${esc(k.iban ? "Konto" : "Karte/Unterkonto")}</span></label>`).join("") || '<div class="leer">Noch keine Konten geladen.</div>'}</div>
-    <div class="abschnitt">Einstellungen</div>
-    <div class="zwei"><label class="feld"><span>Laufend übernehmen ab</span><input type="date" id="bd-ab" value="${esc((b.import_ab || "").slice(0, 10))}"></label>
-      <label class="feld"><span>Täglich abrufen um</span><input type="time" id="bd-uhr" value="${esc(b.abruf_uhrzeit || "")}"></label></div>
+    ${abrufBlock({ ab: (b.import_ab || "").slice(0, 10), an: !!b.abruf_uhrzeit, text: "einmal am Tag, mit Freigabe in der Banking-App",
+      takt: `<label class="feld"><span>Täglich abrufen um</span><input type="time" id="bd-uhr" value="${esc(b.abruf_uhrzeit || "08:00")}"></label>` })}
     ${b.tan_verfahren_liste.length ? `<label class="feld"><span>TAN-Verfahren</span><select id="bd-tan">${b.tan_verfahren_liste.map((v) => `<option value="${esc(v.code)}" ${v.code === b.tan_verfahren ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select></label>` : ""}
     <label class="feld"><span>${esc(BANK_LOGIN[b.vorlage] || "Anmeldename")}</span><input id="bd-login" value="${esc(b.login)}" autocomplete="username" autocapitalize="off"></label>
     <label class="feld"><span>Bankleitzahl (Stellen 5–12 deiner IBAN – oder IBAN einfügen)</span><input id="bd-blz" value="${esc(b.blz)}" autocomplete="off" autocapitalize="characters"></label>
@@ -4241,6 +4246,7 @@ async function bankDetail(id) {
     <div class="knopfreihe"><button class="knopf gefahr" id="bd-weg">Bank entfernen</button></div>
     <p class="leise" style="font-size:13px;margin:12px 4px">Die Bank verlangt bei jedem Abruf eine Freigabe in ihrer App. Beim täglichen Abruf kommt also zur eingestellten Uhrzeit eine Anfrage aufs Handy, die du innerhalb von 5 Minuten bestätigen musst.</p>`);
   $("#zurueck").onclick = bankenAnsicht;
+  abrufBlockKlicks();
   $("#bd-aktiv").onchange = async (ev) => {
     const an = ev.target.checked;
     await api(`banken/${id}`, { method: "PUT", body: { aktiv: an ? 1 : 0 } });
@@ -4256,7 +4262,10 @@ async function bankDetail(id) {
     toast(c.checked ? "Konto wird abgerufen" : "Konto wird nicht mehr abgerufen");
   }));
   $("#bd-sichern").onclick = async () => {
-    const body = { import_ab: $("#bd-ab").value, abruf_uhrzeit: $("#bd-uhr").value };
+    const auto = $("#ae-an").checked;
+    if (auto && !$("#bd-uhr").value) { toast("Uhrzeit für den Abruf eintragen"); return; }
+    if (auto && !b.pin_gespeichert && !$("#bd-pin").value) { toast("Für den automatischen Abruf muss die PIN gespeichert sein"); return; }
+    const body = { import_ab: $("#ae-ab").value, abruf_uhrzeit: auto ? $("#bd-uhr").value : "" };
     if ($("#bd-tan")) body.tan_verfahren = $("#bd-tan").value;
     if ($("#bd-pin").value) body.pin = $("#bd-pin").value;
     if ($("#bd-login").value.trim() && $("#bd-login").value.trim() !== b.login) body.login = $("#bd-login").value.trim();
