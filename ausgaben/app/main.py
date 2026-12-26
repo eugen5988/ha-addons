@@ -13,7 +13,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import aktualisierung, anteile, auswertung, beleg, db, diagnose, tls, export, fints_sync, kategorisierung, ki_nutzung, kontostand, logos, monatsbericht, next_import, sprache, tr_sync, waehrung
+from . import aktualisierung, anteile, auswertung, beleg, bondora, db, diagnose, tls, export, fints_sync, kategorisierung, ki_nutzung, kontostand, logos, monatsbericht, next_import, sprache, tr_sync, waehrung
 from .einstellungen import optionen
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -85,6 +85,11 @@ async def _bank_schleife():
                 fints_sync.job_starten(bank_id, "abruf")
         except Exception:  # noqa: BLE001
             log.exception("Bank-Schleife")
+        try:
+            if await asyncio.to_thread(bondora.faellig):
+                await asyncio.to_thread(bondora.abrufen)
+        except Exception:  # noqa: BLE001
+            log.exception("Bondora-Abruf")
         await asyncio.sleep(60)
 
 
@@ -1311,6 +1316,10 @@ async def alles_aktualisieren():
     for r in db.q("SELECT id, name FROM banken WHERE aktiv=1 AND COALESCE(pin,'')<>'' ORDER BY id"):
         if fints_sync.produkt_id():
             banken.append({"id": r["id"], "name": r["name"], **fints_sync.job_starten(r["id"], "abruf").status()})
+    try:  # läuft nach der Frist im Hintergrund weiter
+        await asyncio.wait_for(asyncio.to_thread(bondora.beim_aktualisieren), 12)
+    except asyncio.TimeoutError:
+        pass
     tr = None
     if tr_sync.eingerichtet():
         try:
@@ -1323,7 +1332,34 @@ async def alles_aktualisieren():
         except asyncio.TimeoutError:
             tr = {"neu": 0, "zustand": "laeuft", "meldung": "Trade Republic antwortet langsam, der Abruf läuft weiter"}
         sensoren_aktualisieren()
-    return {"tr": tr, "banken": banken}
+    return {"tr": tr, "banken": banken, "bondora": bondora.eingerichtet()}
+
+
+@app.get("/api/bondora")
+def bondora_status():
+    return bondora.status()
+
+
+@app.post("/api/bondora")
+def bondora_verbinden(d: dict = Body(...)):
+    """{"mail", "passwort", "speichern"}: anmelden und abrufen; gespeichert wird nur bei Erfolg."""
+    try:
+        bondora.verbinden(str(d.get("mail") or ""), str(d.get("passwort") or ""), bool(d.get("speichern", True)))
+    except bondora.Fehler as e:
+        raise HTTPException(422, str(e))
+    return bondora.status()
+
+
+@app.post("/api/bondora/abrufen")
+def bondora_abrufen():
+    bondora.abrufen()
+    return bondora.status()
+
+
+@app.delete("/api/bondora")
+def bondora_entfernen():
+    bondora.entfernen()
+    return bondora.status()
 
 
 @app.get("/api/nachholen")

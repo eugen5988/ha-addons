@@ -3254,7 +3254,7 @@ async function kontostandAnsicht() {
   const besitz = da.filter((c) => c !== "schuld" && wert(c) > 0), summeBesitz = besitz.reduce((s, c) => s + wert(c), 0);
   const zeile = (k) => {
     const symbol = k.hand ? `<span class="ic" style="${icFarbe(KLASSEN[k.klasse].farbe)}">${esc(k.icon || KLASSEN[k.klasse].icon)}</span>`
-      : kontoSymbol(S.meta.konten.find((x) => x.id === k.konto_id) || { icon: "🏦" });
+      : kontoSymbol(S.meta.konten.find((x) => x.id === k.konto_id) || { icon: k.bondora ? "🌱" : "🏦" });
     const schuld = k.klasse === "schuld" && k.hand;
     const unten = (k.betrag == null ? [k.bank, k.grund || "noch nicht abgerufen"]
       : schuld ? [k.betrag === 0 ? "abbezahlt" : "", k.rate && k.betrag ? `${geld(k.rate)} im Monat` : "", k.schuldenfrei ? `abbezahlt etwa ${monatsname(k.schuldenfrei)}` : "", k.rate ? "" : `Stand ${wann(k.abgerufen)}`]
@@ -3284,6 +3284,7 @@ async function kontostandAnsicht() {
     ${da.map((c) => `<div class="abschnitt vm-abschnitt"><span>${KLASSEN[c].name}</span><span class="zahl">${geld(wert(c))}</span></div><div class="mehr-liste">${d.konten.filter((k) => k.klasse === c).map(zeile).join("")}</div>`).join("")}
     ${knoepfe}
     <div class="knopfreihe"><button class="knopf zweit" id="ks-abrufen">Konten jetzt abrufen</button></div>
+    ${d.konten.some((k) => k.bondora) ? "" : '<div class="knopfreihe"><button class="knopf zweit" id="vm-bondora">Bondora verbinden</button></div>'}
     <div class="abschnitt">In der Übersicht zeigen</div>
     <div class="segment" id="vm-uebersicht">${[["verfuegbar", "Verfügbar"], ["gesamt", "Vermögen"], ["aus", "Aus"]].map(([w, t]) => `<button data-w="${w}" class="${d.uebersicht === w ? "aktiv" : ""}">${t}</button>`).join("")}</div>
     <p class="leise" style="font-size:13px;margin:12px 4px">Konten und Depot kommen bei jedem Abruf mit, eigene Posten pflegst du selbst. Schulden mit Monatsrate und Guthaben mit Zinssatz rechnet die App weiter. Beträge in anderen Währungen zählen nicht in die Summen.</p>`);
@@ -3294,6 +3295,7 @@ async function kontostandAnsicht() {
   S.unterseiteAktiv = kontostandAnsicht;
   $("#vm-neu").onclick = () => postenBearbeiten(null, "sachwert");
   $("#vm-schuld").onclick = () => postenBearbeiten(null, "schuld");
+  $("#vm-bondora")?.addEventListener("click", () => bondoraAnmelden());
   if (!d.konten.length) return;
   const auge = $("#vm-auge");
   const augeZeigen = () => {
@@ -3319,6 +3321,7 @@ async function kontostandAnsicht() {
   $$("[data-ks]").forEach((b) => (b.onclick = () => {
     const k = d.konten.find((x) => x.id === +b.dataset.ks);
     if (k.hand) { postenBearbeiten(k); return; }
+    if (k.bondora) { bondoraAnsicht(); return; }
     S.ku = null; kontoUmsaetze(k.id);
   }));
 }
@@ -3366,6 +3369,71 @@ function vermoegenKurve(d) {
   };
   zeichnen();
 }
+// Bondora Go & Grow: Anmeldung wie auf der Webseite, nur lesen (Server: bondora.py)
+async function bondoraAnsicht() {
+  const nr = ansichtNr, b = await api("bondora");
+  if (nr !== ansichtNr) return; // inzwischen woanders hin
+  if (!b.eingerichtet) { kontostandAnsicht(); return; }
+  const liste = (await api("kontostand")).konten.filter((k) => k.bondora);
+  if (nr !== ansichtNr) return;
+  const wert = b.konten.reduce((s, k) => s + k.wert, 0), ertrag = b.konten.reduce((s, k) => s + k.ertrag, 0);
+  const zeile = (k) => {
+    const x = b.konten.find((y) => y.id === k.id) || {};
+    return `<button data-bo="${k.id}" ${k.zaehlt ? "" : 'class="ks-aus"'}><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(k.eigener_name || k.name)}<br><small class="leise">${x.zins ? `bis ${x.zins.toLocaleString("de-DE")} % im Jahr` : ""}${k.zaehlt ? "" : " · zählt nicht mit"}</small></span>
+      <span class="rechts zahl ks-betrag" style="text-align:right">${geld(k.betrag)}<br><small class="leise" style="font-weight:400">${geld(x.einzahlungen || 0)} eingezahlt</small></span></button>`;
+  };
+  unterseite("Bondora", `
+    ${b.meldung ? `<div class="hinweis" style="display:block"><b>${b.haelt ? "Abruf angehalten." : "Abruf hat nicht geklappt."}</b> ${esc(b.meldung)}</div>` : ""}
+    ${b.doppelt.map((x) => `<div class="hinweis" style="display:block"><b>Zählt doppelt?</b> Dein eigener Posten „${esc(x.name)}“ steht noch zusätzlich im Vermögen.
+      <div class="knopfreihe" style="margin:8px 0 0"><button class="knopf warnung" data-doppelt="${x.id}">Eigenen Posten löschen</button></div></div>`).join("")}
+    <div class="block ks-gesamt"><div class="leise">Go &amp; Grow${b.letzter_abruf ? `, Stand ${esc(kurzZeit(b.letzter_abruf))}` : ""}</div>
+      <div class="fv-wert zahl">${geld(wert)}</div>
+      <div class="zahl ${ertrag > 0 ? "gut-text" : ertrag < 0 ? "ks-minus" : ""}">${mitPlus(ertrag)} <span class="leise">Ertrag insgesamt</span></div></div>
+    <div class="abschnitt">Konten</div><div class="mehr-liste">${liste.map(zeile).join("")}</div>
+    <div class="knopfreihe">${["abgelehnt", "anmeldung"].includes(b.zustand) ? "" : '<button class="knopf zweit" id="bo-abruf">Jetzt abrufen</button>'}<button class="knopf ${b.haelt ? "" : "zweit"}" id="bo-neu">Neu anmelden</button></div>
+    <div class="abschnitt">Zugang</div>
+    <div class="mehr-liste"><div class="zeile">E-Mail<span class="rechts" style="overflow-wrap:anywhere">${esc(b.mail)}</span></div>
+      <div class="zeile">Passwort<span class="rechts">${b.passwort_gespeichert ? "gespeichert" : "nicht gespeichert"}</span></div></div>
+    <div class="knopfreihe"><button class="knopf gefahr" id="bo-weg">Bondora entfernen</button></div>
+    <p class="leise" style="font-size:13px;margin:12px 4px">Der Abruf läuft einmal am Tag und liest nur. Bondora bietet dafür keine offizielle Schnittstelle, er kann also jederzeit ausfallen. Lehnt Bondora die Anmeldung ab, versucht es die App nicht von selbst noch einmal, damit dein Konto nicht gesperrt wird.</p>`);
+  $("#zurueck").onclick = () => kontostandAnsicht();
+  S.unterseiteAktiv = bondoraAnsicht;
+  $$("[data-bo]").forEach((x) => (x.onclick = () => kontostandBearbeiten(liste.find((k) => k.id === +x.dataset.bo), bondoraAnsicht)));
+  $$("[data-doppelt]").forEach((x) => (x.onclick = async () => {
+    if (!confirm("Eigenen Posten löschen? Auch sein Verlauf geht verloren.")) return;
+    try { await api(`kontostand/${x.dataset.doppelt}`, { method: "DELETE" }); await metaLaden(); toast("Gelöscht"); bondoraAnsicht(); } catch (e) { toast(e.message); }
+  }));
+  $("#bo-neu").onclick = () => bondoraAnmelden(b);
+  $("#bo-abruf")?.addEventListener("click", async (ev) => {
+    const knopf = ev.currentTarget;
+    knopf.disabled = true; knopf.textContent = "Wird abgerufen …";
+    try {
+      const r = await api("bondora/abrufen", { method: "POST", zeitlimit: 90000 });
+      toast(r.meldung || "Abgerufen"); await metaLaden(); if (knopf.isConnected) bondoraAnsicht();
+    } catch (e) { toast(e.message); knopf.disabled = false; knopf.textContent = "Jetzt abrufen"; }
+  });
+  $("#bo-weg").onclick = async () => {
+    if (!confirm("Bondora entfernen? Zugangsdaten, Konten und ihr Verlauf werden gelöscht.")) return;
+    try { await api("bondora", { method: "DELETE" }); await metaLaden(); toast("Bondora entfernt"); kontostandAnsicht(); } catch (e) { toast(e.message); }
+  };
+}
+function bondoraAnmelden(b) {
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Bondora</h3><button class="fett" id="ok">Verbinden</button></div>
+    <label class="feld"><span>E-Mail bei Bondora</span><input id="bo-mail" type="email" inputmode="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(b?.mail || "")}"></label>
+    <label class="feld"><span>Passwort</span><input id="bo-pw" type="password" autocomplete="current-password"></label>
+    ${checkZeile("bo-merken", b ? b.passwort_gespeichert : true, "<b>Passwort speichern</b> – sonst musst du dich neu anmelden, sobald Bondora die Sitzung beendet")}
+    <p class="leise" style="font-size:13px;margin:12px 4px">Passwort und Sitzung liegen unverschlüsselt in der Add-on-Datenbank und damit in deinen Home-Assistant-Backups. Nimm ein Passwort, das du sonst nirgends verwendest. Die App liest nur den Kontowert.</p>
+    <p class="leise" id="bo-fehler" role="alert" style="font-size:14px;margin:12px 4px;color:var(--pruefen)"></p>`);
+  $("#ok").onclick = async (ev) => {
+    const knopf = ev.currentTarget, mail = $("#bo-mail").value.trim(), passwort = $("#bo-pw").value;
+    if (!mail || !passwort) { toast("E-Mail und Passwort eingeben"); return; }
+    knopf.disabled = true; $("#bo-fehler").textContent = ""; toast("Melde bei Bondora an …");
+    try {
+      await api("bondora", { method: "POST", body: { mail, passwort, speichern: $("#bo-merken").checked }, zeitlimit: 90000 });
+      await metaLaden(); sheetSchliessen(); toast("Bondora verbunden"); bondoraAnsicht();
+    } catch (e) { if (knopf.isConnected) { knopf.disabled = false; $("#bo-fehler").textContent = e.message; } else toast(e.message); }
+  };
+}
 // Eigener Posten: Sachwert, Schuld, Bargeld, Anlage ohne Bankanbindung
 function postenBearbeiten(k, klasse) {
   const p = k ? { ...k } : { klasse, name: "", betrag: null, icon: "", zaehlt: true, rate_tag: 1 };
@@ -3376,7 +3444,7 @@ function postenBearbeiten(k, klasse) {
     <label class="feld"><span>Name</span><input id="vp-name" value="${esc(p.name)}" maxlength="60" autocomplete="off"></label>
     <label class="feld"><span id="vp-betrag-titel"></span><input id="vp-betrag" inputmode="decimal" autocomplete="off" value="${p.betrag === 0 ? "0" : (p.betrag < 0 && p.klasse !== "schuld" ? "-" : "") + zahl(p.betrag)}" placeholder="0,00"></label>
     <div id="vp-guthaben"><label class="feld"><span>Zinsen im Jahr (%)</span><input id="vp-gzins" inputmode="decimal" autocomplete="off" value="${p.klasse === "schuld" ? "" : zahl(p.zins)}" placeholder="freiwillig"></label>
-      <p class="leise" style="font-size:13px;margin:8px 4px">Mit Zinssatz wächst der Betrag jeden Tag ein kleines Stück, z. B. bei Bondora Go &amp; Grow. Nach Ein- und Auszahlungen den neuen Betrag eintragen.</p></div>
+      <p class="leise" style="font-size:13px;margin:8px 4px">Mit Zinssatz wächst der Betrag jeden Tag ein kleines Stück, z. B. bei einem Tagesgeld ohne Bankanbindung. Nach Ein- und Auszahlungen den neuen Betrag eintragen.</p></div>
     <div id="vp-schuld">
       <div class="zwei"><label class="feld"><span>Monatsrate (€)</span><input id="vp-rate" inputmode="decimal" autocomplete="off" value="${zahl(p.rate)}" placeholder="freiwillig"></label>
         <label class="feld"><span>Rate am (Tag)</span><input id="vp-tag" inputmode="numeric" autocomplete="off" value="${p.rate_tag || 1}"></label></div>
@@ -4928,10 +4996,10 @@ async function allesAktualisieren() {
     if (r.tr) teile.push(["login_noetig", "fehler"].includes(r.tr.zustand) ? `Trade Republic: ${r.tr.meldung || "Anmeldung nötig"}`
       : r.tr.zustand === "laeuft" ? r.tr.meldung : `Trade Republic: ${r.tr.neu ? r.tr.neu + " neu" : "nichts Neues"}`);
     if (r.banken.length) teile.push(`${r.banken.map((b) => b.name).join(", ")} ${r.banken.length === 1 ? "wird" : "werden"} abgerufen`);
-    if (!r.tr && !r.banken.length) teile.push("Keine Bank mit gespeicherter PIN eingerichtet");
+    if (!r.tr && !r.banken.length && !r.bondora) teile.push("Keine Bank mit gespeicherter PIN eingerichtet");
     const trLogin = r.tr?.zustand === "login_noetig";
     if (trLogin) teile[0] = "Trade Republic: Anmeldung abgelaufen, melde neu an";
-    toast(teile.join(" · "));
+    toast(teile.join(" · ") || "Aktualisiert");
     try { await metaLaden(); neuZeichnen(); } catch (_) { /* egal */ }
     if (r.banken.length) bankenBeobachten(r.banken.map((b) => b.id));
     // Sitzung abgelaufen: gleich neu anmelden (gespeicherte PIN, Bestätigung in der TR-App), danach Abruf verfolgen

@@ -14,7 +14,7 @@ from . import db
 from .einstellungen import optionen
 
 # Einstellungen, die nie in die Datei gehören
-GEHEIME_EINSTELLUNGEN = {"tr_pin", "tr_telefon", "fints_produkt_id"}
+GEHEIME_EINSTELLUNGEN = {"tr_pin", "tr_telefon", "fints_produkt_id", "bondora_mail", "bondora_passwort", "bondora_sitzung", "bondora_konten"}
 GEHEIM_MUSTER = re.compile(r"pin|passw|token|secret|api_key|produkt", re.I)
 IBAN = re.compile(r"\b([A-Z]{2}\d{2})([A-Z0-9]{8,26})([A-Z0-9]{4})\b")
 
