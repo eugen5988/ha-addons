@@ -719,46 +719,67 @@ def eintraege_wiederherstellen(d: dict = Body(...)):
     return {"anzahl": n}
 
 
+def _spalte_zuruecksetzen(spalte, vorher):
+    """Rückgängig einer Massenänderung: [[id, alter_wert, altes_pruefen], ...] (ohne das dritte Feld bleibt „prüfen“)."""
+    db.transaktion(lambda c: c.executemany(
+        f"UPDATE eintraege SET {spalte}=?, pruefen=COALESCE(?, pruefen) WHERE id=?",
+        [(z[1], int(z[2]) if len(z) > 2 else None, int(z[0])) for z in vorher]))
+    sensoren_aktualisieren()
+    return {"anzahl": len(vorher)}
+
+
 @app.post("/api/eintraege/kategorie")
 def eintraege_kategorie_setzen(d: dict = Body(...)):
     """Massenänderung: alle Einträge, die der Filter der Liste trifft, in eine Kategorie verschieben.
-    {"filter": {...wie /api/eintraege...}, "kategorie_id": n} → {"anzahl", "vorher": [[id, alte_kategorie], ...]}
-    {"vorher": [[id, kategorie], ...]} macht eine Änderung rückgängig."""
+    {"filter": {...wie /api/eintraege...}, "kategorie_id": n} → {"anzahl", "vorher": [[id, alte_kategorie, pruefen], ...],
+    "regeln": [[muster, alte_kategorie], ...]}. Von Hand gewählt heißt geprüft: „prüfen“ geht weg, auch wenn die Kategorie
+    schon stimmte. {"vorher", "regeln"} macht eine Änderung rückgängig."""
     if d.get("vorher") is not None:
-        zeilen = [(None if k is None else int(k), int(i)) for i, k in d["vorher"]]
-        db.transaktion(lambda c: c.executemany("UPDATE eintraege SET kategorie_id=? WHERE id=?", zeilen))
-        sensoren_aktualisieren()
-        return {"anzahl": len(zeilen)}
+        for muster, k in d.get("regeln") or []:
+            db.x("UPDATE regeln SET kategorie_id=? WHERE muster=?", (int(k), str(muster)))
+        return _spalte_zuruecksetzen("kategorie_id", [[z[0], None if z[1] is None else int(z[1]), *z[2:]] for z in d["vorher"]])
     ziel = db.q1("SELECT id FROM kategorien WHERE id=?", (int(d.get("kategorie_id") or 0),))
     if not ziel:
         raise HTTPException(404, "Kategorie nicht gefunden")
-    ids = _auswahl_ids(d)
-    vorher = []
-    for block in _in_bloecken(ids):
-        vorher += db.q(f"SELECT id, kategorie_id FROM eintraege WHERE id IN ({','.join('?' * len(block))})", block)
-    ids = [(ziel["id"], v["id"]) for v in vorher if v["kategorie_id"] != ziel["id"]]
-    db.transaktion(lambda c: c.executemany("UPDATE eintraege SET kategorie_id=? WHERE id=?", ids))
+    zeilen = []
+    for block in _in_bloecken(_auswahl_ids(d)):
+        zeilen += db.q(f"SELECT id, kategorie_id, pruefen, bezeichnung, haendler_roh FROM eintraege WHERE id IN ({','.join('?' * len(block))})", block)
+    aendern = [z for z in zeilen if z["kategorie_id"] != ziel["id"] or z["pruefen"]]
+    db.transaktion(lambda c: c.executemany("UPDATE eintraege SET kategorie_id=?, pruefen=0, geaendert=? WHERE id=?",
+                                           [(ziel["id"], db.jetzt_iso(), z["id"]) for z in aendern]))
+    # Beim Umbenennen gelernte Regeln mitziehen, sonst bekämen künftige Einträge Namen von jetzt, aber die alte Kategorie
+    regeln = {}
+    for z in aendern:
+        muster = kategorisierung.normalisiere(z["haendler_roh"] or "")
+        if not muster or muster in regeln or z["kategorie_id"] in (None, ziel["id"]):
+            continue
+        if db.q1("SELECT 1 FROM regeln WHERE muster=? AND kategorie_id=? AND bezeichnung=?",
+                 (muster, z["kategorie_id"], z["bezeichnung"])):
+            db.x("UPDATE regeln SET kategorie_id=?, geaendert=? WHERE muster=?", (ziel["id"], db.jetzt_iso(), muster))
+            regeln[muster] = z["kategorie_id"]
     sensoren_aktualisieren()
-    return {"anzahl": len(ids), "vorher": [[v["id"], v["kategorie_id"]] for v in vorher if v["kategorie_id"] != ziel["id"]]}
+    return {"anzahl": len(aendern), "vorher": [[z["id"], z["kategorie_id"], z["pruefen"]] for z in aendern],
+            "regeln": [list(r) for r in regeln.items()]}
 
 
 @app.post("/api/eintraege/bezeichnung")
 def eintraege_bezeichnung_setzen(d: dict = Body(...)):
-    """Massenänderung des Namens: {"ids"|"filter"+"ausser", "bezeichnung", "merken"} → {"anzahl", "vorher", "gelernt"}.
+    """Massenänderung des Namens: {"ids"|"filter"+"ausser", "bezeichnung", "merken", "geprueft"} → {"anzahl", "vorher", "gelernt"}.
     „merken“: künftige Einträge derselben Händler bekommen den Namen auch (Regel wie bei einer Korrektur, nicht bei
-    PayPal & Co.). {"vorher": [[id, alter_name], ...]} macht es rückgängig (die Namen, nicht die Regeln)."""
+    PayPal & Co.). „geprueft“: „prüfen“ geht weg, außer bei Einträgen ohne Kategorie.
+    {"vorher": [[id, alter_name, pruefen], ...]} macht es rückgängig (nicht die Regeln)."""
     if d.get("vorher") is not None:
-        zeilen = [(name, int(i)) for i, name in d["vorher"]]
-        db.transaktion(lambda c: c.executemany("UPDATE eintraege SET bezeichnung=? WHERE id=?", zeilen))
-        return {"anzahl": len(zeilen)}
+        return _spalte_zuruecksetzen("bezeichnung", d["vorher"])
     name = (d.get("bezeichnung") or "").strip()[:120]
     if not name:
         raise HTTPException(422, "Bitte einen Namen eingeben")
     zeilen = []
     for block in _in_bloecken(_auswahl_ids(d)):
-        zeilen += db.q(f"SELECT id, bezeichnung, haendler_roh, kategorie_id FROM eintraege WHERE id IN ({','.join('?' * len(block))})", block)
-    aendern = [z for z in zeilen if z["bezeichnung"] != name]
-    db.transaktion(lambda c: c.executemany("UPDATE eintraege SET bezeichnung=? WHERE id=?", [(name, z["id"]) for z in aendern]))
+        zeilen += db.q(f"SELECT id, bezeichnung, haendler_roh, kategorie_id, pruefen FROM eintraege WHERE id IN ({','.join('?' * len(block))})", block)
+    fertig = lambda z: bool(d.get("geprueft") and z["pruefen"] and z["kategorie_id"])  # noqa: E731
+    aendern = [z for z in zeilen if z["bezeichnung"] != name or fertig(z)]
+    db.transaktion(lambda c: c.executemany("UPDATE eintraege SET bezeichnung=?, pruefen=?, geaendert=? WHERE id=?", [
+        (name, 0 if fertig(z) else z["pruefen"], db.jetzt_iso(), z["id"]) for z in aendern]))
     gelernt = set()
     if d.get("merken"):
         for z in zeilen:
@@ -766,8 +787,9 @@ def eintraege_bezeichnung_setzen(d: dict = Body(...)):
             if muster and muster not in gelernt and not kategorisierung.ist_mehrdeutig(z["haendler_roh"]) and z["kategorie_id"]:
                 kategorisierung.lerne_aus_korrektur({**z, "bezeichnung": name})
                 gelernt.add(muster)
+    sensoren_aktualisieren()
     log.info("%d Einträge umbenannt in „%s“", len(aendern), name)
-    return {"anzahl": len(aendern), "vorher": [[z["id"], z["bezeichnung"]] for z in aendern], "gelernt": len(gelernt)}
+    return {"anzahl": len(aendern), "vorher": [[z["id"], z["bezeichnung"], z["pruefen"]] for z in aendern], "gelernt": len(gelernt)}
 
 
 @app.post("/api/kategorien/{kid}/zusammenfuehren")

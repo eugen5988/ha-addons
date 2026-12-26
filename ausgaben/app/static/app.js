@@ -1434,18 +1434,40 @@ function auswahlName() {
   const geladen = S.liste.eintraege.filter((e) => istGewaehlt(e.id));
   const namen = [...new Set(geladen.map((e) => e.bezeichnung).filter(Boolean))];
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Name ändern</h3><button class="fett" id="aw-ok">Sichern</button></div>
-    <label class="feld"><span>Neuer Name für ${anzahlText(n)}</span><input id="aw-neu" value="${esc(namen.length === 1 ? namen[0] : "")}" maxlength="120" enterkeyhint="done"></label>
-    ${namen.length > 1 ? `<div class="chips" style="margin:-4px 0 12px;flex-wrap:wrap">${namen.slice(0, 6).map((x) => `<button class="chip" data-n="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}
+    <label class="feld"><span>Neuer Name für ${anzahlText(n)}</span><input id="aw-neu" value="${esc(namen.length === 1 ? namen[0] : "")}" maxlength="120" enterkeyhint="done" autocomplete="off"></label>
+    <div id="aw-vorschlaege" style="margin:-4px 0 12px" hidden></div>
+    ${namen.length > 1 ? `<div class="chips" id="aw-namen" style="margin:-4px 0 12px;flex-wrap:wrap">${namen.slice(0, 6).map((x) => `<button class="chip" data-n="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}
     <label class="schalter" style="display:flex;gap:8px;align-items:flex-start;margin:6px 2px 4px;font-size:14px"><input type="checkbox" id="aw-merken" checked style="margin-top:3px">
-      <span>Künftige Einträge dieser Händler auch so nennen<br><span class="leise" style="font-size:12.5px">Nicht bei PayPal, Klarna & Co. – dort ist der Händler unklar.</span></span></label>`);
+      <span>Künftige Einträge dieser Händler auch so nennen<br><span class="leise" style="font-size:12.5px">Nicht bei PayPal, Klarna & Co. – dort ist der Händler unklar.</span></span></label>
+    ${geladen.some((e) => e.pruefen) ? `<label class="schalter" style="display:flex;gap:8px;align-items:flex-start;margin:10px 2px 4px;font-size:14px"><input type="checkbox" id="aw-geprueft" checked style="margin-top:3px">
+      <span>Damit sind sie geprüft<br><span class="leise" style="font-size:12.5px">Entfernt „prüfen“. Ausschalten, falls die Kategorie noch nicht stimmt.</span></span></label>` : ""}`);
   const feld = $("#aw-neu");
+  // Vorschläge aus allen bisherigen Namen, wie beim Erfassen; solange welche da sind, weichen die Namen der Auswahl
+  let timer, nr = 0;
+  feld.oninput = () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const q = feld.value.trim(), dran = ++nr, box = $("#aw-vorschlaege");
+      let v = [];
+      if (q) { try { v = await api("vorschlaege?" + qs({ q })); } catch (_) { /* ohne Verbindung keine Vorschläge */ } }
+      if (dran !== nr || !box?.isConnected) return; // weitergetippt oder Fenster zu
+      const je = new Map(); // je Name eine Zeile, auch wenn er in mehreren Kategorien vorkommt
+      for (const x of v) { const alt = je.get(x.bezeichnung); if (alt) alt.n += x.n; else je.set(x.bezeichnung, { ...x }); }
+      const liste = [...je.values()].filter((x) => x.bezeichnung !== q).slice(0, 5);
+      box.innerHTML = liste.length ? `<div class="vorschlagsliste">${liste.map((x, i) => `<button type="button" data-i="${i}"><span>${esc(kat(x.kategorie_id)?.icon || "")}</span><span>${esc(x.bezeichnung)}</span><span class="rechts">${x.n.toLocaleString("de-DE")}×</span></button>`).join("")}</div>` : "";
+      box.hidden = !liste.length;
+      const chips = $("#aw-namen");
+      if (chips) chips.hidden = !!liste.length;
+      $$("button", box).forEach((b) => (b.onclick = () => { nr++; feld.value = liste[+b.dataset.i].bezeichnung; box.hidden = true; }));
+    }, 180);
+  };
   $$("#sheet [data-n]").forEach((b) => (b.onclick = () => { feld.value = b.dataset.n; feld.focus(); }));
   setTimeout(() => { feld.focus(); feld.select(); }, 250);
   const sichern = async () => {
     const name = feld.value.trim();
     if (!name) { toast("Bitte einen Namen eingeben"); return; }
     try {
-      const r = await api("eintraege/bezeichnung", { method: "POST", body: { ...koerper, bezeichnung: name, merken: $("#aw-merken").checked }, zeitlimit: 60000 });
+      const r = await api("eintraege/bezeichnung", { method: "POST", body: { ...koerper, bezeichnung: name, merken: $("#aw-merken").checked, geprueft: !!$("#aw-geprueft")?.checked }, zeitlimit: 60000 });
       sheetSchliessen(); auswahlBeenden(false);
       S.listeMindestens = S.liste.eintraege.length; await eintraegeAnsicht(); nachMassenaenderung();
       toast(`${anzahlText(r.anzahl)} heißen jetzt „${name}“`, r.anzahl ? { label: "Rückgängig", fn: async () => {
@@ -1467,7 +1489,7 @@ function auswahlKategorie() {
       sheetSchliessen(); auswahlBeenden(false);
       S.listeMindestens = S.liste.eintraege.length; await eintraegeAnsicht(); nachMassenaenderung();
       toast(`${anzahlText(r.anzahl)} nach „${k.name}“ verschoben`, r.anzahl ? { label: "Rückgängig", fn: async () => {
-        try { await api("eintraege/kategorie", { method: "POST", body: { vorher: r.vorher } }); S.listeMindestens = S.liste.eintraege.length; await eintraegeAnsicht(); nachMassenaenderung(); toast("Rückgängig gemacht"); }
+        try { await api("eintraege/kategorie", { method: "POST", body: { vorher: r.vorher, regeln: r.regeln } }); S.listeMindestens = S.liste.eintraege.length; await eintraegeAnsicht(); nachMassenaenderung(); toast("Rückgängig gemacht"); }
         catch (err) { toast(err.message); }
       } } : null);
     } catch (err) { toast(err.message); }
@@ -1493,7 +1515,7 @@ function massenKategorie(anzahl) {
         const r = await api("eintraege/kategorie", { method: "POST", body: { filter, kategorie_id: k.id } });
         sheetSchliessen(); await metaLaden(); S._zweiJahre = S._zehnJahre = null; listeNeu();
         toast(`${r.anzahl.toLocaleString("de-DE")} ${r.anzahl === 1 ? "Eintrag" : "Einträge"} nach „${k.name}“ verschoben`, r.anzahl ? { label: "Rückgängig", fn: async () => {
-          try { await api("eintraege/kategorie", { method: "POST", body: { vorher: r.vorher } }); await metaLaden(); S._zweiJahre = S._zehnJahre = null; listeNeu(); toast("Rückgängig gemacht"); }
+          try { await api("eintraege/kategorie", { method: "POST", body: { vorher: r.vorher, regeln: r.regeln } }); await metaLaden(); S._zweiJahre = S._zehnJahre = null; listeNeu(); toast("Rückgängig gemacht"); }
           catch (err) { toast(err.message); }
         } } : null);
       } catch (err) { toast(err.message); }
@@ -5019,6 +5041,7 @@ function leertasteFuerTesla() {
   document.addEventListener("focusout", () => setTimeout(zeigen, 0));
   document.addEventListener("scroll", zeigen, true);
   window.addEventListener("resize", zeigen);
+  if (window.ResizeObserver && $("#sheet")) new ResizeObserver(zeigen).observe($("#sheet")); // wächst z. B. mit den Vorschlägen
   // Das Sheet fährt animiert ein: Position kurz danach noch einmal nachziehen
   document.addEventListener("focusin", () => [120, 400].forEach((ms) => setTimeout(zeigen, ms)));
   // Das Feld darf den Fokus nicht verlieren, sonst klappt die Tastatur zu

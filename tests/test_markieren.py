@@ -62,6 +62,28 @@ with TestClient(app) as c:
     c.post("/api/eintraege/bezeichnung", headers=H, json={"vorher": r["vorher"]})
     pruef("Name rückgängig", db.q1("SELECT bezeichnung FROM eintraege WHERE id=?", (ids[5],))["bezeichnung"] == "Laden 5")
 
+    # Massenänderung heißt geprüft; Rückgängig stellt „prüfen“ und die Regel wieder her
+    eins = lambda i: db.q1("SELECT kategorie_id k, bezeichnung n, pruefen p FROM eintraege WHERE id=?", (i,))  # noqa: E731
+    kat_setzen = lambda body: c.post("/api/eintraege/kategorie", headers=H, json=body).json()  # noqa: E731
+    name_setzen = lambda body: c.post("/api/eintraege/bezeichnung", headers=H, json=body).json()  # noqa: E731
+    regel_kat = lambda: db.q1("SELECT kategorie_id k FROM regeln WHERE bezeichnung='Bäcker Neu'")["k"]  # noqa: E731
+    db.x("UPDATE eintraege SET pruefen=1, kategorie_id=?, haendler_roh='BAECKER MUSTER 77' WHERE id IN (?, ?)", (a, ids[5], ids[6]))
+    db.x("UPDATE eintraege SET pruefen=1, kategorie_id=NULL WHERE id=?", (ids[7],))
+    r = kat_setzen({"ids": [ids[5]], "kategorie_id": a})
+    pruef("Gleiche Kategorie gewählt: geprüft", r["anzahl"] == 1 and eins(ids[5])["p"] == 0)
+    kat_setzen({"vorher": r["vorher"], "regeln": r["regeln"]})
+    pruef("Rückgängig: wieder zu prüfen", eins(ids[5])["p"] == 1)
+    name_setzen({"ids": ids[5:7], "bezeichnung": "Bäcker Neu", "merken": True})
+    pruef("Nur Name, ohne „geprüft“: bleibt zu prüfen", eins(ids[5]) == {"k": a, "n": "Bäcker Neu", "p": 1} and regel_kat() == a)
+    r = kat_setzen({"ids": ids[5:7], "kategorie_id": b})
+    pruef("Danach Kategorie: gelernte Regel zieht mit", regel_kat() == b and eins(ids[6]) == {"k": b, "n": "Bäcker Neu", "p": 0})
+    kat_setzen({"vorher": r["vorher"], "regeln": r["regeln"]})
+    pruef("Rückgängig auch für die Regel", regel_kat() == a and eins(ids[6])["k"] == a)
+    r = name_setzen({"ids": ids[5:8], "bezeichnung": "Bäcker Neu", "geprueft": True})
+    pruef("Name mit „geprüft“: nur ohne Kategorie bleibt es", [eins(i)["p"] for i in ids[5:8]] == [0, 0, 1])
+    name_setzen({"vorher": r["vorher"]})
+    pruef("Rückgängig im alten Format (ohne prüfen)", name_setzen({"vorher": [[ids[5], "Alt"]]})["anzahl"] == 1 and eins(ids[5]) == {"k": a, "n": "Alt", "p": 1})
+
     # Kategorien nach Häufigkeit sortieren (Ausgaben und Einnahmen je für sich), mit Rückgängig
     alle = db.q("SELECT id, einnahme FROM kategorien WHERE archiviert=0 ORDER BY sortierung, name")
     aus = [k["id"] for k in alle if not k["einnahme"]]
