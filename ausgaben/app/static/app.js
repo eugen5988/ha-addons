@@ -3237,19 +3237,20 @@ async function kontostandAnsicht() {
   const zeile = (k) => {
     const symbol = kontoSymbol(S.meta.konten.find((x) => x.id === k.konto_id) || { icon: "🏦" });
     const unten = k.betrag == null ? k.grund || "noch kein Kontostand"
-      : [k.eigener_name ? k.name : "", wann(k.abgerufen), k.zaehlt ? "" : "zählt nicht mit"].filter(Boolean).join(" · ");
+      : [k.eigener_name ? k.name : "", wann(k.abgerufen), k.zaehlt || k.depot ? "" : "zählt nicht mit"].filter(Boolean).join(" · ");
     const inhalt = `${symbol}<span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(k.eigener_name || k.name)}<br><small class="leise">${esc(unten)}</small></span>
       <span class="rechts zahl ks-betrag${k.betrag < 0 ? " ks-minus" : ""}">${k.betrag == null ? "–" : geld(k.betrag, k.waehrung)}</span>`;
-    return k.id ? `<button data-ks="${k.id}" ${k.zaehlt ? "" : 'class="ks-aus"'}>${inhalt}</button>` : `<div class="zeile">${inhalt}</div>`;
+    return k.id ? `<button data-ks="${k.id}" ${k.zaehlt || k.depot ? "" : 'class="ks-aus"'}>${inhalt}</button>` : `<div class="zeile">${inhalt}</div>`;
   };
   unterseite("Kontostand", !d.konten.length ? `<div class="leer">Noch keine Bank verbunden. Unter Mehr → Banken kannst du Trade Republic, DKB, comdirect und andere einrichten.</div>` : `
     <div class="block ks-gesamt"><div class="leise">Alle Konten zusammen</div>
       <div class="fv-wert zahl${d.summe < 0 ? " ks-minus" : ""}">${d.anzahl ? geld(d.summe) : "–"}</div>
+      ${d.mit_depot != null ? `<div class="leise">mit Depot <span class="zahl">${geld(d.mit_depot)}</span></div>` : ""}
       ${d.anzahl && fehlen ? '<div class="leise">noch nicht alle Konten abgerufen</div>' : ""}</div>
     ${banken.map((b) => `<div class="abschnitt">${esc(b)}</div><div class="mehr-liste">${d.konten.filter((k) => k.bank === b).map(zeile).join("")}</div>`).join("")}
     <div class="knopfreihe"><button class="knopf zweit" id="ks-abrufen">Jetzt abrufen</button></div>
     ${checkZeile("ks-uebersicht", d.uebersicht, "<b>In der Übersicht zeigen</b> – Summe aller Konten unter den Ausgaben")}
-    <p class="leise" style="font-size:13px;margin:12px 4px">Der Kontostand kommt bei jedem Abruf der Umsätze mit. Bei Trade Republic ist es das Guthaben ohne Wertpapiere. Antippen eines Kontos zeigt seine Umsätze.</p>`);
+    <p class="leise" style="font-size:13px;margin:12px 4px">Der Kontostand kommt bei jedem Abruf der Umsätze mit. Das Depot zählt nur in die Summe, wenn du es dort unter „Bearbeiten“ einschaltest. Antippen eines Kontos zeigt seine Umsätze, beim Depot die Wertpapiere.</p>`);
   if (vonUebersicht) {
     $("#zurueck").onclick = () => tabWechseln("uebersicht");
     $$(".tabs [data-tab]").forEach((b) => b.classList.toggle("aktiv", b.dataset.tab === "uebersicht"));
@@ -3275,6 +3276,7 @@ async function kontoUmsaetze(kid) {
   if (nr !== ansichtNr) return; // inzwischen woanders hin
   const k = liste.konten.find((x) => x.id === kid);
   if (!k) { kontostandAnsicht(); return; }
+  if (d.depot) { depotAnsicht(k, d.depot); return; }
   const U = (S.ku ??= { q: "", zeigen: KU_SEITE });
   const alle = d.umsaetze, titel = k.eigener_name || k.name;
   const name = (u) => u.name || u.zweck.slice(0, 60) || u.art || "Umsatz";
@@ -3335,6 +3337,26 @@ async function kontoUmsaetze(kid) {
   feld.oninput = () => { weg.hidden = !feld.value; clearTimeout(timer); timer = setTimeout(suchen, 200); };
   feld.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { suchen(); feld.blur(); } });
   weg.addEventListener("pointerdown", (ev) => { ev.preventDefault(); feld.value = ""; weg.hidden = true; suchen(); feld.focus(); });
+}
+// Wertpapiere bei Trade Republic: Wert je Position und Gewinn/Verlust gegenüber dem Kaufkurs
+function depotAnsicht(k, d) {
+  const mitVorzeichen = (x) => (x > 0 ? "+" : "") + geld(x);
+  const prozent = (gewinn, einstand) => einstand ? ` (${gewinn > 0 ? "+" : ""}${(gewinn / einstand * 100).toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %)` : "";
+  const farbe = (x) => x > 0 ? "gut-text" : x < 0 ? "ks-minus" : "";
+  const stueck = (n) => n.toLocaleString("de-DE", { maximumFractionDigits: 4 });
+  const zeile = (p) => `<div class="zeile"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(p.name)}<br><small class="leise">${stueck(p.anteile)} ${p.kurs == null ? "Stück" : `× ${geld(p.kurs)}`}</small></span>
+    <span class="rechts zahl ks-betrag" style="text-align:right">${p.wert == null ? "kein Kurs" : geld(p.wert)}${p.gewinn == null ? "" : `<br><small class="${farbe(p.gewinn)}" style="font-weight:400">${mitVorzeichen(p.gewinn)}${prozent(p.gewinn, p.einstand)}</small>`}</span></div>`;
+  unterseite(k.eigener_name || k.name, `
+    <div class="block ks-gesamt"><div class="leise">${esc(k.bank)}, Stand ${esc(kurzZeit(k.abgerufen))}</div>
+      <div class="fv-wert zahl">${geld(k.betrag, k.waehrung)}</div>
+      ${d.gewinn == null ? "" : `<div class="zahl ${farbe(d.gewinn)}">${mitVorzeichen(d.gewinn)}${prozent(d.gewinn, d.einstand)} <span class="leise">seit Kauf</span></div>`}</div>
+    <div class="abschnitt">Wertpapiere</div>
+    <div class="mehr-liste">${d.positionen.map(zeile).join("") || '<div class="leer">Das Depot ist leer.</div>'}</div>
+    <div class="knopfreihe"><button class="knopf zweit" id="dp-bearbeiten">Bearbeiten</button></div>
+    <p class="leise" style="font-size:13px;margin:12px 4px">Kurse vom letzten Abruf bei Trade Republic. Gewinn und Verlust beziehen sich auf den durchschnittlichen Kaufkurs, ohne Dividenden, Gebühren und Steuern.</p>`);
+  $("#zurueck").onclick = () => kontostandAnsicht();
+  S.unterseiteAktiv = () => kontoUmsaetze(k.id);
+  $("#dp-bearbeiten").onclick = () => kontostandBearbeiten(k, () => kontoUmsaetze(k.id));
 }
 function kontoUmsatzZeigen(u, name, betrag) {
   const e = u.eintrag ? kat(u.kategorie_id) : null, zeit = u.datum.slice(11, 16);

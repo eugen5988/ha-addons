@@ -41,7 +41,9 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   `tr_sync._guthaben` holen sie in der Sitzung des Umsatzabrufs, Fehler dort nie weiterreichen; verlangt die Bank eine TAN,
   Einstellung `saldo_tan_<bank>`. Alle Konten des Zugangs, auch nicht übernommene; Summe in `/api/meta`. Nicht in die Diagnose-Datei.
   Umsatzliste je Konto in `kontoumsaetze` (`ref` = `eintraege.quelle_ref`), nie in Auswertungen; Vollabruf `Job._alle_umsaetze`
-  (`art: umsaetze`, Tage aus `_speicherzeitraum`) bzw. `tr_sync.alle_umsaetze_starten`; Seite `kontoUmsaetze` in `app.js`
+  (`art: umsaetze`, Tage aus `_speicherzeitraum`) bzw. `tr_sync.alle_umsaetze_starten`; Seite `kontoUmsaetze` in `app.js`.
+  Depot: `tr_sync._depot` (compactPortfolioByType → instrument → ticker, Namen/Handelsplatz aus `depot_positionen` wiederverwendet),
+  Kontozeile `tr-depot` mit `zaehlt=0`; fehlt ein Kurs, gilt der letzte. Anleihen: Kurs in Prozent (`_kurs_bereinigt`)
 - `csv_import.py` – CSV-Exporte (Banking4, DKB, comdirect …) für „Altbestand nachholen“ aus Datei
   (`POST /api/banken/{id}/csv` → `fints_sync.csv_nachholen` → Durchsicht); Duplikate auch gegen Bank-Einträge des Kontos
   und bei PayPal/Klarna & Co. mit ±14 Tagen. Gleicher Tag und Betrag wird nur ausgelassen, wenn der Inhalt passt

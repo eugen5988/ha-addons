@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.64.0
+
+- Kontostand: Das Depot bei Trade Republic steht jetzt als eigene Zeile dabei. Antippen zeigt jedes Wertpapier mit Stückzahl, Kurs, Wert und Gewinn oder Verlust seit Kauf
+- Das Depot zählt zunächst nicht in die Summe der Konten, der Betrag „mit Depot“ steht darunter. Umstellen: Depot → Bearbeiten → „In die Summe einrechnen“
+
 ## 1.63.1
 
 - Banken und Trade Republic haben jetzt dieselben Abruf-Einstellungen: Schalter „Automatisch abrufen“, darunter Startdatum und Takt (Minuten bzw. Uhrzeit)

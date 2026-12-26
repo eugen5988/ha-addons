@@ -211,6 +211,7 @@ async def _timeline(tr, grenze, max_seiten=MAX_SEITEN):
         if _zeit(seite[-1]["timestamp"]) < grenze:
             break
     await _guthaben(tr)
+    await _depot(tr)
     try:
         await tr.close()
     except Exception:  # noqa: BLE001
@@ -230,6 +231,79 @@ async def _guthaben(tr):
         await tr.unsubscribe(sub_id)
     except Exception as e:  # noqa: BLE001
         log.warning("TR-Guthaben nicht abrufbar: %s", str(e)[:200] or e.__class__.__name__)
+
+
+# Anleihen notieren in Prozent, der Kaufkurs kommt aber je Euro Nennwert
+_ANLEIHE = re.compile(r"\b(jan|feb|mär|mar|apr|mai|may|jun|jul|aug|sep|okt|oct|nov|dez|dec)[a-zäé]*\.?\s+20\d\d", re.IGNORECASE)
+
+
+def _kurs_bereinigt(kurs, kaufkurs, name, typ):
+    anleihe = "bond" in typ.lower() or bool(_ANLEIHE.search(name))
+    # Der Vergleich schützt Fonds, die nur wie eine Anleihe heißen („… Dec 2028“)
+    return kurs / 100 if anleihe and (not kaufkurs or kurs > 20 * kaufkurs) else kurs
+
+
+async def _antworten(tr, offen, art, fertig=None):
+    """Antworten zu den Anfragen `offen` ({id: position}) sammeln; ein Fehler betrifft nur seine Position.
+    `fertig` mitgeben, wenn bei einem Abbruch das schon Gelesene zählen soll."""
+    fertig = [] if fertig is None else fertig
+    while offen:
+        try:
+            sid, sub, resp = await tr.recv()
+        except ValueError as e:  # pytr.TradeRepublicError
+            if offen.pop(getattr(e, "subscription_id", None), None) is None:
+                raise
+            continue
+        if sub.get("type") == art and sid in offen:
+            fertig.append((offen.pop(sid), resp))
+            await tr.unsubscribe(sid)
+    return fertig
+
+
+async def _depot(tr):
+    """Wertpapiere und Kurse in derselben Verbindung mitnehmen; ein Fehler hier stört den Umsatzabruf nicht."""
+    if not hasattr(tr, "compact_portfolio"):
+        return
+    try:
+        await asyncio.wait_for(_depot_lesen(tr), 25)
+    except Exception as e:  # noqa: BLE001
+        log.warning("TR-Depot nicht abrufbar: %s", str(e)[:200] or e.__class__.__name__)
+
+
+async def _depot_lesen(tr):
+    sid = await tr.compact_portfolio()
+    antwort = await _antworten(tr, {sid: None}, "compactPortfolioByType") if sid is not None else []
+    if not antwort or "categories" not in antwort[0][1]:  # sonst sähe ein geändertes Format wie ein leeres Depot aus
+        raise RuntimeError("keine brauchbare Antwort auf die Depot-Abfrage")
+    bekannt, positionen = kontostand.depot_bekannt(), []
+    for gruppe in antwort[0][1].get("categories") or []:
+        for p in gruppe.get("positions") or []:
+            isin, anteile = p.get("isin") or p.get("instrumentId"), float(p.get("netSize") or 0)
+            if isin and anteile:
+                b = bekannt.get(isin) or {}
+                positionen.append({"isin": isin, "anteile": anteile, "kaufkurs": float(p.get("averageBuyIn") or 0) or None, "kurs": None,
+                                   "name": b.get("name") or p.get("name") or isin, "boerse": b.get("boerse") or "", "typ": b.get("typ") or ""})
+    for p, r in await _antworten(tr, {await tr.instrument_details(p["isin"]): p for p in positionen if not p["boerse"]}, "instrument"):
+        plaetze = r.get("exchangeIds") or []
+        p.update(name=r.get("shortName") or p["name"], typ=str(r.get("typeId") or ""),
+                 boerse="LSX" if "LSX" in plaetze else plaetze[0] if plaetze else "")
+    offen = {await tr.ticker(p["isin"], exchange=p["boerse"]): p for p in positionen if p["boerse"]}
+    kurse = []
+    try:
+        await asyncio.wait_for(_antworten(tr, offen, "ticker", kurse), 10)
+    except asyncio.TimeoutError:
+        log.info("TR-Depot: %d von %d Kursen fehlen", len(offen), len(positionen))
+    for p, r in kurse:
+        p["kurs"] = _kurs_aus(p, r)
+    for p in positionen:
+        if p["kurs"] is None:
+            p["boerse"] = ""  # Handelsplatz beim nächsten Mal neu erfragen
+    kontostand.depot_merken(positionen)
+
+
+def _kurs_aus(p, r):
+    kurs = float(((r.get("last") or {}).get("price")) or ((r.get("bid") or {}).get("price")) or 0)
+    return _kurs_bereinigt(kurs, p["kaufkurs"], p["name"], p["typ"]) if kurs else None
 
 
 def _zeit(ts):

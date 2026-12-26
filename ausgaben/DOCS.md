@@ -37,7 +37,8 @@ Alle Zugangsdaten werden in der App eingerichtet (Mehr → Banken):
 ## Kontostand
 
 Bei jedem Abruf kommt auch der Kontostand mit (gleiche Anmeldung). Die Summe steht in der Übersicht, die einzelnen
-Konten unter Mehr → Kontostand. Bei Trade Republic zählt das Guthaben, nicht das Depot. Verlangt eine Bank für den
+Konten unter Mehr → Kontostand. Das Depot von Trade Republic steht
+als eigene Zeile dabei (Wertpapiere mit Kurs und Gewinn seit Kauf) und zählt nur auf Wunsch in die Summe. Verlangt eine Bank für den
 Kontostand eine eigene Freigabe, fragt die App ihn nicht weiter ab.
 
 Antippen eines Kontos zeigt seine Umsätze. „Alle abrufen“ holt alles, was die Bank noch bereithält; je Konto kann
