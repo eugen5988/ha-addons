@@ -45,7 +45,7 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   Depot: `tr_sync._depot` (compactPortfolioByType → instrument → ticker, Namen/Handelsplatz aus `depot_positionen` wiederverwendet),
   Kontozeile `tr-depot` mit `klasse='anlage'`; fehlt ein Kurs, gilt der letzte. Anleihen: Kurs in Prozent (`_kurs_bereinigt`)
   Seite „Vermögen“ (`kontostandAnsicht`): `klasse` je Zeile (konto/anlage/sachwert/schuld), eigene Posten `bank_id=0` (NULL = Trade
-  Republic!), Schulden negativ; `raten_buchen` senkt sie am Ratentag (läuft beim Lesen, holt nach), `verlauf()` füllt Lücken auf.
+  Republic!), Schulden negativ; `raten_buchen` senkt sie am Ratentag (läuft beim Lesen, holt nach), `zinsen_buchen` lässt eigene Guthaben mit `zins` täglich ab `anfang`/`basis_tag` wachsen, `verlauf()` füllt Lücken auf.
   `summe` = nur verfügbar, `gesamt` = alles. Beträge auf der Seite mit Klasse `zahl`, damit `body.verdeckt` greift
 - `csv_import.py` – CSV-Exporte (Banking4, DKB, comdirect …) für „Altbestand nachholen“ aus Datei
   (`POST /api/banken/{id}/csv` → `fints_sync.csv_nachholen` → Durchsicht); Duplikate auch gegen Bank-Einträge des Kontos

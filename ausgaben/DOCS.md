@@ -42,6 +42,9 @@ eine eigene Freigabe, fragt die App ihn nicht weiter ab.
 
 - **Verfügbar / Angelegt:** Bei einem Bankkonto unter „Bearbeiten“ umstellen, z. B. für Festgeld. Das Depot gilt immer als angelegt.
 - **Neuer Posten:** Auto, Haus, Bargeld usw. Den Wert pflegst du selbst.
+- **Zinsen:** Eigene Posten unter Verfügbar und Angelegt können einen Zinssatz haben. Der Betrag wächst dann täglich, sodass nach
+  einem Jahr der Zinssatz erreicht ist. Gedacht für Anbieter ohne Schnittstelle wie Bondora Go & Grow (API seit dem
+  30.09.2025 abgeschaltet). Nach Ein- und Auszahlungen den neuen Betrag eintragen.
 - **Neue Schuld:** Restschuld, dazu freiwillig Monatsrate, Tag der Rate, Zinssatz und ursprünglicher Betrag. Mit Rate sinkt die
   Restschuld an jedem Ratentag um Rate minus Zinsen (Zinssatz ÷ 12). Das ist eine Näherung, ab und zu mit dem Kontoauszug abgleichen.
   Ausgaben entstehen dadurch nicht, die Rate kommt weiter als Umsatz von der Bank.
