@@ -34,7 +34,7 @@ class FakeCore(BaseHTTPRequestHandler):
         if self.path == "/states":
             self._antwort([{"entity_id": "update.anderes", "state": "off",
                             "attributes": {"title": "Anderes", "entity_picture": "/api/hassio/addons/core_ssh/icon"}},
-                           self._entitaet()])
+                           *([] if ZUSTAND.get("fehlt") else [self._entitaet()])])
         elif self.path == "/states/update.ausgaben_update":
             if ZUSTAND.get("verzoegert"):
                 ZUSTAND["verzoegert"] -= 1
@@ -49,6 +49,8 @@ class FakeCore(BaseHTTPRequestHandler):
         daten = json.loads(self.rfile.read(laenge) or b"{}")
         AUFRUFE.append(("POST", self.path, daten))
         if self.path == "/services/homeassistant/update_entity":
+            if ZUSTAND.get("entsteht"):
+                ZUSTAND["fehlt"] = False
             ZUSTAND["verzoegert"] = 2  # wie Core: Store-Reload erst nach kurzer Verzoegerung
         self._antwort([])
 
@@ -101,6 +103,25 @@ for _ in range(50):
 pruef("Installieren ruft update.install mit Backup", any(
     a[1] == "/services/update/install" and a[2] == {"entity_id": "update.ausgaben_update", "backup": True} for a in AUFRUFE))
 pruef("Stand: läuft", aktualisierung.stand["laeuft"] is True)
+
+# Neuinstallation: Core kennt das Add-on noch nicht
+aktualisierung.eigene_version = lambda: "1.0.0"
+aktualisierung.stand.update(entitaet=None, laeuft=False)
+ZUSTAND.update(fehlt=True, entsteht=False)
+s = aktualisierung.pruefen(False)
+pruef("Ohne Entität: GitHub-Version mit Anleitung", s["von_hand"] and not s["verfuegbar"] and "1.1.0" in s["meldung"] and "Einstellungen" in s["meldung"])
+pruef("Hinweis wird ausgeliefert", aktualisierung.oeffentlich()["von_hand"] is True)
+aktualisierung.eigene_version = lambda: "1.1.0"
+s = aktualisierung.pruefen(False)
+pruef("Ohne Entität, aber aktuell: keine Warnung", s["meldung"] == "" and not s["von_hand"])
+aktualisierung.github_version = lambda: None
+s = aktualisierung.pruefen(False)
+pruef("Auch GitHub nicht erreichbar: verständliche Meldung", "später noch einmal" in s["meldung"] and not s["von_hand"])
+ZUSTAND.update(entsteht=True)
+s = aktualisierung.pruefen(True)
+pruef("Suchen stößt die Auffrischung über ein anderes Add-on an", any(a[1] == "/services/homeassistant/update_entity"
+      and a[2] == {"entity_id": "update.anderes"} for a in AUFRUFE))
+pruef("Danach ist die Entität da und alles wie gewohnt", s["entitaet"] == "update.ausgaben_update" and not s["meldung"] and not s["von_hand"])
 
 server.shutdown()
 print("Alle Update-Tests bestanden")

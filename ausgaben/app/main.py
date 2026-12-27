@@ -94,14 +94,15 @@ async def _bank_schleife():
 
 
 async def _update_schleife():
-    """Alle 6 Stunden bei Home Assistant nachsehen, ob es eine neue Add-on-Version gibt."""
+    """Alle 6 Stunden bei Home Assistant nachsehen, ob es eine neue Add-on-Version gibt; nach einer Neuinstallation öfter,
+    bis Home Assistant das Add-on kennt."""
     await asyncio.sleep(90)
     while True:
         try:
             await asyncio.to_thread(aktualisierung.pruefen, False)
         except Exception:  # noqa: BLE001
             log.exception("Update-Schleife")
-        await asyncio.sleep(6 * 3600)
+        await asyncio.sleep(6 * 3600 if aktualisierung.stand["entitaet"] else 20 * 60)
 
 
 @asynccontextmanager

@@ -2493,7 +2493,7 @@ async function versionAnsicht() {
         ${(u.neu || []).map((a) => `${u.neu.length > 1 ? `<div class="leise" style="font-size:13px;margin-top:8px">Neu in ${esc(a.version)}</div>` : ""}<ul>${a.punkte.map((p) => `<li>${mdKurz(p)}</li>`).join("")}</ul>`).join("")}
         ${checkZeile("up-backup", false, "Vorher ein Backup des Add-ons anlegen (dauert länger)")}
         <div class="knopfreihe"><button class="knopf" id="up-los">Jetzt aktualisieren</button></div></div>`
-    : `<div class="update-box"><div style="display:flex;align-items:center;gap:10px"><span style="font-size:22px">${u.meldung ? "⚠️" : geprueft ? "✅" : "🔎"}</span><div><b>${u.meldung ? "Prüfung nicht möglich" : geprueft ? "Du bist auf dem neuesten Stand" : "Noch nicht nach Updates gesucht"}</b><div class="leise" style="font-size:13px">${esc(u.meldung || geprueftText)}</div></div></div>
+    : `<div class="update-box"><div style="display:flex;align-items:center;gap:10px"><span style="font-size:22px">${u.von_hand ? "⬆️" : u.meldung ? "⚠️" : geprueft ? "✅" : "🔎"}</span><div><b>${u.von_hand ? "Update verfügbar" : u.meldung ? "Prüfung nicht möglich" : geprueft ? "Du bist auf dem neuesten Stand" : "Noch nicht nach Updates gesucht"}</b><div class="leise" style="font-size:13px">${esc(u.meldung || geprueftText)}</div></div></div>
         <div class="knopfreihe"><button class="knopf zweit" id="up-pruefen">Nach Updates suchen</button></div></div>`;
   unterseite("Version & Änderungen", `
     <div class="version-kopf"><div class="leise">Installierte Version</div><div class="version-nr">${esc(v.version)}</div></div>

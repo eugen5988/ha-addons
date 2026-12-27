@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.73.2
+
+- Behoben: Nach einer Neuinstallation meldete die App „Update-Entität des Add-ons nicht gefunden“, oft stundenlang. „Nach Updates suchen“ lässt Home Assistant jetzt seine Add-on-Liste auffrischen, außerdem prüft die App in dieser Zeit alle 20 Minuten
+- Klappt das nicht, vergleicht die App mit der neuesten Version auf GitHub und erklärt, wo du das Update installierst
+
 ## 1.73.1
 
 - Behoben: Der nachgerechnete Depotverlauf zeigte viel zu hohe oder zu niedrige Werte, wenn ein Wertpapier an einem Tag mehrmals gehandelt wurde. Die falschen Werte werden beim Update gelöscht, bitte einmal „Früheren Verlauf laden“ antippen

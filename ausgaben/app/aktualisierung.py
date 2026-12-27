@@ -6,6 +6,8 @@ Deshalb geht alles ueber Home Assistant Core (homeassistant_api ist ohnehin an):
                   -> Core laedt dabei die Add-on-Repositories neu (Store-Reload)
   - Installieren: update.install auf dieselbe Entitaet (Core ruft den Supervisor auf)
 Es sind keine zusaetzlichen Supervisor-Rechte (hassio_role) noetig.
+Nach einer Neuinstallation legt Core die Entitaet erst bei der naechsten Auffrischung seiner Add-on-Liste an. Bis dahin
+stoesst die Suche diese Auffrischung ueber ein anderes Add-on an und vergleicht sonst mit der Version auf GitHub (`von_hand`).
 """
 import logging
 import os
@@ -20,7 +22,7 @@ log = logging.getLogger("ausgaben.aktualisierung")
 CORE = os.environ.get("AUSGABEN_CORE", "http://supervisor/core/api")  # fuer Tests ueberschreibbar
 
 stand = {"geprueft": None, "installiert": None, "neueste": None, "verfuegbar": False,
-         "laeuft": False, "entitaet": None, "meldung": "", "neu": []}
+         "laeuft": False, "entitaet": None, "meldung": "", "neu": [], "von_hand": False}
 _lock = threading.Lock()
 
 
@@ -62,6 +64,47 @@ def _entitaet_finden():
         stand["entitaet"] = kandidaten[0]
         return kandidaten[0]
     return None
+
+
+def _entitaet_anstossen():
+    """Add-on-Liste in Core auffrischen (ueber die Entitaet eines beliebigen anderen Add-ons) und auf die eigene warten."""
+    andere = next((s["entity_id"] for s in _core("GET", "states") or [] if s.get("entity_id", "").startswith("update.")
+                   and "/api/hassio/addons/" in ((s.get("attributes") or {}).get("entity_picture") or "")), None)
+    if not andere:
+        return None
+    try:
+        _core("POST", "services/homeassistant/update_entity", {"entity_id": andere}, timeout=60)
+    except httpx.TimeoutException:
+        pass
+    ende = time.time() + 40
+    while time.time() < ende:
+        eid = _entitaet_finden()
+        if eid:
+            return eid
+        time.sleep(3)
+    return None
+
+
+def eigene_version():
+    ordner = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    try:
+        m = re.search(r'^version:\s*"?([^"\n]+)"?', open(os.path.join(ordner, "config.yaml"), encoding="utf-8").read(), re.M)
+        return m.group(1).strip() if m else None
+    except OSError:
+        return None
+
+
+def _ohne_entitaet():
+    """Wenigstens mit GitHub vergleichen; installieren muss man dann in Home Assistant selbst."""
+    hier, dort = eigene_version(), github_version()
+    neuer = bool(hier and dort and _vtupel(dort) > _vtupel(hier))
+    if neuer:
+        meldung = f"Version {dort} ist da, lässt sich von hier aus aber noch nicht installieren. In Home Assistant: Einstellungen → Apps → Ausgaben → Aktualisieren."
+    elif dort:
+        meldung = ""
+    else:
+        meldung = "Home Assistant kennt das Add-on hier noch nicht. Nach einer Neuinstallation dauert das etwas, bitte später noch einmal suchen."
+    stand.update(geprueft=time.time(), installiert=hier, neueste=dort, verfuegbar=False, laeuft=False, von_hand=neuer, meldung=meldung, neu=[])
 
 
 def _repo_datei(name):
@@ -129,10 +172,9 @@ def pruefen(neu_laden=False):
         return stand
     with _lock:
         try:
-            eid = _entitaet_finden()
+            eid = _entitaet_finden() or (_entitaet_anstossen() if neu_laden else None)
             if not eid:
-                stand.update(meldung="Update-Entität des Add-ons nicht gefunden (Supervisor-Integration aktiv?)",
-                             geprueft=time.time())
+                _ohne_entitaet()
                 return stand
             s = _core("GET", f"states/{eid}")
             if neu_laden:
@@ -158,13 +200,14 @@ def pruefen(neu_laden=False):
             verfuegbar = s.get("state") == "on" and bool(neueste) and neueste != installiert
             alt_neueste = stand.get("neueste")
             stand.update(geprueft=time.time(), installiert=installiert, neueste=neueste, verfuegbar=verfuegbar,
-                         laeuft=bool(a.get("in_progress")), meldung="")
+                         laeuft=bool(a.get("in_progress")), meldung="", von_hand=False)
             if verfuegbar and (neueste != alt_neueste or installiert != stand.get("neu_fuer") or not stand["neu"]):
                 stand["neu_fuer"] = installiert
                 stand["neu"] = _changelog_neu(installiert, neueste)
             elif not verfuegbar:
                 stand["neu"] = []
         except Exception as e:  # noqa: BLE001
+            stand["entitaet"] = None  # vielleicht umbenannt: beim naechsten Mal neu suchen
             log.info("Update-Prüfung fehlgeschlagen: %s", e)
             stand.update(meldung=f"Prüfung fehlgeschlagen: {e}", geprueft=time.time())
     return stand
@@ -199,4 +242,4 @@ def neuerungen_nachladen():
 
 
 def oeffentlich():
-    return {k: stand[k] for k in ("geprueft", "installiert", "neueste", "verfuegbar", "laeuft", "meldung", "neu")}
+    return {k: stand[k] for k in ("geprueft", "installiert", "neueste", "verfuegbar", "laeuft", "meldung", "neu", "von_hand")}
