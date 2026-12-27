@@ -2333,9 +2333,11 @@ async function verlaufAnsicht() {
     </div>
     <div class="mehr-liste">${[...daten].reverse().filter((d) => d.wert).slice(0, 24).map((d) => `<button data-s="${d.schluessel}">${esc(d.label)}<span class="rechts zahl">${geld(d.wert)}<br><small>${d.n} Einträge</small></span></button>`).join("")}</div>`;
   const oeffnen = (d) => {
-    const ein = { tag: "tag", woche: "woche", monat: "monat", jahr: "jahr" }[v.einheit];
-    const anker = v.einheit === "monat" ? ausIso(d.schluessel + "-01") : v.einheit === "jahr" ? new Date(+d.schluessel, 0, 1) : ausIso(d.schluessel);
-    S.zeitraum = { einheit: ein, anker }; S.bandAuswahl = v.kategorie || null; tabWechseln("uebersicht");
+    // Einträge dieses Zeitraums, mit der gewählten Kategorie
+    const a = v.einheit === "monat" ? ausIso(d.schluessel + "-01") : v.einheit === "jahr" ? new Date(+d.schluessel, 0, 1) : ausIso(d.schluessel);
+    const bis = { tag: a, woche: tagPlus(a, 6), monat: new Date(a.getFullYear(), a.getMonth() + 1, 0), jahr: new Date(a.getFullYear(), 11, 31) }[v.einheit];
+    Object.assign(S.suche, { q: "", kategorie: v.kategorie ? String(v.kategorie) : "", konto: "", herkunft: "", pruefen: false, offen: false, von: isoTag(a), bis: isoTag(bis) });
+    tabWechseln("eintraege");
   };
   balkenKlicks($("#vinhalt"), daten, $("#vinfo"), oeffnen);
   $$("#vinhalt [data-s]").forEach((b) => (b.onclick = () => oeffnen(daten.find((d) => d.schluessel === b.dataset.s))));

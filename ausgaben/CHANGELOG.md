@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.71.0
+
+- Verlauf: Ein Tag, eine Woche, ein Monat oder ein Jahr öffnet jetzt die Einträge dieses Zeitraums statt der Übersicht, auch über „Anzeigen“ unter dem Diagramm. Eine gewählte Kategorie wird übernommen
+
 ## 1.70.2
 
 - Behoben: Beim Antippen einer Kategorie in der Übersicht wurde die graue Hervorhebung beim Ausblenden kurz schmaler
