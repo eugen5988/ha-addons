@@ -531,6 +531,18 @@ details.version li { margin: 4px 0; overflow-wrap: anywhere; }
 .vm-marke { position: absolute; width: 11px; height: 11px; margin: -5.5px; border-radius: 50%; background: var(--akzent); border: 2px solid var(--flaeche); box-sizing: border-box; pointer-events: none; }
 .band > i { min-width: 3px; }
 .vm-punkt { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; }
+.kv .vm-flaeche { margin-top: 8px; }
+.kv-delta { min-height: 38px; }
+.kv-delta small, .kv-hinweis { color: var(--leise); }
+.kv-hinweis { font-size: 13px; margin: 12px 0 10px; }
+.kv-laden { width: auto; }
+.mehr-liste > .kv { padding: 12px 16px 16px; border-bottom: 1px solid var(--linie); }
+.mehr-liste > .kv .segment button { display: block; width: auto; min-height: 0; margin: 0; padding: 8px 4px; font-size: 14px; text-align: center; border-bottom: 0; }
+html.ios .mehr-liste > .kv .segment button { min-height: 30px; padding: 0 4px; font-size: 15px; }
+html.ios .mehr-liste > .kv { border-bottom: 0; }
+.mehr-liste > .kv .segment button::before, .mehr-liste > .kv .segment button::after { content: none; }
+.mehr-liste > .kv:last-child { border-bottom: 0; }
+.mehr-liste > .kv > .knopf { width: auto; margin-top: 12px; }
 .vm-reicht { display: flex; align-items: center; gap: 12px; }
 .vm-reicht > span:first-child { font-size: 26px; }
 .vm-abschnitt { display: flex; justify-content: space-between; gap: 12px; }
@@ -539,7 +551,7 @@ details.version li { margin: 4px 0; overflow-wrap: anywhere; }
 .vm-tilgung i { flex: 1; max-width: 130px; height: 5px; border-radius: 3px; background: var(--flaeche-2); overflow: hidden; }
 .vm-tilgung b { display: block; height: 100%; background: var(--gutschrift); }
 body.verdeckt :is(.ks-gesamt, .vm-reicht, .vm-abschnitt, .ks-betrag, #ku-liste, #zum-kontostand, #m-kontostand).zahl,
-body.verdeckt :is(.ks-gesamt, .vm-reicht, .vm-abschnitt, #ku-liste, #zum-kontostand, #m-kontostand) .zahl,
+body.verdeckt :is(.ks-gesamt, .vm-reicht, .vm-abschnitt, .kv, #ku-liste, #zum-kontostand, #m-kontostand) .zahl,
 body.verdeckt .vm-kopf ~ .fv-kacheln .zahl { filter: blur(9px); user-select: none; -webkit-user-select: none; }
 .fv-block { padding-top: 4px; padding-bottom: 4px; }
 details.fv-gruppe + details.fv-gruppe { border-top: 1px solid var(--linie); }

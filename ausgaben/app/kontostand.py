@@ -2,7 +2,9 @@
 
 Sie kommen beim normalen Umsatzabruf mit (gleiche Anmeldung, kein zusätzlicher Login). Gezeigt werden alle Konten eines
 Zugangs, auch solche, deren Umsätze nicht übernommen werden (z. B. Tagesgeld). `zaehlt=0` nimmt ein Konto aus der Summe.
-Je Tag bleibt ein Wert in `kontostand_verlauf`.
+Je Tag bleibt ein Wert in `kontostand_verlauf`. `kontostand_frueher` hält davon getrennt Werte aus der Zeit vor dem ersten
+Abruf (Bondora: von dort, Depot: nachgerechnet, siehe depotverlauf.py). Sie erscheinen nur im Verlauf des einzelnen Kontos,
+nie im Gesamtvermögen: Dort fehlen die Werte der anderen Konten aus dieser Zeit, die Kurve wäre falsch.
 
 `kontoumsaetze` hält alle gelieferten Buchungen, auch Umbuchungen und Gutschriften, getrennt von den Einträgen: Sie zählen
 in keiner Auswertung. `ref` ist gleich `eintraege.quelle_ref`, darüber findet die Anzeige den passenden Eintrag.
@@ -33,6 +35,12 @@ CREATE TABLE IF NOT EXISTS kontostaende (
     zaehlt INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS kontostand_verlauf (
+    konto INTEGER NOT NULL,
+    tag TEXT NOT NULL,
+    betrag REAL NOT NULL,
+    PRIMARY KEY (konto, tag)
+);
+CREATE TABLE IF NOT EXISTS kontostand_frueher (
     konto INTEGER NOT NULL,
     tag TEXT NOT NULL,
     betrag REAL NOT NULL,
@@ -98,6 +106,45 @@ def merken(schluessel, name, betrag, waehrung="EUR", stand=None, bank_id=None, k
     kid = db.q1("SELECT id FROM kontostaende WHERE schluessel=?", (schluessel,))["id"]
     db.x("INSERT INTO kontostand_verlauf(konto, tag, betrag) VALUES (?,?,?) "
          "ON CONFLICT(konto, tag) DO UPDATE SET betrag=excluded.betrag", (kid, date.today().isoformat(), round(float(betrag), 2)))
+
+
+def frueher_merken(schluessel, werte):
+    """werte: {tag: betrag}; ersetzt die bisherigen. Leer ändert nichts."""
+    r = db.q1("SELECT id FROM kontostaende WHERE schluessel=?", (schluessel,))
+    if not r or not werte:
+        return
+
+    def speichern(c):
+        c.execute("DELETE FROM kontostand_frueher WHERE konto=?", (r["id"],))
+        c.executemany("INSERT INTO kontostand_frueher(konto, tag, betrag) VALUES (?,?,?)", [(r["id"], t, b) for t, b in werte.items()])
+    db.transaktion(speichern)
+
+
+def erster_tag(schluessel):
+    """Erster echt erfasster Tag eines Kontos."""
+    return db.q1("SELECT MIN(v.tag) t FROM kontostand_verlauf v JOIN kontostaende k ON k.id=v.konto WHERE k.schluessel=?", (schluessel,))["t"]
+
+
+def konto_verlauf(kid):
+    """Verlauf eines einzelnen Kontos: {"punkte": [[tag, betrag], …], "echt_ab", …}; echte Tageswerte gehen vor."""
+    r = db.q1("SELECT id, schluessel, bank_id FROM kontostaende WHERE id=?", (kid,))
+    if not r:
+        raise KeyError("Konto nicht gefunden")
+    fortschreiben()
+    echt = {x["tag"]: x["betrag"] for x in db.q("SELECT tag, betrag FROM kontostand_verlauf WHERE konto=?", (kid,))}
+    ab = min(echt, default="9999")
+    # Nachgerechnetes endet am ersten echten Tag; Werte von Bondora füllen auch spätere Lücken
+    frueher = {x["tag"]: x["betrag"] for x in db.q("SELECT tag, betrag FROM kontostand_frueher WHERE konto=?", (kid,))
+               if x["tag"] < ab or r["bank_id"] == BONDORA}
+    info = json.loads(db.einstellung("depot_verlauf") or "{}") if r["schluessel"] == DEPOT else {}
+    return {"punkte": [[t, b] for t, b in sorted({**frueher, **echt}.items())], "echt_ab": ab if echt else None,
+            "depot": r["schluessel"] == DEPOT, "geschaetzt": bool(frueher) and r["schluessel"] == DEPOT,
+            "geladen": info.get("geladen"), "ohne_kurse": info.get("ohne", 0)}
+
+
+def _verlauf_loeschen(wo, args):
+    for tabelle in ("kontostand_verlauf", "kontostand_frueher"):
+        db.x(f"DELETE FROM {tabelle} WHERE konto IN (SELECT id FROM kontostaende WHERE {wo})", args)
 
 
 def bank_merken(bank_id, konto, saldo):
@@ -207,15 +254,16 @@ def umsaetze(kid):
 def entfernen(bank_id=None):
     """Bank bzw. (ohne bank_id) Trade Republic getrennt."""
     wo, args = ("bank_id=?", (bank_id,)) if bank_id is not None else ("bank_id IS NULL", ())
-    db.x(f"DELETE FROM kontostand_verlauf WHERE konto IN (SELECT id FROM kontostaende WHERE {wo})", args)
+    _verlauf_loeschen(wo, args)
     db.x(f"DELETE FROM kontostaende WHERE {wo}", args)
     db.x("DELETE FROM kontoumsaetze WHERE schluessel LIKE ?", (f"bank{bank_id}:%" if bank_id is not None else f"{TR}%",))
     if bank_id is None:
         db.x("DELETE FROM depot_positionen")
+        db.setze_einstellung("depot_verlauf", "")
 
 
 def bondora_konto_weg(schluessel):
-    db.x("DELETE FROM kontostand_verlauf WHERE konto IN (SELECT id FROM kontostaende WHERE schluessel=? AND bank_id=?)", (schluessel, BONDORA))
+    _verlauf_loeschen("schluessel=? AND bank_id=?", (schluessel, BONDORA))
     db.x("DELETE FROM kontostaende WHERE schluessel=? AND bank_id=?", (schluessel, BONDORA))
 
 
@@ -337,7 +385,7 @@ def loeschen(kid):
         raise KeyError("Posten nicht gefunden")
     if r["bank_id"] != HAND:
         raise ValueError("Nur eigene Posten lassen sich löschen")
-    db.x("DELETE FROM kontostand_verlauf WHERE konto=?", (kid,))
+    _verlauf_loeschen("id=?", (kid,))
     db.x("DELETE FROM kontostaende WHERE id=?", (kid,))
 
 

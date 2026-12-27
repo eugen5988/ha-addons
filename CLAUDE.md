@@ -49,6 +49,10 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   Seite „Vermögen“ (`kontostandAnsicht`): `klasse` je Zeile (konto/anlage/sachwert/schuld), eigene Posten `bank_id=0` (NULL = Trade
   Republic!), Schulden negativ; `raten_buchen` senkt sie am Ratentag (läuft beim Lesen, holt nach), `zinsen_buchen` lässt eigene Guthaben mit `zins` täglich ab `anfang`/`basis_tag` wachsen, `verlauf()` füllt Lücken auf.
   `summe` = nur verfügbar, `gesamt` = alles. Beträge auf der Seite mit Klasse `zahl`, damit `body.verdeckt` greift
+- Verlauf je Anlage-Konto: `GET /api/kontostand/{id}/verlauf` (`kontostand.konto_verlauf`); Werte vor dem ersten Abruf in `kontostand_frueher`, nie
+  im Gesamtverlauf. Bondora liefert sie (`_verlauf_lesen`, einmal am Tag), beim Depot rechnet `depotverlauf.py` rückwärts aus Geschäften und Kursen
+  (`tr_sync._depot_verlauf`, Kurse über `aggregateHistoryLight` in eigener Verbindung mit `connect 34`, pytr nutzt 31). In `app.js`:
+  `werteKurve` (auch Gesamtvermögen) und `kontoVerlauf`
 - `bondora.py` – Go & Grow über den Zugang der Webseite (Keycloak-Formular → `form_post` → `/investor/api/v2/gogrow`), nur lesen; Zeilen in
   `kontostaende` mit `bank_id=-1`. Nur Adressen unter goandgrow.eu, Passwort nur an `SSO`; nach Ablehnung/Code/Roboter-Prüfung kein
   automatischer neuer Versuch (`HALT`), Prüfungen nie umgehen. Adressen der Anmeldung nie protokollieren (Filter auf `httpx`)
@@ -150,6 +154,7 @@ python tests/test_design.py
 python tests/test_kontostand.py
 python tests/test_konten.py
 python tests/test_bondora.py
+python tests/test_depotverlauf.py
 node tests/test_gesprochen.js
 node tests/test_suche_app.js
 python tests/test_whatsapp_archiv.py

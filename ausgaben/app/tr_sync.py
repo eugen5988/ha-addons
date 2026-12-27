@@ -14,7 +14,7 @@ import threading
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from . import db, kategorisierung, kontostand, waehrung
+from . import db, depotverlauf, kategorisierung, kontostand, waehrung
 from .einstellungen import optionen
 
 log = logging.getLogger("ausgaben.tr")
@@ -27,7 +27,7 @@ MAX_SEITEN = 60
 _sync_lock = threading.Lock()
 status = {"zustand": "unbekannt", "letzter_abruf": None, "letzte_meldung": "", "neu_letzter_abruf": 0,
           "typen_letzter_abruf": {}}
-umsaetze_status = {"zustand": "inaktiv", "gelesen": 0, "meldung": ""}
+umsaetze_status = {"zustand": "inaktiv", "gelesen": 0, "meldung": "", "phase": ""}
 login_status = {"zustand": "inaktiv", "meldung": ""}
 _login_api = None
 nach_abruf = None  # Rueckruf aus main.py: nach_abruf(liste_neuer_eintrag_ids)
@@ -306,6 +306,75 @@ def _kurs_aus(p, r):
     return _kurs_bereinigt(kurs, p["kaufkurs"], p["name"], p["typ"]) if kurs else None
 
 
+async def _verbinden_kurse(tr):
+    """Kursverläufe gibt es nur mit einer neueren Protokollversion, als pytr sie beim Verbinden nennt (31); alles andere
+    läuft weiter mit 31. Deshalb hier eine eigene Verbindung mit derselben Sitzung, nur zum Lesen."""
+    import ssl
+
+    import certifi
+    import websockets
+    cookies = "; ".join(f"{k.name}={k.value}" for k in tr._websession.cookies if k.domain.endswith("traderepublic.com"))
+    ws = await websockets.connect("wss://api.traderepublic.com", ssl=ssl.create_default_context(cafile=certifi.where()),
+                                  additional_headers={"Cookie": cookies})
+    await ws.send("connect 34 " + json.dumps({"locale": "de", "platformId": "webtrading", "platformVersion": "chrome - 94.0.4606",
+                                              "clientId": "app.traderepublic.com", "clientVersion": "5582"}))
+    if await ws.recv() != "connected":
+        await ws.close()
+        raise RuntimeError("Trade Republic lehnt die Verbindung für Kursverläufe ab")
+    tr._ws = ws
+
+
+async def _sammeln(tr, offen, art, sekunden):
+    """Wie `_antworten`, aber mit Zeitgrenze: Was bis dahin da ist, zählt."""
+    fertig = []
+    try:
+        await asyncio.wait_for(_antworten(tr, offen, art, fertig), sekunden)
+    except asyncio.TimeoutError:
+        log.info("TR %s: %d Antworten fehlen", art, len(offen))
+    return fertig
+
+
+async def _depot_verlauf(tr, items):
+    """Früheren Depotwert nachrechnen (depotverlauf.py) und speichern. Gibt die Anzahl der Tage zurück."""
+    geschaefte = depotverlauf.handel(items, ABBRUCH_STATUS)
+    papiere = {p["isin"]: p for p in db.q("SELECT isin, name, boerse, typ, anteile, kaufkurs, kurs FROM depot_positionen")}
+    bestand = {i: p["anteile"] for i, p in papiere.items()}
+    ab = kontostand.erster_tag(kontostand.DEPOT)
+    if not ab:
+        raise RuntimeError("Der heutige Depotwert fehlt noch, bitte zuerst Trade Republic abrufen")
+    fremd = sorted({h[1] for h in geschaefte} - set(papiere))  # inzwischen verkauft
+    for i in fremd:
+        papiere[i] = {"isin": i, "name": "", "boerse": "LSX", "typ": "", "kaufkurs": None, "kurs": None}
+    if fremd:
+        for i, r in await _sammeln(tr, {await tr.instrument_details(i): i for i in fremd}, "instrument", 20):
+            plaetze = r.get("exchangeIds") or []
+            papiere[i].update(name=r.get("shortName") or "", typ=str(r.get("typeId") or ""),
+                              boerse="LSX" if "LSX" in plaetze or not plaetze else plaetze[0])
+        await tr.close()
+    await _verbinden_kurse(tr)
+    antworten = {}
+    try:
+        fragen = [(i, bereich) for i in papiere for bereich in ("1y", "max")]
+        for n in range(0, len(fragen), 40):
+            offen = {await tr.subscribe({"type": "aggregateHistoryLight", "range": b, "id": f"{i}.{papiere[i]['boerse'] or 'LSX'}"}): i
+                     for i, b in fragen[n:n + 40]}
+            for i, r in await _sammeln(tr, offen, "aggregateHistoryLight", 25):
+                antworten.setdefault(i, []).append(r)
+    finally:
+        await tr.close()
+    kurse = {}
+    for i, liste in antworten.items():
+        p = papiere[i]
+        kurse[i] = [(t, _kurs_bereinigt(k, p["kaufkurs"], p["name"], p["typ"])) for t, k in depotverlauf.kursreihe(liste)]
+    if papiere and not any(kurse.values()):
+        raise RuntimeError("Trade Republic liefert gerade keine Kursverläufe")
+    erster = min((str(it.get("timestamp") or "9999")[:10] for it in items), default="9999")
+    werte, ohne = depotverlauf.nachrechnen(bestand, geschaefte, kurse, {i: p["kurs"] or p["kaufkurs"] for i, p in papiere.items()}, erster, ab)
+    kontostand.frueher_merken(kontostand.DEPOT, werte)
+    db.setze_einstellung("depot_verlauf", json.dumps({"geladen": db.jetzt_iso(), "ohne": ohne}))
+    return len(werte)
+
+
 def _zeit(ts):
     ts = ts.replace("Z", "+00:00")
     if len(ts) > 5 and ts[-5] in "+-" and ts[-3] != ":":
@@ -356,15 +425,25 @@ def synchronisiere(voll=False, manuell=False):
         _sync_lock.release()
 
 
-def alle_umsaetze_starten():
-    """Die ganze Zeitleiste für die Umsatzliste unter Kontostand holen (Hintergrund); legt keine Einträge an."""
+def alle_umsaetze_starten(depot=False):
+    """Die ganze Zeitleiste für die Umsatzliste unter Kontostand holen (Hintergrund); legt keine Einträge an.
+    Mit `depot` danach den früheren Depotwert nachrechnen."""
     if umsaetze_status["zustand"] != "laeuft":
-        umsaetze_status.update(zustand="laeuft", gelesen=0, meldung="")
-        threading.Thread(target=_alle_umsaetze, daemon=True).start()
+        umsaetze_status.update(zustand="laeuft", gelesen=0, meldung="", phase="")
+        threading.Thread(target=_alle_umsaetze, args=(depot,), daemon=True).start()
     return umsaetze_status
 
 
-def _alle_umsaetze():
+async def _zeitleiste_und_depot(tr, depot):
+    items = await _timeline(tr, datetime(2000, 1, 1, tzinfo=timezone.utc), 1000)
+    if not depot:
+        return f"{umsaetze_status['gelesen']} Ereignisse gelesen"
+    umsaetze_status["phase"] = "kurse"
+    tage = await _depot_verlauf(tr, items)
+    return "Verlauf geladen" if tage else "Für die Zeit davor gibt es keine Werte"
+
+
+def _alle_umsaetze(depot=False):
     if not _sync_lock.acquire(timeout=120):
         umsaetze_status.update(zustand="fehler", meldung="Es läuft gerade ein anderer Abruf – bitte gleich noch einmal")
         return
@@ -375,8 +454,8 @@ def _alle_umsaetze():
             status.update(zustand="login_noetig", letzte_meldung="Sitzung abgelaufen - bitte neu anmelden")
             umsaetze_status.update(zustand="login_noetig", meldung="Anmeldung bei Trade Republic abgelaufen")
             return
-        asyncio.run(asyncio.wait_for(_timeline(tr, datetime(2000, 1, 1, tzinfo=timezone.utc), 1000), 1200))
-        umsaetze_status.update(zustand="fertig", meldung=f"{umsaetze_status['gelesen']} Ereignisse gelesen")
+        meldung = asyncio.run(asyncio.wait_for(_zeitleiste_und_depot(tr, depot), 1200))
+        umsaetze_status.update(zustand="fertig", meldung=meldung)
     except Exception as e:  # noqa: BLE001
         log.exception("TR-Umsätze")
         umsaetze_status.update(zustand="fehler", meldung=str(e)[:200] or "Trade Republic antwortet nicht")

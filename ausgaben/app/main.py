@@ -889,11 +889,19 @@ def kontoumsaetze(kid: int):
         raise HTTPException(404, "Konto nicht gefunden")
 
 
+@app.get("/api/kontostand/{kid}/verlauf")
+def kontoverlauf(kid: int):
+    try:
+        return kontostand.konto_verlauf(kid)
+    except KeyError:
+        raise HTTPException(404, "Konto nicht gefunden")
+
+
 @app.post("/api/tr/umsaetze")
-def tr_umsaetze_laden():
+def tr_umsaetze_laden(depot: bool = False):
     if not tr_sync.eingerichtet():
         raise HTTPException(422, "Trade Republic ist nicht eingerichtet")
-    return tr_sync.alle_umsaetze_starten()
+    return tr_sync.alle_umsaetze_starten(depot)
 
 
 @app.get("/api/tr/umsaetze")

@@ -52,6 +52,10 @@ eine eigene Freigabe, fragt die App ihn nicht weiter ab.
 - **Neue Schuld:** Restschuld, dazu freiwillig Monatsrate, Tag der Rate, Zinssatz und ursprünglicher Betrag. Mit Rate sinkt die
   Restschuld an jedem Ratentag um Rate minus Zinsen (Zinssatz ÷ 12). Das ist eine Näherung, ab und zu mit dem Kontoauszug abgleichen.
   Ausgaben entstehen dadurch nicht, die Rate kommt weiter als Umsatz von der Bank.
+- **Verlauf:** Ein Anlage-Konto antippen zeigt seine Kurve. Bei Bondora kommt der frühere Verlauf von dort. Trade Republic gibt keinen
+  Verlauf des Depotwerts heraus; „Früheren Verlauf laden“ rechnet ihn aus Käufen, Verkäufen und damaligen Kursen nach (bis zu fünf Jahre,
+  Stückzahlen aus Betrag ÷ Tageskurs, also ungefähr). Werte vor dem ersten Abruf zählen nicht in der Kurve des Gesamtvermögens, weil dort
+  die Stände der anderen Konten aus dieser Zeit fehlen.
 - **Auge:** verdeckt die Beträge auf der Anzeige dieses Geräts. Das ist nur ein Sichtschutz, kein Zugriffsschutz.
 
 Alle Werte liegen unverschlüsselt in der Datenbank und damit auch in Backups.

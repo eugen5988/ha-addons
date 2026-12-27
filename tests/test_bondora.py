@@ -43,6 +43,7 @@ class Gegenstelle:
     def __init__(self):
         self.gueltig, self.nr, self.anfragen, self.modus, self.wert = set(), 0, [], "", 1234.56
         self.ziel = "https://sso.goandgrow.eu/realms/x/login-actions/authenticate?session_code=GEHEIMCODE&amp;tab_id=1"
+        self.verlauf_gefragt = []
 
     def __call__(self, r):
         host, pfad, cookie = r.url.host, r.url.path, r.headers.get("cookie", "")
@@ -89,6 +90,13 @@ class Gegenstelle:
             return httpx.Response(200, json=[
                 {"Id": "a", "Name": "Reserve", "ClientValue": 0, "TotalDeposits": 0.0, "TotalEarnings": 0.0, "AnnualTargetReturnRate": 0.041},
                 {"Id": "b", "Name": "Classic", "ClientValue": self.wert, "TotalDeposits": 1000.0, "TotalEarnings": 234.56, "AnnualTargetReturnRate": 0.06}])
+        if host == "api.prd.goandgrow.eu" and pfad == "/investor/api/v2/gogrow/value-history":
+            assert r.method == "GET" and any(g in cookie for g in self.gueltig)
+            self.verlauf_gefragt.append(r.url.params["indexId"])
+            if self.modus == "ohne_verlauf":
+                return httpx.Response(404)
+            return httpx.Response(200, json={"FirstBalanceDate": "2024-01-31T00:00:00", "Points": [
+                {"Date": f"{2024 + i // 12}-{i % 12 + 1:02d}-28T00:00:00", "Value": 1000.0 + i * 7} for i in range(35)]})
         raise AssertionError(f"unerwartet: {r.method} {host}{pfad}")
 
     def anmeldungen(self):
@@ -118,11 +126,24 @@ with TestClient(app) as c:
     c.delete(f"/api/kontostand/{s['doppelt'][0]['id']}", headers=H)
     pruef("Bondora-Zeile nicht einzeln löschbar", c.delete(f"/api/kontostand/{z['id']}", headers=H).status_code == 422)
 
+    v = c.get(f"/api/kontostand/{z['id']}/verlauf", headers=H).json()
+    pruef("Früherer Verlauf von Bondora, nur für das benutzte Konto", g.verlauf_gefragt == ["b"] and v["punkte"][0] == ["2024-01-28", 1000]
+          and len(v["punkte"]) == 36 and v["punkte"][-1][1] == 1234.56 and not v["geschaetzt"])
+    pruef("Nicht im Gesamtverlauf", len(c.get("/api/kontostand", headers=H).json()["verlauf"]) == 1)
+
     n = g.anmeldungen()
-    g.wert = 1235
+    g.wert, normal = 1235, g.modus
     c.put(f"/api/kontostand/{z['id']}", headers=H, json={"eigener_name": "Notgroschen"})
     s = c.post("/api/bondora/abrufen", headers=H).json()
     pruef("Zweiter Abruf mit gespeicherter Sitzung, ohne Anmeldung", s["konten"][0]["wert"] == 1235 and g.anmeldungen() == n)
+    pruef("Verlauf höchstens einmal am Tag", len(g.verlauf_gefragt) == 1)
+    db.setze_einstellung("bondora_verlauf", "")
+    g.modus = "ohne_verlauf"
+    s = c.post("/api/bondora/abrufen", headers=H).json()
+    c.post("/api/bondora/abrufen", headers=H)
+    pruef("Verlauf nicht lesbar: Abruf klappt trotzdem, heute kein zweiter Versuch", s["zustand"] == "ok" and len(g.verlauf_gefragt) == 2
+          and len(c.get(f"/api/kontostand/{z['id']}/verlauf", headers=H).json()["punkte"]) == 36)
+    g.modus = normal
     g.gueltig = set()
     s = c.post("/api/bondora/abrufen", headers=H).json()
     pruef("Sitzung abgelaufen: genau eine neue Anmeldung", s["zustand"] == "ok" and g.anmeldungen() == n + 1)

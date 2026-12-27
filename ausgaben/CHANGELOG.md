@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.73.0
+
+- Vermögen: Jedes Anlage-Konto hat beim Antippen jetzt einen eigenen Verlauf mit wählbarem Zeitraum (1 Monat bis alles). Finger auf die Kurve zeigt den Wert an diesem Tag
+- Bondora: Der frühere Verlauf kommt beim nächsten Abruf automatisch mit
+- Depot bei Trade Republic: „Früheren Verlauf laden“ rechnet den Wert vor dem ersten Abruf aus Käufen, Verkäufen und damaligen Kursen ungefähr nach, bis zu fünf Jahre zurück
+- Zeiträume, für die es noch keine Werte gibt, werden bei der Kurve nicht mehr angeboten
+
 ## 1.72.0
 
 - Neu: Jahresbericht am 1. Januar über das ganze Vorjahr, mit den 10 größten variablen Ausgaben und den 10 größten Kategorien, Durchschnitt pro Monat, teuerstem und günstigstem Monat und Vergleich mit dem Jahr davor (wenn es vollständig erfasst ist)

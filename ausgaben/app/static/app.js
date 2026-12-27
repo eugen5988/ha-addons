@@ -3421,49 +3421,79 @@ async function kontostandAnsicht() {
     S.ku = null; kontoUmsaetze(k.id);
   }));
 }
-// Verlauf des Gesamtvermögens; Finger oder Maus auf der Kurve zeigt den Stand an diesem Tag
+// Verlauf des Gesamtvermögens
 function vermoegenKurve(d) {
-  const box = $("#vm-kurve"), delta = $("#vm-delta"), kopf = $("#vm-wert");
-  const alle = d.verlauf.map((p) => ({ ...p, summe: p.konto + p.anlage + p.sachwert + p.schuld, zeit: +ausIso(p.tag) }));
-  if (alle.length < 2) { delta.textContent = "Die Verlaufskurve wächst ab jetzt mit jedem Tag."; return; }
-  const bereiche = [["30", "1 M"], ["91", "3 M"], ["365", "1 J"], ["", "Alles"]].filter(([t], i, l) => !t || i === 0 || alle[0].zeit < +tagPlus(new Date(), -l[i - 1][0]));
-  if (!bereiche.some(([t]) => t === S.vmBereich)) S.vmBereich = "";
-  const B = 340, H = 96, R = 6;
-  const zeichnen = () => {
-    const ab = S.vmBereich ? +tagPlus(new Date(), -S.vmBereich) : 0;
-    let l = alle.filter((p) => p.zeit >= ab);
-    if (l.length < 2) l = alle.slice(-2);
-    const erste = l[0], letzte = l.at(-1);
-    const min = Math.min(...l.map((p) => p.summe)), max = Math.max(...l.map((p) => p.summe)), spanne = max - min || 1;
-    const x = (p) => (p.zeit - erste.zeit) / (letzte.zeit - erste.zeit) * B, y = (p) => max === min ? H / 2 : H - R - (p.summe - min) / spanne * (H - 2 * R);
-    const linie = l.map((p, i) => `${i ? "L" : "M"}${x(p).toFixed(1)} ${y(p).toFixed(1)}`).join("");
-    const tag = (p) => new Date(p.zeit).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
-    const ruhe = () => {
-      const diff = letzte.summe - erste.summe;
+  const delta = $("#vm-delta"), kopf = $("#vm-wert");
+  const punkte = d.verlauf.map((p) => ({ ...p, wert: p.konto + p.anlage + p.sachwert + p.schuld, zeit: +ausIso(p.tag) }));
+  if (punkte.length < 2) { delta.textContent = "Die Verlaufskurve wächst ab jetzt mit jedem Tag."; return; }
+  werteKurve($("#vm-kurve"), punkte, {
+    titel: "Verlauf des Vermögens", merker: "vmBereich",
+    zeigen: (p, tag) => { kopf.textContent = geld(p.wert); delta.textContent = tag; },
+    ruhe: (erste, letzte, seit) => {
       const teile = Object.keys(KLASSEN).map((c) => [c, letzte[c] - erste[c]]).filter(([, v]) => Math.abs(v) >= 0.5);
       kopf.textContent = geld(d.gesamt);
-      delta.innerHTML = `<span class="zahl ${diff > 0 ? "gut-text" : diff < 0 ? "ks-minus" : ""}">${mitPlus(diff)}</span> seit ${tag(erste)}`
+      delta.innerHTML = veraenderung(letzte.wert - erste.wert, seit)
         + (teile.length > 1 ? `<br><small>${teile.map(([c, v]) => `${KLASSEN[c].name} <span class="zahl">${v > 0 ? "+" : ""}${geld(v, "EUR", 0)}</span>`).join(" · ")}</small>` : "");
-    };
-    box.innerHTML = `<div class="vm-flaeche"><svg viewBox="0 0 ${B} ${H}" preserveAspectRatio="none" role="img" aria-label="Verlauf des Vermögens seit ${tag(erste)}">
-        <defs><linearGradient id="vm-verlauf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--akzent)" stop-opacity=".28"/><stop offset="1" stop-color="var(--akzent)" stop-opacity="0"/></linearGradient></defs>
-        <path d="${linie}L${B} ${H}L0 ${H}Z" fill="url(#vm-verlauf)"/><path d="${linie}" class="vm-linie"/></svg><i class="vm-marke" hidden></i></div>
-      ${bereiche.length > 1 ? `<div class="segment">${bereiche.map(([t, n]) => `<button data-t="${t}" class="${S.vmBereich === t ? "aktiv" : ""}">${n}</button>`).join("")}</div>` : ""}`;
-    $$("[data-t]", box).forEach((b) => (b.onclick = () => { S.vmBereich = b.dataset.t; zeichnen(); }));
+    },
+  });
+}
+const veraenderung = (diff, seit) => `<span class="zahl ${diff > 0 ? "gut-text" : diff < 0 ? "ks-minus" : ""}">${mitPlus(diff)}</span> seit ${seit}`;
+// Kurve mit wählbarem Zeitraum; Finger oder Maus darauf zeigt den Wert an diesem Tag. punkte: [{ zeit, wert }]
+let kurvenNr = 0;
+function werteKurve(box, punkte, { titel, merker, zeigen, ruhe }) {
+  const nr = ++kurvenNr;
+  const bereiche = [["30", "1 M"], ["91", "3 M"], ["365", "1 J"], ["1826", "5 J"], ["", "Alles"]].filter(([t]) => !t || punkte[0].zeit < +tagPlus(new Date(), -t));
+  if (!bereiche.some(([t]) => t === S[merker])) S[merker] = "";
+  const B = 340, H = 96, R = 6;
+  const zeichnen = () => {
+    const ab = S[merker] ? +tagPlus(new Date(), -S[merker]) : 0;
+    let l = punkte.filter((p) => p.zeit >= ab);
+    if (l.length < 2) l = punkte.slice(-2);
+    const erste = l[0], letzte = l.at(-1);
+    const min = Math.min(...l.map((p) => p.wert)), max = Math.max(...l.map((p) => p.wert)), spanne = max - min || 1;
+    const x = (p) => (p.zeit - erste.zeit) / (letzte.zeit - erste.zeit) * B, y = (p) => max === min ? H / 2 : H - R - (p.wert - min) / spanne * (H - 2 * R);
+    const linie = l.map((p, i) => `${i ? "L" : "M"}${x(p).toFixed(1)} ${y(p).toFixed(1)}`).join("");
+    const tag = (p) => new Date(p.zeit).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
+    box.innerHTML = `<div class="vm-flaeche"><svg viewBox="0 0 ${B} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(titel)} seit ${tag(erste)}">
+        <defs><linearGradient id="vm-verlauf-${nr}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--akzent)" stop-opacity=".28"/><stop offset="1" stop-color="var(--akzent)" stop-opacity="0"/></linearGradient></defs>
+        <path d="${linie}L${B} ${H}L0 ${H}Z" fill="url(#vm-verlauf-${nr})"/><path d="${linie}" class="vm-linie"/></svg><i class="vm-marke" hidden></i></div>
+      ${bereiche.length > 1 ? `<div class="segment">${bereiche.map(([t, n]) => `<button data-t="${t}" class="${S[merker] === t ? "aktiv" : ""}">${n}</button>`).join("")}</div>` : ""}`;
+    $$("[data-t]", box).forEach((b) => (b.onclick = () => { S[merker] = b.dataset.t; zeichnen(); }));
     const flaeche = $(".vm-flaeche", box), marke = $(".vm-marke", box);
-    const zeigen = (ev) => {
+    const beruehrt = (ev) => {
       const r = flaeche.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * B;
       const p = l.reduce((a, b) => Math.abs(x(b) - px) < Math.abs(x(a) - px) ? b : a);
       marke.hidden = false; marke.style.left = `${x(p) / B * 100}%`; marke.style.top = `${y(p) / H * 100}%`;
-      kopf.textContent = geld(p.summe); delta.textContent = tag(p);
+      zeigen(p, tag(p));
     };
-    const weg = () => { marke.hidden = true; ruhe(); };
-    flaeche.onpointerdown = flaeche.onpointermove = zeigen;
+    const weg = () => { marke.hidden = true; ruhe(erste, letzte, tag(erste)); };
+    flaeche.onpointerdown = flaeche.onpointermove = beruehrt;
     flaeche.onpointerleave = flaeche.onpointercancel = weg;
     flaeche.onpointerup = (ev) => { if (ev.pointerType !== "mouse") weg(); };
-    ruhe();
+    weg();
   };
   zeichnen();
+}
+// Verlauf eines einzelnen Anlage-Kontos in `box`; `neu` zeichnet die Seite nach dem Nachladen (nur Depot) neu
+async function kontoVerlauf(box, k, neu) {
+  let v;
+  try { v = await api(`kontostand/${k.id}/verlauf`); } catch (e) { if (box.isConnected) box.innerHTML = `<div class="leise">${esc(e.message)}</div>`; return; }
+  if (!box.isConnected) return;
+  const punkte = v.punkte.map(([t, wert]) => ({ zeit: +ausIso(t), wert }));
+  const lang = (iso) => ausIso(iso.slice(0, 10)).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" });
+  const hinweis = !v.depot ? "" : v.geschaetzt
+    ? `Vor dem ${lang(v.echt_ab)} ungefähr nachgerechnet aus deinen Käufen und Verkäufen und den damaligen Kursen.${v.ohne_kurse ? ` ${v.ohne_kurse === 1 ? "Für ein Wertpapier" : `Für ${v.ohne_kurse} Wertpapiere`} gab es keinen Kursverlauf.` : ""}`
+    : "Die App kennt den Depotwert erst seit dem ersten Abruf. Die Zeit davor kann sie aus deinen Käufen und den damaligen Kursen ungefähr nachrechnen.";
+  box.innerHTML = `${punkte.length > 1 ? '<div class="kv-delta"></div><div class="kv-kurve"></div>' : '<div class="leise">Die Kurve erscheint, sobald Werte von zwei Tagen da sind.</div>'}
+    ${hinweis ? `<p class="leise kv-hinweis">${hinweis}</p><button class="knopf zweit klein kv-laden">${v.geschaetzt ? "Neu berechnen" : "Früheren Verlauf laden"}</button>` : ""}`;
+  $(".kv-laden", box)?.addEventListener("click", (ev) => trUmsaetzeLaden(ev.currentTarget, neu, true));
+  if (punkte.length < 2) return;
+  const delta = $(".kv-delta", box);
+  werteKurve($(".kv-kurve", box), punkte, {
+    titel: `Verlauf ${k.eigener_name || k.name}`, merker: "kvBereich",
+    zeigen: (p, tag) => { delta.innerHTML = `<b class="zahl">${geld(p.wert, k.waehrung)}</b> am ${tag}<br><small>&nbsp;</small>`; },
+    ruhe: (erste, letzte, seit) => { delta.innerHTML = `${veraenderung(letzte.wert - erste.wert, seit)}<br><small>mit ${v.depot ? "Käufen und Verkäufen" : "Ein- und Auszahlungen"}</small>`; },
+  });
 }
 // Bondora Go & Grow: Anmeldung wie auf der Webseite, nur lesen (Server: bondora.py)
 let bondoraVon = null; // Seite, zu der „‹“ führt
@@ -3488,7 +3518,8 @@ async function bondoraAnsicht(von) {
     <div class="block ks-gesamt"><div class="leise">Go &amp; Grow${b.letzter_abruf ? `, Stand ${esc(kurzZeit(b.letzter_abruf))}` : ""}</div>
       <div class="fv-wert zahl">${geld(wert)}</div>
       <div class="zahl ${ertrag > 0 ? "gut-text" : ertrag < 0 ? "ks-minus" : ""}">${mitPlus(ertrag)} <span class="leise">Ertrag insgesamt</span></div></div>
-    <div class="abschnitt">Konten</div><div class="mehr-liste">${liste.map(zeile).join("")}</div>
+    ${liste.length === 1 ? '<div class="abschnitt">Verlauf</div><div class="block kv" id="kv"></div>' : ""}
+    <div class="abschnitt">Konten</div><div class="mehr-liste" id="bo-konten">${liste.map(zeile).join("")}</div>
     <div class="knopfreihe">${["abgelehnt", "anmeldung"].includes(b.zustand) ? "" : '<button class="knopf zweit" id="bo-abruf">Jetzt abrufen</button>'}<button class="knopf ${b.haelt ? "" : "zweit"}" id="bo-neu">Neu anmelden</button></div>
     <div class="abschnitt">Zugang</div>
     <div class="mehr-liste"><div class="zeile">E-Mail<span class="rechts" style="overflow-wrap:anywhere">${esc(b.mail)}</span></div>
@@ -3497,7 +3528,24 @@ async function bondoraAnsicht(von) {
     <p class="leise" style="font-size:13px;margin:12px 4px">Der Abruf läuft einmal am Tag und liest nur. Bondora bietet dafür keine offizielle Schnittstelle, er kann also jederzeit ausfallen. Lehnt Bondora die Anmeldung ab, versucht es die App nicht von selbst noch einmal, damit dein Konto nicht gesperrt wird.</p>`);
   $("#zurueck").onclick = () => zurueck();
   S.unterseiteAktiv = bondoraAnsicht;
-  $$("[data-bo]").forEach((x) => (x.onclick = () => kontostandBearbeiten(liste.find((k) => k.id === +x.dataset.bo), bondoraAnsicht)));
+  // Ein Konto: Verlauf steht oben. Mehrere: antippen klappt den Verlauf des Kontos auf
+  if ($("#kv")) kontoVerlauf($("#kv"), liste[0]);
+  const aufklappen = (x) => {
+    const k = liste.find((y) => y.id === +x.dataset.bo), offen = x.nextElementSibling?.classList.contains("kv");
+    $$("#bo-konten .kv").forEach((y) => y.remove());
+    $$("[data-bo]").forEach((y) => y.setAttribute("aria-expanded", "false"));
+    S.boOffen = offen ? null : k.id;
+    if (offen) return;
+    x.setAttribute("aria-expanded", "true");
+    x.insertAdjacentHTML("afterend", '<div class="kv"><div></div><button class="knopf zweit klein">Bearbeiten</button></div>');
+    const feld = x.nextElementSibling;
+    feld.lastElementChild.onclick = () => kontostandBearbeiten(k, bondoraAnsicht);
+    kontoVerlauf(feld.firstElementChild, k);
+  };
+  $$("[data-bo]").forEach((x) => {
+    x.onclick = liste.length > 1 ? () => aufklappen(x) : () => kontostandBearbeiten(liste[0], bondoraAnsicht);
+    if (liste.length > 1) { x.setAttribute("aria-expanded", "false"); if (S.boOffen === +x.dataset.bo) aufklappen(x); }
+  });
   $$("[data-doppelt]").forEach((x) => (x.onclick = async () => {
     if (!confirm("Eigenen Posten löschen? Auch sein Verlauf geht verloren.")) return;
     try { await api(`kontostand/${x.dataset.doppelt}`, { method: "DELETE" }); await metaLaden(); toast("Gelöscht"); bondoraAnsicht(); } catch (e) { toast(e.message); }
@@ -3552,7 +3600,9 @@ function postenBearbeiten(k, klasse) {
       <p class="leise" style="font-size:13px;margin:8px 4px">Mit Monatsrate sinkt die Restschuld an jedem Ratentag von selbst. Deine Ausgaben ändern sich dadurch nicht. Ab und zu mit dem Kontoauszug abgleichen, z. B. nach Sondertilgungen.</p></div>
     <label class="feld"><span>Symbol (Emoji)</span><input id="vp-icon" value="${esc(p.icon)}" maxlength="8" autocomplete="off"></label>
     ${checkZeile("vp-zaehlt", p.zaehlt, "<b>Ins Vermögen einrechnen</b>")}
+    ${k?.klasse === "anlage" ? '<div class="abschnitt">Verlauf</div><div class="block kv" id="vp-kv"></div>' : ""}
     ${k ? '<div class="knopfreihe"><button class="knopf gefahr" id="vp-weg">Löschen</button></div>' : ""}`);
+  if ($("#vp-kv")) kontoVerlauf($("#vp-kv"), k);
   const art = () => {
     $$("#vp-klasse button").forEach((b) => b.classList.toggle("aktiv", b.dataset.c === p.klasse));
     $("#vp-hilfe").textContent = KLASSEN[p.klasse].hilfe;
@@ -3608,9 +3658,11 @@ async function kontoUmsaetze(kid) {
       <div class="leise">${alle.length ? `${alle.length.toLocaleString("de-DE")} ${alle.length === 1 ? "Umsatz" : "Umsätze"} seit ${seit}` : "Noch keine Umsätze geladen"}</div></div>
     <div class="knopfreihe"><button class="knopf ${alle.length ? "zweit" : ""}" id="ku-laden">Alle abrufen</button><button class="knopf zweit" id="ku-bearbeiten">Bearbeiten</button></div>
     ${alle.length ? "" : `<p class="leise" style="font-size:13px;margin:12px 4px">${d.bank_id ? "Holt für alle Konten dieser Bank, was sie noch bereithält. Dafür kann je Konto eine Freigabe in der Banking-App nötig sein." : "Holt die ganze Zeitleiste von Trade Republic, auch Käufe und Zinsen."} Die Umsätze sind nur zum Nachsehen, deine Ausgaben ändern sich dadurch nicht.</p>`}
+    ${k.klasse === "anlage" ? '<div class="abschnitt">Verlauf</div><div class="block kv" id="kv"></div>' : ""}
     <div id="ku-liste"></div>`);
   $("#zurueck").onclick = () => kontostandAnsicht();
   S.unterseiteAktiv = () => kontoUmsaetze(kid);
+  if ($("#kv")) kontoVerlauf($("#kv"), k);
   $("#ku-bearbeiten").onclick = () => kontostandBearbeiten(k, () => kontoUmsaetze(kid));
   $("#ku-laden").onclick = async (ev) => {
     const neu = () => kontoUmsaetze(kid);
@@ -3670,6 +3722,7 @@ function depotAnsicht(k, d) {
     <div class="block ks-gesamt"><div class="leise">${esc(k.bank)}, Stand ${esc(kurzZeit(k.abgerufen))}</div>
       <div class="fv-wert zahl">${geld(k.betrag, k.waehrung)}</div>
       ${d.gewinn == null ? "" : `<div class="zahl ${farbe(d.gewinn)}">${mitVorzeichen(d.gewinn)}${prozent(d.gewinn, d.einstand)} <span class="leise">seit Kauf</span></div>`}</div>
+    <div class="abschnitt">Verlauf</div><div class="block kv" id="kv"></div>
     <div class="abschnitt">Wertpapiere</div>
     <div class="mehr-liste">${d.positionen.map(zeile).join("") || '<div class="leer">Das Depot ist leer.</div>'}</div>
     <div class="knopfreihe"><button class="knopf zweit" id="dp-bearbeiten">Bearbeiten</button></div>
@@ -3677,6 +3730,7 @@ function depotAnsicht(k, d) {
   $("#zurueck").onclick = () => kontostandAnsicht();
   S.unterseiteAktiv = () => kontoUmsaetze(k.id);
   $("#dp-bearbeiten").onclick = () => kontostandBearbeiten(k, () => kontoUmsaetze(k.id));
+  kontoVerlauf($("#kv"), k, () => kontoUmsaetze(k.id));
 }
 function kontoUmsatzZeigen(u, name, betrag) {
   const e = u.eintrag ? kat(u.kategorie_id) : null, zeit = u.datum.slice(11, 16);
@@ -3690,12 +3744,13 @@ function kontoUmsatzZeigen(u, name, betrag) {
   });
 }
 // Trade Republic: ganze Zeitleiste im Hintergrund holen und den Stand am Knopf zeigen
-async function trUmsaetzeLaden(knopf, fertig) {
+async function trUmsaetzeLaden(knopf, fertig, depot = false) {
+  const text = knopf.textContent;
   knopf.disabled = true; knopf.textContent = "Wird geladen …";
   try {
-    let r = await api("tr/umsaetze", { method: "POST" });
+    let r = await api(`tr/umsaetze${depot ? "?depot=true" : ""}`, { method: "POST" });
     while (r.zustand === "laeuft") {
-      knopf.textContent = r.gelesen ? `${r.gelesen.toLocaleString("de-DE")} geladen …` : "Wird geladen …";
+      knopf.textContent = r.phase === "kurse" ? "Kurse werden geladen …" : r.gelesen ? `${r.gelesen.toLocaleString("de-DE")} geladen …` : "Wird geladen …";
       await new Promise((ok) => setTimeout(ok, 1500));
       if (!knopf.isConnected) return; // Seite verlassen; der Abruf läuft auf dem Server weiter
       try { r = await api("tr/umsaetze"); } catch (_) { /* weiter versuchen */ }
@@ -3704,7 +3759,7 @@ async function trUmsaetzeLaden(knopf, fertig) {
     if (r.zustand === "login_noetig") trAnmelden("", null);
     else if (r.zustand === "fertig") { await fertig(); return; }
   } catch (err) { toast(err.message); }
-  knopf.disabled = false; knopf.textContent = "Alle abrufen";
+  knopf.disabled = false; knopf.textContent = text;
 }
 function kontostandBearbeiten(k, danach) {
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Konto</h3><button class="fett" id="ok">Sichern</button></div>

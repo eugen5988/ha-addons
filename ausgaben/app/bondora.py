@@ -4,7 +4,7 @@ Bondora hat die offizielle API am 30.09.2025 abgeschaltet. Abgefragt wird deshal
 (`API`), angemeldet wird über das normale Formular (Keycloak auf sso.goandgrow.eu, OpenID Connect mit `form_post`).
 
 Regeln
-- Es gibt nur GET auf `API` und die Anmeldung, nie Ein- oder Auszahlungen.
+- Es gibt nur GET auf `API` (Konten) und `API`/value-history (Werteverlauf je Konto) und die Anmeldung, nie Ein- oder Auszahlungen.
 - Das Passwort geht ausschließlich an `SSO`; Weiterleitungen werden nur innerhalb von goandgrow.eu und nur per https verfolgt.
 - Die Sitzung (Cookies) wird gespeichert und wiederverwendet, eine neue Anmeldung gibt es erst, wenn sie abgelaufen ist.
 - Abgelehnte Anmeldung, verlangter Code oder Roboter-Prüfung: sofort Schluss, kein automatischer neuer Versuch (`HALT`),
@@ -16,9 +16,9 @@ import logging
 import math
 import re
 import threading
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
-from urllib.parse import urljoin, urlparse
+from urllib.parse import quote, urljoin, urlparse
 
 import httpx
 
@@ -32,7 +32,7 @@ API = "https://api.prd.goandgrow.eu/investor/api/v2/gogrow"
 DOMAIN = "goandgrow.eu"
 HALT = ("abgelehnt", "code", "blockiert", "anmeldung")  # erst wieder, wenn der Nutzer etwas tut
 FEHLER_HALT = 3  # so viele andere Fehler hintereinander, dann auch Halt
-EINSTELLUNGEN = ("mail", "passwort", "sitzung", "konten", "zustand", "meldung", "abruf", "versuch", "fehler")
+EINSTELLUNGEN = ("mail", "passwort", "sitzung", "konten", "zustand", "meldung", "abruf", "versuch", "fehler", "verlauf")
 
 transport = None  # Tests setzen hier eine nachgebaute Gegenstelle ein
 _sperre = threading.Lock()
@@ -228,6 +228,24 @@ def _lesen(c):
     return konten
 
 
+def _verlauf_lesen(c, konten):
+    """Einmal am Tag den Werteverlauf je Konto mitnehmen (wie das Diagramm auf der Webseite); Fehler stören den Abruf nicht."""
+    if _wert("verlauf") == date.today().isoformat():
+        return
+    for k in konten:
+        if not (k["wert"] or k["einzahlungen"]):
+            continue
+        try:
+            r = _anfrage(c, "GET", f"{API}/value-history?indexId={quote(k['schluessel'].split(':', 1)[1], safe='')}", folgen=False)
+            if r.status_code != 200:
+                raise ValueError(f"Antwort {r.status_code}")
+            k["verlauf"] = {date.fromisoformat(p["Date"][:10]).isoformat(): _zahl(p["Value"]) for p in r.json()["Points"]}
+        except (Fehler, ValueError, TypeError, KeyError, AttributeError) as e:
+            log.warning("Bondora: Werteverlauf nicht lesbar (%s)", e.__class__.__name__)
+            _setzen(verlauf=date.today().isoformat())  # heute nicht noch einmal
+            return
+
+
 def _zahl(x):
     x = float(x or 0)
     if not math.isfinite(x):
@@ -243,6 +261,9 @@ def _uebernehmen(konten):
     konten = [k for k in konten if k["wert"] or k["einzahlungen"] or k["schluessel"] in bekannt] or konten[:1]
     for k in konten:
         kontostand.merken(k["schluessel"], f"Go & Grow {k['name']}", k["wert"], bank_id=kontostand.BONDORA, klasse="anlage")
+        if k.get("verlauf"):
+            kontostand.frueher_merken(k["schluessel"], k["verlauf"])
+            _setzen(verlauf=date.today().isoformat())
     for s in bekannt - {k["schluessel"] for k in konten}:
         kontostand.bondora_konto_weg(s)
     _setzen(konten=json.dumps([{f: k[f] for f in ("schluessel", "name", "einzahlungen", "ertrag", "zins")} for k in konten]))
@@ -259,6 +280,7 @@ def _holen(mail, passwort, sitzung):
             konten = _lesen(c)
             if konten is None:
                 raise Fehler("fehler", f"Anmeldung bei Bondora hat geklappt, die Konten sind aber nicht lesbar ({ende or 'ohne Passwort'})")
+        _verlauf_lesen(c, konten)
         return konten, _sitzung(c)
 
 
