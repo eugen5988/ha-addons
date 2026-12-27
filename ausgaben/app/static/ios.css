@@ -52,15 +52,20 @@ html.ios :is(.kopf > #zurueck, .zeitraum .rund, #export, .sheet-kopf .symbol, .m
 html.ios body::before { display: none; }
 html.ios .kopf { margin: 0 0 12px; min-height: 44px; gap: 10px; }
 html.ios .kopf h1 { font-size: 34px; line-height: 41px; letter-spacing: 0; }
-html.ios #titelleiste { display: block; position: fixed; inset: 0 0 auto; z-index: 19; height: calc(var(--oben) + 74px); pointer-events: none; }
-html.ios #titelleiste::before, html.ios .suche::before, html.ios .zurueck-vorschau.gescrollt::before {
-  content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .22s;
-  background: color-mix(in srgb, var(--grund) 78%, transparent); -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%);
-  -webkit-mask-image: linear-gradient(to top, transparent, #000 22px); mask-image: linear-gradient(to top, transparent, #000 22px); }
-html.ios #titelleiste.an::before, html.ios .suche.haftet::before, html.ios .zurueck-vorschau.gescrollt::before { opacity: 1; }
-html.ios .zurueck-vorschau.gescrollt::before { z-index: 1; inset: 0 0 auto; height: calc(var(--oben) + 74px); }
+/* Deckend und ohne backdrop-filter: Bei einer durchsichtigen festen Leiste am oberen Rand macht iOS 26 auch die Statusleiste
+   durchsichtig, dann scheint der Inhalt verschwommen hinter der Uhr durch. Weicher Rand nur als Verlauf darunter. */
+html.ios #titelleiste { --lh: calc(var(--oben) + 46px); display: block; position: fixed; inset: 0 0 auto; z-index: 19; height: var(--lh); pointer-events: none; transition: background-color .18s; }
+html.ios #titelleiste.unterseite { --lh: calc(var(--oben) + 58px); }
+html.ios #titelleiste.an { background-color: var(--grund); }
+html.ios #titelleiste::before { content: ""; position: absolute; inset: 0 0 auto; height: var(--oben); background: var(--grund); }
+html.ios #titelleiste::after, html.ios .suche::before, html.ios .zurueck-vorschau.gescrollt::before { content: ""; position: absolute; }
+html.ios #titelleiste::after { inset: 100% 0 auto; height: 18px; opacity: 0; transition: opacity .18s; background: linear-gradient(var(--grund), transparent); }
+html.ios .suche::before { opacity: 0; transition: opacity .18s; background: linear-gradient(to top, transparent, var(--grund) 18px); }
+html.ios #titelleiste.an::after, html.ios .suche.haftet::before { opacity: 1; }
+html.ios .zurueck-vorschau.gescrollt::before { z-index: 1; inset: 0 0 auto; height: calc(var(--oben) + 64px); background: linear-gradient(to top, transparent, var(--grund) 18px); }
+html.ios .zurueck-vorschau.gescrollt.unterseite::before { height: calc(var(--oben) + 76px); }
 html.ios .zurueck-vorschau .zv-dimmer { z-index: 2; }
-html.ios #titelleiste div { position: absolute; left: 60px; right: 60px; top: calc(var(--oben) + 14px); height: 40px; display: flex; flex-direction: column;
+html.ios #titelleiste div { position: absolute; left: 60px; right: 60px; top: calc(var(--oben) + 3px); height: 40px; display: flex; flex-direction: column;
   align-items: center; justify-content: center; opacity: 0; transform: translateY(7px); transition: opacity .18s, transform .22s; }
 html.ios #titelleiste.klein div { opacity: 1; transform: none; }
 html.ios #titelleiste b { font-size: 17px; line-height: 21px; font-weight: 600; }
@@ -72,7 +77,7 @@ html.ios .kopf:has(> #zurueck) { display: grid; grid-template-columns: minmax(44
 html.ios .kopf:has(> #zurueck) h1 { font-size: 17px; line-height: 22px; font-weight: 600; text-align: center; }
 html.ios .kopf:has(> #zurueck) > :last-child:not(h1) { justify-self: end; }
 html.ios .kopf:has(> #zurueck) > .suchfeld:last-child { grid-column: 1 / -1; justify-self: stretch; }
-html.ios #ansicht:has(> .kopf > .suchfeld) ~ #titelleiste { height: calc(var(--oben) + 74px + 52px); }
+html.ios #ansicht:has(> .kopf > .suchfeld) ~ #titelleiste { --lh: calc(var(--oben) + 58px + 52px); }
 html.ios #ansicht.wird-gezogen .kopf:has(> #zurueck) { background: var(--grund); }
 html.ios #ansicht.wird-gezogen ~ #titelleiste { visibility: hidden; }
 /* Zurück-Geste: Die Seite reicht bis hinter die Statusleiste; darunter bleibt der weiche Rand der vorherigen Seite */

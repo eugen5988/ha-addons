@@ -2592,7 +2592,7 @@ function seitenwechsel(schluessel) {
 }
 
 // iOS-Layout: Beim Scrollen wandert die große Überschrift weg, dafür steht der Titel klein in der oberen Leiste
-// (darunter der Inhalt weichgezeichnet). Unterseiten zeigen ihren Titel ohnehin im Kopf, dort kommt nur der Hintergrund;
+// (erst wenn die große ganz weg ist, sonst liegt die Leiste über ihr). Unterseiten zeigen ihren Titel ohnehin im Kopf, dort kommt nur der Hintergrund;
 // unter „Einträge“ bleibt stattdessen das Suchfeld stehen (.suche.haftet).
 const titelleiste = document.createElement("div");
 titelleiste.id = "titelleiste"; titelleiste.setAttribute("aria-hidden", "true"); titelleiste.innerHTML = "<div><b></b><small></small></div>";
@@ -2605,13 +2605,15 @@ function titelleisteSetzen(unter = "") {
   titelleisteStand(true);
 }
 let leistenStand = "";
+const TITEL_WEG = 50; // so weit gescrollt ist die große Überschrift verschwunden
 function titelleisteStand(erzwingen = false) {
   const y = window.scrollY, suche = $(".suche");
-  const stand = `${y > 6}${y > 46}${!!suche && y > 40}`;
+  const weg = y > (titelleiste.classList.contains("unterseite") ? 6 : TITEL_WEG);
+  const stand = `${weg}${!!suche && y > 40}`;
   if (stand === leistenStand && !erzwingen) return;
   leistenStand = stand;
-  titelleiste.classList.toggle("an", y > 6 && !suche);
-  titelleiste.classList.toggle("klein", y > 46 && !suche);
+  titelleiste.classList.toggle("an", weg && !suche);
+  titelleiste.classList.toggle("klein", weg && !suche);
   suche?.classList.toggle("haftet", y > 40);
 }
 new MutationObserver(() => titelleisteSetzen()).observe(ansicht, { childList: true });
@@ -2653,7 +2655,9 @@ function vorschauBauen() {
   huelle.innerHTML = '<div class="zv-inhalt"></div><div class="zv-dimmer"></div>';
   if (oben?.bild) {
     const k = oben.bild;
-    huelle.classList.toggle("gescrollt", oben.y > 6);
+    const istUnterseite = !!k.querySelector(".kopf > #zurueck");
+    huelle.classList.toggle("unterseite", istUnterseite);
+    huelle.classList.toggle("gescrollt", oben.y > (istUnterseite ? 6 : TITEL_WEG));
     k.style.transform = `translateY(${-oben.y}px)`;
     const kopf = k.querySelector(".kopf"); // mitlaufender Kopf der vorherigen Unterseite bleibt oben stehen
     if (kopf?.querySelector("#zurueck")) kopf.style.transform = `translateY(${oben.y}px)`;

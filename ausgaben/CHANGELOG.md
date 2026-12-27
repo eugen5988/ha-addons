@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.73.3
+
+- iOS-Design: Beim Scrollen wird die große Überschrift nicht mehr verwischt und scheint nicht mehr hinter der Uhr durch. Die kleine Überschrift erscheint erst, wenn die große ganz verschwunden ist
+
 ## 1.73.2
 
 - Behoben: Nach einer Neuinstallation meldete die App „Update-Entität des Add-ons nicht gefunden“, oft stundenlang. „Nach Updates suchen“ lässt Home Assistant jetzt seine Add-on-Liste auffrischen, außerdem prüft die App in dieser Zeit alle 20 Minuten

@@ -97,7 +97,7 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   wirkt (prüft `tests/test_design.py`). Umschalten: `designAnwenden(farbe, modus, layout)`, Server `main.darstellung()` (`LAYOUTS`,
   je Layout eine eigene Farbe). In `app.js`: `istIos()`; `.nur-ios`/`.nur-klassisch` für Textteile, `.gruppe` = Felder, die im
   iOS-Layout eine gemeinsame Karte bilden, `checkZeile` mit „<b>Titel</b> – Erklärung“, Auswahllisten als Menü über
-  `sheetOeffnen(html, { menue: knopf })`, kleiner Titel beim Scrollen `#titelleiste`. Symbole sind selbst gezeichnet (`--i-…` in
+  `sheetOeffnen(html, { menue: knopf })`, kleiner Titel beim Scrollen `#titelleiste` (oben deckend, nie `backdrop-filter` am oberen Rand: iOS 26 macht sonst die Statusleiste durchsichtig). Symbole sind selbst gezeichnet (`--i-…` in
   `ios.css`), keine SF Symbols. **Neue Oberflächenteile immer in beiden Layouts ansehen**, hell und dunkel
 - Drück-Feedback wie in iOS: `druckFeedback()` in `app.js` setzt `.gedrueckt`/`.losgelassen` auf Knöpfe; das Aussehen je
   Knopfart (Listenzeile grau, Textknopf blass, Kachel gibt nach) steht in `app.css` unter „Drück-Feedback“ – neue
