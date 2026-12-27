@@ -3,6 +3,7 @@ Speicherung getrennt vom Gesamtvermögen. Alle Daten erfunden."""
 import asyncio
 import json
 import os
+import random
 import sys
 import tempfile
 from datetime import date, datetime, timedelta
@@ -35,7 +36,10 @@ h = depotverlauf.handel([
     ereignis("2026-02-03", "", -20, "CARD_TRANSACTION"), ereignis("2026-02-04", A, -100, status="CANCELED"),
     ereignis("2026-02-05", B, 80, "", subtitle="Verkaufsorder"), ereignis("2026-02-06", B, None, "SSP_SECURITIES_TRANSFER_INCOMING")], tr_sync.ABBRUCH_STATUS)
 pruef("Geschäfte erkannt, Dividende, Karte und Storniertes nicht", h == [
-    ("2026-02-01", A, -100), ("2026-02-05", B, 80), ("2026-02-06", B, None), ("2026-03-01", A, -50)])
+    ("2026-02-01", A, -100, None), ("2026-02-05", B, 80, None), ("2026-02-06", B, None, None), ("2026-03-01", A, -50, None)])
+h = depotverlauf.handel([ereignis("2026-02-01", A, 100, id="2", timestamp="2026-02-01T15:00:00.000+0000"), ereignis("2026-02-01", A, -100, id="1"),
+                         ereignis("2026-02-01", A, -100, id="1"), ereignis("2026-02-02", B, 99, "SSP_CORPORATE_ACTION_CASH", subtitle="Tilgung")])
+pruef("Reihenfolge nach Uhrzeit, nichts doppelt, Tilgung wie Verkauf", [g[2] for g in h] == [-100, 100, 99])
 
 ms = lambda t: int(datetime.fromisoformat(t + "T12:00:00").timestamp() * 1000)  # noqa: E731
 reihe = depotverlauf.kursreihe([
@@ -45,18 +49,59 @@ pruef("Tageskurse gehen vor, Wochenkurs gilt am Freitag, 0 ist kein Kurs", reihe
 
 tage = [f"2026-01-{t:02d}" for t in range(1, 11)]
 fest = lambda k: [(t, k) for t in tage]  # noqa: E731
-rechnen = lambda bestand, geschaefte, kurse, letzte={}: depotverlauf.nachrechnen(bestand, geschaefte, kurse, letzte, "2026-01-02", "2026-01-09")  # noqa: E731
-w, ohne = rechnen({A: 3}, [("2026-01-03", A, -100), ("2026-01-06", A, -200)], {A: fest(100)})
+rechnen = lambda bestand, geschaefte, kurse, letzte={}: depotverlauf.nachrechnen(bestand, [(*g, None)[:4] for g in geschaefte], kurse, letzte, "2026-01-09")  # noqa: E731
+w, ohne, _ = rechnen({A: 3}, [("2026-01-03", A, -100), ("2026-01-06", A, -200)], {A: fest(100)})
 pruef("Käufe: 0 → 1 → 3 Stück", (w, ohne) == ({"2026-01-03": 100, "2026-01-04": 100, "2026-01-05": 100, "2026-01-06": 300, "2026-01-07": 300, "2026-01-08": 300}, 0))
-w, _ = rechnen({A: 2.9}, [("2026-01-03", A, -100), ("2026-01-06", A, -200)], {A: fest(100)})
+w, *_ = rechnen({A: 2.9}, [("2026-01-03", A, -100), ("2026-01-06", A, -200)], {A: fest(100)})
 pruef("Gebühren verschoben den Bestand: kein Rest vor dem ersten Kauf", min(w) == "2026-01-03" and w["2026-01-08"] == 290)
-w, _ = rechnen({}, [("2026-01-03", B, -100), ("2026-01-06", B, 98)], {B: fest(10)})
+w, *_ = rechnen({}, [("2026-01-03", B, -100), ("2026-01-06", B, 98)], {B: fest(10)})
 pruef("Ganz verkauft: danach 0", (w["2026-01-05"], w["2026-01-06"], w["2026-01-08"]) == (100, 0, 0))
-w, _ = rechnen({A: 5}, [("2026-01-04", A, None)], {A: fest(10)})
+w, *_ = rechnen({A: 5}, [("2026-01-04", A, None)], {A: fest(10)})
 pruef("Übertragenes zählt ab der Übertragung", min(w) == "2026-01-04" and w["2026-01-04"] == 50)
-w, ohne = rechnen({A: 1, C: 2}, [("2026-01-03", C, -40), ("2026-01-03", A, -100)], {A: fest(100)}, {C: 20})
+w, ohne, _ = rechnen({A: 1, C: 2}, [("2026-01-03", C, -40), ("2026-01-03", A, -100)], {A: fest(100)}, {C: 20})
 pruef("Ohne Kursverlauf gilt der letzte Kurs", (w["2026-01-03"], ohne) == (140, 1))
-pruef("Nichts bekannt: leer", rechnen({}, [], {}) == ({}, 0))
+pruef("Nichts bekannt: leer", rechnen({}, [], {}) == ({}, 0, 0))
+
+
+# Mehrere Geschäfte an einem Tag: Es zählt der Stand am Abend (bis 1.73.0 verdoppelte sich der Wert)
+hin = [("2026-01-03", A, -1000, 10), ("2026-01-05", A, 1000, 10), ("2026-01-05", A, -1000, 10)]
+pruef("Verkauft und am selben Tag zurückgekauft: Wert bleibt", set(rechnen({A: 10}, hin, {A: fest(100)})[0].values()) == {1000})
+pruef("Kauf in zwei Teilen", set(rechnen({A: 10}, [("2026-01-05", A, -500), ("2026-01-05", A, -500)], {A: fest(100)})[0].values()) == {1000})
+w, _, unklar = rechnen({A: 10, B: 5}, [("2026-01-05", A, -1000)], {A: fest(100), B: fest(100)})
+pruef("Bestand ohne bekannten Kauf zählt früher nicht mit, wird aber gemeldet", (max(w.values()), unklar) == (1000, 1))
+w, *_ = rechnen({A: 10}, [("2026-01-03", A, -1000, 1)], {A: fest(100)})
+pruef("Stückzahl vor einem Split: Schätzung aus dem bereinigten Kurs", w["2026-01-04"] == 1000)
+
+# Gegenprobe: zufälliger Handel mit bekanntem Ergebnis, ganze Umschichtungen zwischen drei Papieren, oft am selben Tag
+for genau in (True, False):
+    schlimm = 0
+    for saat in range(40):
+        z = random.Random(saat)
+        kurs = {i: [z.uniform(20, 200)] for i in (A, B, C)}
+        for _ in range(299):
+            for k in kurs.values():
+                k.append(k[-1] * z.uniform(0.985, 1.016))
+        tag = lambda n: (date(2026, 1, 1) + timedelta(days=n)).isoformat()  # noqa: E731
+        stand, geld, geschaefte, wahr = {A: 0, B: 0, C: 0}, 50000, [], {}
+        for n in range(300):
+            for _ in range(z.choice([0, 0, 0, 0, 1, 2, 3])):
+                i = z.choice([A, B, C])
+                p = kurs[i][n] * z.uniform(0.99, 1.01)
+                if stand[i]:
+                    m = stand[i] if z.random() < 0.7 else stand[i] / 2
+                    stand[i] -= m
+                    geld += m * p - 1
+                    geschaefte.append((tag(n), i, round(m * p - 1, 2), m if genau else None))
+                elif geld > 100:
+                    m = (geld - 1) * z.choice([0.5, 1]) / p
+                    stand[i] += m
+                    geld -= m * p + 1
+                    geschaefte.append((tag(n), i, -round(m * p + 1, 2), m if genau else None))
+            wahr[tag(n)] = sum(stand[i] * kurs[i][n] for i in stand)
+        w, *_ = depotverlauf.nachrechnen({i: m for i, m in stand.items() if m}, geschaefte, {i: [(tag(n), k) for n, k in enumerate(r)] for i, r in kurs.items()}, {}, tag(300))
+        schlimm = max(schlimm, max(abs(w[t] - wahr[t]) for t in w) / max(wahr.values()))
+    print(f"     größte Abweichung {'mit' if genau else 'ohne'} Stückzahlen: {schlimm:.1%}")
+    pruef("Gegenprobe " + ("mit Stückzahlen auf 0,5 %" if genau else "geschätzt auf 10 %"), schlimm < (0.005 if genau else 0.10))
 
 with TestClient(app) as c:
     db.setze_einstellung("tr_telefon", "+491700000000")
@@ -77,6 +122,11 @@ with TestClient(app) as c:
         async def instrument_details(self, isin):
             assert not self.neu
             return self.antwort("instrument", {"shortName": "Verkauft", "exchangeIds": ["LSX"], "typeId": "stock"})
+
+        async def timeline_detail_v2(self, nr):
+            self.abrechnungen = getattr(self, "abrechnungen", 0) + 1
+            return self.antwort("timelineDetailV2", {"sections": [{"title": "Übersicht", "data": [
+                {"title": "Aktien", "detail": {"text": "10,5" if A in nr else "5"}}, {"title": "Gebühr", "detail": {"text": "1,00 €"}}]}]})
 
         async def subscribe(self, p):
             assert self.neu and p["type"] == "aggregateHistoryLight" and "resolution" not in p
@@ -125,9 +175,12 @@ with TestClient(app) as c:
     v = lesen()
     werte = dict(v["punkte"])
     am = lambda n: [b for t, b in v["punkte"] if t <= vor(n)][-1]  # noqa: E731
+    pruef("Abrechnung je Geschäft gelesen", tr.abrechnungen == 5 and items[0]["stueck"] == 10.5)
     pruef("Je Wertpapier letztes Jahr und fünf Jahre gefragt", len(tr.gefragt) == 6)
     pruef("Wert zu jeder Zeit: 10 A, mit B, ohne B, 20 A, mit C", (am(790), am(600), am(150), am(60), am(10)) == (500, 750, 500, 1000, 1031))
     pruef("Beginnt mit dem ersten Kauf, endet mit dem echten Wert", vor(800) <= v["punkte"][0][0] <= vor(790) and v["punkte"][-1] == [heute.isoformat(), 1031])
+    kontostand.schema_anlegen()
+    pruef("Neustart: richtige Werte bleiben", lesen()["punkte"] == v["punkte"])
     pruef("Als geschätzt gekennzeichnet, fehlender Kursverlauf gezählt", v["geschaetzt"] and v["ohne_kurse"] == 1 and v["echt_ab"] == heute.isoformat())
     pruef("Gesamtvermögen bleibt unberührt", c.get("/api/kontostand", headers=H).json()["verlauf"] == gesamt)
     pruef("Unbekanntes Konto", c.get("/api/kontostand/9999/verlauf", headers=H).status_code == 404)
@@ -142,6 +195,10 @@ with TestClient(app) as c:
     except RuntimeError as e:
         fehler = str(e)
     pruef("Keine Kursverläufe: Meldung, bisherige Werte bleiben", "keine Kursverläufe" in fehler and lesen() == vorher)
+
+    db.setze_einstellung("depot_verlauf", json.dumps({"geladen": "x", "ohne": 1}))
+    kontostand.schema_anlegen()
+    pruef("Umstieg von 1.73.0: falsche Werte verworfen, echte bleiben", lesen()["punkte"] == [[heute.isoformat(), 1031]] and not lesen()["geschaetzt"])
 
     kontostand.entfernen()
     pruef("Trade Republic getrennt: alles weg", db.q1("SELECT COUNT(*) n FROM kontostand_frueher")["n"] == 0 and not db.einstellung("depot_verlauf"))

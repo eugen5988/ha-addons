@@ -73,6 +73,7 @@ TR = "tr"
 DEPOT = "tr-depot"
 HAND = 0
 BONDORA = -1  # bank_id der Konten aus bondora.py
+DEPOT_RECHNUNG = 2  # Stand der Berechnung in depotverlauf.py; ältere Ergebnisse werden beim Start verworfen
 KLASSEN = ("konto", "anlage", "sachwert", "schuld")
 
 
@@ -91,6 +92,10 @@ def schema_anlegen():
         db.x("ALTER TABLE kontostaende ADD COLUMN klasse TEXT NOT NULL DEFAULT 'konto'")
         # Bis 1.64.0 zählte das Depot nicht mit; jetzt steht es getrennt von den Konten unter „Angelegt“
         db.x("UPDATE kontostaende SET klasse='anlage', zaehlt=1 WHERE schluessel=?", (DEPOT,))
+    alt = json.loads(db.einstellung("depot_verlauf") or "{}")
+    if alt and alt.get("stand") != DEPOT_RECHNUNG:  # 1.73.0 rechnete bei mehreren Geschäften an einem Tag falsch
+        db.x("DELETE FROM kontostand_frueher WHERE konto IN (SELECT id FROM kontostaende WHERE schluessel=?)", (DEPOT,))
+        db.setze_einstellung("depot_verlauf", "")
 
 
 def _bank_schluessel(bank_id, konto):
@@ -139,7 +144,7 @@ def konto_verlauf(kid):
     info = json.loads(db.einstellung("depot_verlauf") or "{}") if r["schluessel"] == DEPOT else {}
     return {"punkte": [[t, b] for t, b in sorted({**frueher, **echt}.items())], "echt_ab": ab if echt else None,
             "depot": r["schluessel"] == DEPOT, "geschaetzt": bool(frueher) and r["schluessel"] == DEPOT,
-            "geladen": info.get("geladen"), "ohne_kurse": info.get("ohne", 0)}
+            "geladen": info.get("geladen"), "ohne_kurse": info.get("ohne", 0), "unklar": info.get("unklar", 0)}
 
 
 def _verlauf_loeschen(wo, args):

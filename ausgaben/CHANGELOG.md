@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.73.1
+
+- Behoben: Der nachgerechnete Depotverlauf zeigte viel zu hohe oder zu niedrige Werte, wenn ein Wertpapier an einem Tag mehrmals gehandelt wurde. Die falschen Werte werden beim Update gelöscht, bitte einmal „Früheren Verlauf laden“ antippen
+- Depotverlauf: nutzt jetzt die Stückzahlen aus den Abrechnungen statt einer Schätzung
+- Depotverlauf: Wertpapiere, deren Kauf nicht zu finden ist, zählen für die Zeit davor nicht mehr mit, und die App weist darauf hin
+
 ## 1.73.0
 
 - Vermögen: Jedes Anlage-Konto hat beim Antippen jetzt einen eigenen Verlauf mit wählbarem Zeitraum (1 Monat bis alles). Finger auf die Kurve zeigt den Wert an diesem Tag

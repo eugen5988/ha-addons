@@ -334,8 +334,31 @@ async def _sammeln(tr, offen, art, sekunden):
     return fertig
 
 
+def _stueckzahl(ereignis, abrechnung):
+    """Stückzahl aus der Abrechnung; das Lesen übernimmt pytr (kennt die verschiedenen Formate)."""
+    from pytr.event import Event
+    try:
+        n = Event.from_dict({"subtitle": "", **ereignis, "details": abrechnung}).shares
+        return abs(float(n)) if n else None
+    except Exception:  # noqa: BLE001 - dann wird geschätzt
+        return None
+
+
+async def _abrechnungen(tr, items):
+    """Trägt bei Käufen, Verkäufen und Übertragungen die Stückzahl als `stueck` ein."""
+    offen_items = depotverlauf.braucht_abrechnung(items, ABBRUCH_STATUS)
+    genau = 0
+    for n in range(0, len(offen_items), 40):
+        offen = {await tr.timeline_detail_v2(it["id"]): it for it in offen_items[n:n + 40]}
+        for it, r in await _sammeln(tr, offen, "timelineDetailV2", 25):
+            it["stueck"] = _stueckzahl(it, r)
+            genau += bool(it["stueck"])
+    return genau
+
+
 async def _depot_verlauf(tr, items):
     """Früheren Depotwert nachrechnen (depotverlauf.py) und speichern. Gibt die Anzahl der Tage zurück."""
+    genau = await _abrechnungen(tr, items)
     geschaefte = depotverlauf.handel(items, ABBRUCH_STATUS)
     papiere = {p["isin"]: p for p in db.q("SELECT isin, name, boerse, typ, anteile, kaufkurs, kurs FROM depot_positionen")}
     bestand = {i: p["anteile"] for i, p in papiere.items()}
@@ -350,7 +373,7 @@ async def _depot_verlauf(tr, items):
             plaetze = r.get("exchangeIds") or []
             papiere[i].update(name=r.get("shortName") or "", typ=str(r.get("typeId") or ""),
                               boerse="LSX" if "LSX" in plaetze or not plaetze else plaetze[0])
-        await tr.close()
+    await tr.close()
     await _verbinden_kurse(tr)
     antworten = {}
     try:
@@ -368,10 +391,11 @@ async def _depot_verlauf(tr, items):
         kurse[i] = [(t, _kurs_bereinigt(k, p["kaufkurs"], p["name"], p["typ"])) for t, k in depotverlauf.kursreihe(liste)]
     if papiere and not any(kurse.values()):
         raise RuntimeError("Trade Republic liefert gerade keine Kursverläufe")
-    erster = min((str(it.get("timestamp") or "9999")[:10] for it in items), default="9999")
-    werte, ohne = depotverlauf.nachrechnen(bestand, geschaefte, kurse, {i: p["kurs"] or p["kaufkurs"] for i, p in papiere.items()}, erster, ab)
+    werte, ohne, unklar = depotverlauf.nachrechnen(bestand, geschaefte, kurse, {i: p["kurs"] or p["kaufkurs"] for i, p in papiere.items()}, ab)
+    log.info("Depotverlauf: %d Geschäfte (%d mit Stückzahl aus der Abrechnung), %d Wertpapiere, davon %d ohne Kursverlauf, "
+             "%d mit ungeklärtem Bestand, %d Tage", len(geschaefte), genau, len(papiere), ohne, unklar, len(werte))
     kontostand.frueher_merken(kontostand.DEPOT, werte)
-    db.setze_einstellung("depot_verlauf", json.dumps({"geladen": db.jetzt_iso(), "ohne": ohne}))
+    db.setze_einstellung("depot_verlauf", json.dumps({"geladen": db.jetzt_iso(), "ohne": ohne, "unklar": unklar, "stand": kontostand.DEPOT_RECHNUNG}))
     return len(werte)
 
 

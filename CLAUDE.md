@@ -51,6 +51,7 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   `summe` = nur verfügbar, `gesamt` = alles. Beträge auf der Seite mit Klasse `zahl`, damit `body.verdeckt` greift
 - Verlauf je Anlage-Konto: `GET /api/kontostand/{id}/verlauf` (`kontostand.konto_verlauf`); Werte vor dem ersten Abruf in `kontostand_frueher`, nie
   im Gesamtverlauf. Bondora liefert sie (`_verlauf_lesen`, einmal am Tag), beim Depot rechnet `depotverlauf.py` rückwärts aus Geschäften und Kursen
+  (Stückzahlen aus `timelineDetailV2`, gelesen von `pytr.event`; Rechenweg geändert → `kontostand.DEPOT_RECHNUNG` erhöhen, dann verfallen alte Werte)
   (`tr_sync._depot_verlauf`, Kurse über `aggregateHistoryLight` in eigener Verbindung mit `connect 34`, pytr nutzt 31). In `app.js`:
   `werteKurve` (auch Gesamtvermögen) und `kontoVerlauf`
 - `bondora.py` – Go & Grow über den Zugang der Webseite (Keycloak-Formular → `form_post` → `/investor/api/v2/gogrow`), nur lesen; Zeilen in

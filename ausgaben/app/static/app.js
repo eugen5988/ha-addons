@@ -3482,7 +3482,7 @@ async function kontoVerlauf(box, k, neu) {
   const punkte = v.punkte.map(([t, wert]) => ({ zeit: +ausIso(t), wert }));
   const lang = (iso) => ausIso(iso.slice(0, 10)).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" });
   const hinweis = !v.depot ? "" : v.geschaetzt
-    ? `Vor dem ${lang(v.echt_ab)} ungefähr nachgerechnet aus deinen Käufen und Verkäufen und den damaligen Kursen.${v.ohne_kurse ? ` ${v.ohne_kurse === 1 ? "Für ein Wertpapier" : `Für ${v.ohne_kurse} Wertpapiere`} gab es keinen Kursverlauf.` : ""}`
+    ? `Vor dem ${lang(v.echt_ab)} ungefähr nachgerechnet aus deinen Käufen und Verkäufen und den damaligen Kursen.${v.ohne_kurse ? ` ${v.ohne_kurse === 1 ? "Für ein Wertpapier" : `Für ${v.ohne_kurse} Wertpapiere`} gab es keinen Kursverlauf.` : ""}${v.unklar ? ` Bei ${v.unklar === 1 ? "einem Wertpapier war der Kauf" : `${v.unklar} Wertpapieren war der Kauf`} nicht zu finden, dieser Teil fehlt in der Kurve.` : ""} Zwischen Verkauf und nächstem Kauf liegt das Geld auf dem Guthaben, dann sinkt die Kurve.`
     : "Die App kennt den Depotwert erst seit dem ersten Abruf. Die Zeit davor kann sie aus deinen Käufen und den damaligen Kursen ungefähr nachrechnen.";
   box.innerHTML = `${punkte.length > 1 ? '<div class="kv-delta"></div><div class="kv-kurve"></div>' : '<div class="leise">Die Kurve erscheint, sobald Werte von zwei Tagen da sind.</div>'}
     ${hinweis ? `<p class="leise kv-hinweis">${hinweis}</p><button class="knopf zweit klein kv-laden">${v.geschaetzt ? "Neu berechnen" : "Früheren Verlauf laden"}</button>` : ""}`;
