@@ -581,7 +581,7 @@ function skala(max, text = (w) => w.toLocaleString("de-DE", { maximumFractionDig
 function balken(daten, opt = {}) {
   // daten: [{label, wert, schluessel}]
   const ios = istIos();
-  const ganz = Math.round(Math.max(280, Math.min(728, ansicht.clientWidth - 64))), h = opt.hoehe || (ios ? 176 : 150), unten = 18, oben = 8;
+  const ganz = Math.round(Math.max(opt.breite ? 220 : 280, Math.min(728, opt.breite || ansicht.clientWidth - 64))), h = opt.hoehe || (ios ? 176 : 150), unten = 18, oben = 8;
   let max = Math.max(opt.mindestMax ?? 1, ...daten.map((d) => d.wert));
   const achse = ios ? skala(max, opt.format && ((w) => opt.format(w))) : null, b = ios ? ganz - achse.rand : ganz;
   if (achse) max = achse.max;
@@ -780,7 +780,7 @@ async function uebersicht() {
   const aufklappen = $("#kat-aufklappen");
   if (aufklappen) {
     const zeigen = () => {
-      $$("#inhalt .katzeile.kat-mehr").forEach((x) => (x.hidden = !S.katAlle));
+      $$("#inhalt .katzeile.kat-mehr").forEach((x) => (x.hidden = !S.katAlle && x.dataset.k !== S.katOffen)); // die aufgeklappte bleibt sichtbar
       aufklappen.setAttribute("aria-expanded", String(!!S.katAlle));
       aufklappen.innerHTML = S.katAlle ? "Weniger anzeigen <span class=\"pfeil\">⌃</span>"
         : `Alle ${kats.kategorien.length} Kategorien anzeigen <span class="pfeil">⌄</span>`;
@@ -799,10 +799,20 @@ async function uebersicht() {
     await uebersicht();
     scrollSetzen(y);
   }));
-  $$(".katzeile").forEach((b) => (b.onclick = () => {
-    Object.assign(S.suche, { q: "", kategorie: b.dataset.k, konto: "", pruefen: false, offen: false, von: z.von, bis: z.bis });
-    tabWechseln("eintraege");
-  }));
+  // Kategorie antippen: darunter aufklappen (größte Ausgaben und Verlauf), immer nur eine
+  const katZu = () => { $("#kat-detail")?.remove(); $$("#inhalt .katzeile").forEach((x) => x.setAttribute("aria-expanded", "false")); };
+  const katAuf = (b) => {
+    katZu();
+    b.setAttribute("aria-expanded", "true");
+    b.insertAdjacentHTML("afterend", '<div class="kat-detail" id="kat-detail"><div class="leer">Lade …</div></div>');
+    return kategorieDetail($("#kat-detail"), kats.kategorien.find((k) => String(k.id ?? "") === b.dataset.k), z);
+  };
+  $$("#inhalt .katzeile").forEach((b) => {
+    const offenJetzt = S.katOffen === b.dataset.k;
+    b.setAttribute("aria-expanded", "false");
+    b.onclick = () => { if (b.getAttribute("aria-expanded") === "true") { S.katOffen = null; katZu(); } else { S.katOffen = b.dataset.k; katAuf(b); } };
+    if (offenJetzt) katAuf(b);
+  });
   if (z.sub) balkenKlicks($(ios ? "#gesamtplatz" : "#inhalt .block"), S._diagrammDaten, $("#dinfo"), (d) => {
     S.zeitraum = z.sub === "tag" ? { einheit: "tag", anker: ausIso(d.schluessel) } : { einheit: "monat", anker: ausIso(d.schluessel + "-01") };
     uebersicht();
@@ -815,6 +825,53 @@ async function uebersicht() {
     Object.assign(S.suche, { q: "", kategorie: S.bandAuswahl || "", konto: "", pruefen: false, offen: false, von: z.von, bis: z.bis });
     tabWechseln("eintraege");
   });
+}
+
+// Aufgeklappte Kategorie in der Übersicht: Top 5 im Zeitraum und die letzten fünf Zeiträume derselben Länge
+async function kategorieDetail(box, k, z) {
+  const TOP = 5, N = 5, e = z.einheit, d0 = z.vonD;
+  const start = (i) => e === "tag" ? tagPlus(d0, -i) : e === "woche" ? tagPlus(d0, -7 * i) : e === "monat" ? new Date(d0.getFullYear(), d0.getMonth() - i, 1) : new Date(d0.getFullYear() - i, 0, 1);
+  const daten = [];
+  for (let i = N - 1; i >= 0; i--) {
+    const d = start(i), t = isoTag(d);
+    daten.push({ anker: d, wert: 0, aktiv: i === 0, ...{
+      tag: { schluessel: t, label: tagLabel(t), kurz: WT[d.getDay()] },
+      woche: { schluessel: t, label: `KW ${kw(d)} (ab ${d.getDate()}.${d.getMonth() + 1}.)`, kurz: `KW ${kw(d)}` },
+      monat: { schluessel: t.slice(0, 7), label: `${MONATE[d.getMonth()]} ${d.getFullYear()}`, kurz: MON_KURZ[d.getMonth()] },
+      jahr: { schluessel: t.slice(0, 4), label: t.slice(0, 4), kurz: t.slice(0, 4) },
+    }[e] });
+  }
+  if (z.laufend && e !== "tag") daten.at(-1).label += " (bis heute)";
+  const filter = k.id == null ? { ohne_kategorie: 1 } : { kategorie: k.id };
+  let top, reihe;
+  try {
+    [top, reihe] = await Promise.all([
+      api("eintraege?" + qs({ von: z.von, bis: z.bis, limit: TOP, sortierung: "betrag", auswertung: 1, ...filter })),
+      api("auswertung/zeitreihe?" + qs({ von: isoTag(start(N - 1)), bis: z.bis, einheit: e, ...filter })),
+    ]);
+  } catch (err) { if (box.isConnected) box.innerHTML = `<div class="leer">${esc(err.offline ? "Ohne Verbindung nicht verfügbar" : err.message)}</div>`; return; }
+  if (!box.isConnected) return; // inzwischen zugeklappt oder weitergeblättert
+  const map = new Map(reihe.map((r) => [r.periode, r.summe]));
+  daten.forEach((d) => (d.wert = map.get(d.schluessel) || 0));
+  const wort = { tag: "Tage", woche: "Wochen", monat: "Monate", jahr: "Jahre" }[e];
+  const { svg, mittel } = balken(daten, { titel: `${k.name}: letzte ${N} ${wort}`, hoehe: 132, breite: box.clientWidth });
+  const rest = top.anzahl - top.eintraege.length;
+  box.innerHTML = `
+    <div class="kd-titel"><span>${top.eintraege.length > 1 ? `Top ${top.eintraege.length}` : "Ausgabe"}</span></div>
+    ${top.eintraege.map((x) => `<button class="fv-zeile" data-id="${x.id}"><span style="min-width:0;flex:1"><span class="fv-name">${esc(x.bezeichnung || x.haendler_roh || "Ohne Bezeichnung")}</span>
+      <small class="leise">${ausIso(x.datum).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" })}${x.konto ? " · " + esc(x.konto) : ""}</small></span><span class="zahl">${geld(eigen(x) ?? 0)}</span></button>`).join("")}
+    <button class="knopf zweit klein kd-knopf" id="kd-eintraege">${rest > 0 ? `Weitere Ausgaben (${rest.toLocaleString("de-DE")})` : "In Einträge anzeigen"}</button>
+    <div class="kd-titel"><span>Letzte ${N} ${wort}</span><span class="leise">Ø ${geld(mittel)}</span></div>
+    <div id="kd-diagramm">${svg}</div><div class="diagramm-info" id="kd-info">Tippe auf einen Balken für Details</div>
+    ${k.id == null ? "" : `<button class="knopf zweit klein kd-knopf" id="kd-verlauf">Weitere ${wort}</button>`}`;
+  $$("[data-id]", box).forEach((b) => (b.onclick = () => erfassen(top.eintraege.find((x) => x.id === +b.dataset.id))));
+  $("#kd-eintraege").onclick = () => {
+    Object.assign(S.suche, { q: "", kategorie: k.id == null ? "" : String(k.id), konto: "", herkunft: "", pruefen: k.id == null, offen: false, von: z.von, bis: z.bis });
+    tabWechseln("eintraege");
+  };
+  $("#kd-verlauf")?.addEventListener("click", () => { S.verlauf = { einheit: e, kategorie: String(k.id) }; tabWechseln("verlauf"); });
+  // „Anzeigen“ blättert die Übersicht dorthin, die Kategorie bleibt aufgeklappt
+  balkenKlicks($("#kd-diagramm"), daten, $("#kd-info"), (d) => { S.zeitraum = { einheit: e, anker: d.anker }; uebersicht(); });
 }
 
 // ---------------------------------------------------------------- Listen

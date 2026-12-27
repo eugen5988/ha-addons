@@ -440,6 +440,10 @@ html.ios .fv-einkarte .fv-wert { font-size: 34px; line-height: 41px; }
 html.ios .fv-block { padding: 4px 16px; }
 html.ios details.fv-gruppe[open] > summary::after { transform: rotate(90deg); }
 html.ios .katzeile::after { transition: transform .2s; }
+html.ios .katzeile[aria-expanded="true"]::after { transform: rotate(90deg); }
+html.ios .kat-detail { border-bottom: var(--haar) solid var(--linie); }
+html.ios .kd-titel { font-size: 15px; line-height: 20px; margin: 14px 0 6px; }
+html.ios .kd-knopf { margin: 12px 0 6px; }
 html.ios .fv-zeilen { margin: 0 0 8px 48px; border-left: 0; }
 html.ios .fv-zeile { min-height: 50px; padding: 6px 0; gap: 8px; border-top: var(--haar) solid var(--linie); }
 html.ios .fv-zeile + .fv-zeile { border-top: var(--haar) solid var(--linie); }

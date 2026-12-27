@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.70.0
+
+- Übersicht: Eine Kategorie klappt beim Antippen auf, statt direkt zu den Einträgen zu springen. Darin stehen die fünf größten Ausgaben im Zeitraum und der Verlauf der letzten fünf Jahre (bzw. Monate, Wochen, Tage)
+- „Weitere Ausgaben“ öffnet alle Einträge der Kategorie, „Weitere Jahre“ den Tab Verlauf mit dieser Kategorie
+
 ## 1.69.0
 
 - Fix oder variabel lässt sich jetzt je Eintrag festlegen: im Eintrag unter „Zählt als“ (Automatisch, Fixkosten, Variable Ausgabe)

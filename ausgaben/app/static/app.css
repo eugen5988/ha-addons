@@ -622,6 +622,13 @@ button, summary, .tabs, .sheet-kopf { -webkit-user-select: none; user-select: no
   font: inherit; font-size: 14.5px; font-weight: 600; }
 .kat-aufklappen .pfeil { font-size: 17px; line-height: 1; }
 
+/* Übersicht: aufgeklappte Kategorie */
+.kat-detail { padding: 2px 0 16px; border-bottom: 1px solid var(--linie); }
+.kat-detail:last-child, .kat-detail:has(+ .kat-aufklappen) { border-bottom: 0; }
+.kd-titel { display: flex; justify-content: space-between; gap: 12px; margin: 12px 0 4px; font-size: 13.5px; font-weight: 600; }
+.kd-titel .leise { font-weight: 400; }
+.kd-knopf { display: block; width: 100%; margin: 8px 0 4px; min-height: 44px; }
+
 /* ---------- Seitenwechsel wie in iOS ---------- */
 /* Die gleitende Seite ragt über den rechten Rand. Ohne Abschneiden wird das Dokument breiter und iOS verkleinert die ganze
    Ansicht. An beiden: „html“ gibt die Angabe an das Fenster ab, erst „body“ schneidet wirklich ab. „clip“ statt „hidden“,
