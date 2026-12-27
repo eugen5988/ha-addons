@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.70.1
+
+- Mehr: Version, Änderungen und Updates stehen nur noch an einer Stelle, ganz oben unter „Ausgaben“. Ein verfügbares Update wird dort angezeigt
+- Die Diagnose-Datei steht jetzt unter „Verwaltung“
+
 ## 1.70.0
 
 - Übersicht: Eine Kategorie klappt beim Antippen auf, statt direkt zu den Einträgen zu springen. Darin stehen die fünf größten Ausgaben im Zeitraum und der Verlauf der letzten fünf Jahre (bzw. Monate, Wochen, Tage)

@@ -57,9 +57,9 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - `logos.py` – Konto-Logos: Symbol der Bank-Webseite (`konten.webseite`, sonst Trade Republic bzw. FinTS-Server-Domain),
   nur https, kein SVG, mit Pillow auf 64×64 PNG, als data-URL in `konten.logo` (kommt mit `/api/meta`, auch offline);
   `kontoSymbol(k)` in `app.js` zeigt Logo oder Emoji
-- Mehr → Info → „Version & Änderungen“ liest `config.yaml` und `CHANGELOG.md` (im Image per Dockerfile kopiert); Changelog-Punkte als `- ` unter `## Version`.
+- Mehr → oberste Zeile „Ausgaben“ (`#m-app`, einziger Weg zu Version und Updates) öffnet „Version & Änderungen“; liest `config.yaml` und `CHANGELOG.md` (im Image per Dockerfile kopiert); Changelog-Punkte als `- ` unter `## Version`.
 - `aktualisierung.py` – Updates aus der App über Core (`homeassistant.update_entity` = Store-Reload, `update.install`); der Supervisor verbietet Selbst-Updates direkt
-- `diagnose.py` – Diagnose-Datei (`POST /api/diagnose`, Mehr → Info): Einträge, Einstellungen, Protokoll (Ringpuffer);
+- `diagnose.py` – Diagnose-Datei (`POST /api/diagnose`, Mehr → Verwaltung): Einträge, Einstellungen, Protokoll (Ringpuffer);
   Zugangsdaten werden entfernt und zusätzlich überall im Text ersetzt, IBANs gekürzt. Neue geheime Einstellungen in
   `GEHEIME_EINSTELLUNGEN` eintragen!
 - `eintraege.fix` (1 fix, 0 variabel, NULL automatisch) geht in „Fix & variabel“ und Monatsbericht allem vor (`fixGesetzt` in `app.js`,

@@ -473,7 +473,7 @@ html.ios .mehr-liste > [id^="m-"] > .ic, html.ios #inhalt .ic:empty { --ig: 21px
 html.ios #m-app { min-height: 84px; gap: 14px; }
 html.ios #m-app img { flex: none; width: 60px; height: 60px; border-radius: 14px; }
 html.ios #m-app b { display: block; font-size: 22px; line-height: 28px; font-weight: 600; }
-html.ios #m-app span { flex: 1; }
+html.ios #m-app > span:not(.marke) { flex: 1; }
 html.ios :is(#m-wk, #m-fv, #m-bericht, #m-diagnose) .rechts { display: none; }
 html.ios :is(#m-wk, #m-fv, #m-bericht, #m-diagnose, #m-dup, #m-regeln, #m-anteile, #m-export, #m-import)::after { margin-left: auto; }
 html.ios #m-kat { --i: var(--i-kat); --if: #FF2D55; }
@@ -495,7 +495,6 @@ html.ios #m-import { --i: var(--i-rein); --if: #0088FF; }
 html.ios #m-design { --i: var(--i-farbe); --if: #6155F5; }
 html.ios #m-offline { --i: var(--i-funk); --if: #34C759; }
 html.ios #m-start { --i: var(--i-haus); --if: #FF8D28; }
-html.ios #m-version { --i: var(--i-info); --if: #8E8E93; }
 html.ios #m-diagnose { --i: var(--i-puls); --if: #FF383C; }
 html.ios #m-reset { --i: var(--i-papierkorb); --if: #FF383C; color: var(--rot) !important; }
 

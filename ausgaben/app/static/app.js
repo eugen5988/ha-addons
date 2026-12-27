@@ -2353,8 +2353,7 @@ async function mehrAnsicht() {
     ? `<span class="marke pruefen">${trProblem && tr.zustand === "login_noetig" && !m.banken.fehler.length ? "Anmeldung nötig" : "Fehler"}</span>`
     : bankAnzahl ? `${bankAnzahl} verbunden` : "einrichten";
   ansicht.innerHTML = `<div class="kopf"><h1>Mehr</h1></div>
-    <div class="mehr-liste nur-ios"><button id="m-app"><img src="static/icon-180.png" alt="" width="60" height="60"><span><b>Ausgaben</b><small class="leise">${m.anzahl_gesamt.toLocaleString("de-DE")} Einträge${m.version ? ` · Version ${esc(m.version)}` : ""}</small></span></button></div>
-    ${m.update?.verfuegbar ? `<button class="hinweis ok" id="m-update"><span style="font-size:20px">⬆️</span><span><b style="color:inherit">Update auf ${esc(m.update.neueste)} verfügbar</b><br><span class="leise" style="font-size:13px">Antippen zum Ansehen und Installieren</span></span><span style="margin-left:auto">›</span></button>` : ""}
+    <div class="mehr-liste"><button id="m-app"><img src="static/icon-180.png" alt="" width="60" height="60"><span><b>Ausgaben</b><small class="leise">Version ${esc(m.version || "")}${m.update?.verfuegbar ? "" : " · Änderungen"}</small></span>${m.update?.verfuegbar ? `<span class="marke auto">Update ${esc(m.update.neueste)}</span>` : ""}</button></div>
     <div class="abschnitt">Daten</div>
     <div class="mehr-liste">
       <button id="m-kat"><span class="ic">🏷️</span>Kategorien<span class="rechts">${m.kategorien.filter((k) => !k.archiviert).length}</span></button>
@@ -2386,20 +2385,15 @@ async function mehrAnsicht() {
       <button id="m-offline"><span class="ic">📶</span>Offline &amp; HTTPS<span class="rechts">${location.protocol === "https:" && navigator.serviceWorker?.controller ? "aktiv" : "einrichten"}</span></button>
       <button id="m-start"><span class="ic">🏠</span>Startseite<span class="rechts">${esc(STARTSEITEN[S.meta.darstellung.startseite] || "Übersicht")}</span></button>
     </div>
-    <div class="abschnitt">Info</div>
-    <div class="mehr-liste">
-      <button id="m-version"><span class="ic">ℹ️</span>Version &amp; Änderungen<span class="rechts">${m.update?.verfuegbar ? `<span class="marke pruefen">Update ${esc(m.update.neueste)}</span>` : esc(m.version || "")}</span></button>
-      <button id="m-diagnose"><span class="ic">🩺</span>Diagnose-Datei<span class="rechts">für die Fehlersuche</span></button>
-    </div>
     <div class="abschnitt">Verwaltung</div>
     <div class="mehr-liste">
+      <button id="m-diagnose"><span class="ic">🩺</span>Diagnose-Datei<span class="rechts">für die Fehlersuche</span></button>
       <button id="m-reset" style="color:var(--pruefen)"><span class="ic">🗑️</span>Alle Einträge löschen</button>
     </div>
     <p class="leise" style="font-size:13px;margin:18px 4px">${m.anzahl_gesamt.toLocaleString("de-DE")} Einträge gespeichert. Die Daten liegen im Add-on und sind Teil deiner Home-Assistant-Backups.</p>`;
   $("#m-kat").onclick = kategorienVerwalten;
-  $("#m-version").onclick = $("#m-app").onclick = versionAnsicht;
+  $("#m-app").onclick = versionAnsicht;
   $("#m-diagnose").onclick = diagnoseAnsicht;
-  $("#m-update")?.addEventListener("click", versionAnsicht);
   $("#m-konten").onclick = kontenAnsicht;
   $("#m-regeln").onclick = regelnAnsicht;
   $("#m-anteile").onclick = anteileAnsicht;

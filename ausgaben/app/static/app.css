@@ -381,6 +381,11 @@ pre.klein { font-size: 12px; white-space: pre-wrap; background: var(--flaeche); 
 .mehr-liste label.zeile input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--akzent); }
 
 /* Nur für das iOS-Layout (ios.css) nötig, im klassischen ohne Wirkung */
+/* Mehr: App-Zeile ganz oben führt zu Version, Änderungen und Updates */
+#m-app { gap: 12px; }
+#m-app img { flex: none; width: 46px; height: 46px; border-radius: 11px; }
+#m-app > span:not(.marke) { flex: 1; min-width: 0; }
+#m-app b { display: block; font-size: 17px; }
 .nur-ios { display: none !important; }
 .nur-klassisch, .cz-strich { font-style: normal; }
 .gruppe { display: contents; }
