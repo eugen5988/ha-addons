@@ -69,6 +69,18 @@ Reihenfolge: gelernte Zuordnung → eigener Verlauf → Claude. Unsichere Fälle
 Claude mit der Zeit seltener gefragt wird. Verbrauch und Kosten der KI stehen unter
 Mehr → KI-Kategorisierung.
 
+## Monats- und Jahresbericht
+
+Unter Mehr → Monats- & Jahresbericht verschickt die App Zusammenfassungen über einen Dienst aus Home Assistant
+(zum Beispiel Telegram):
+
+- **Monatsbericht** am 1. jedes Monats über den Vormonat, mit den 5 größten variablen Ausgaben und Kategorien
+- **Jahresbericht** am 1. Januar über das ganze Vorjahr, mit jeweils den 10 größten, dem Durchschnitt pro Monat und dem
+  Vergleich mit dem Jahr davor (nur wenn dort in jedem Monat etwas erfasst ist)
+
+Dienst und Uhrzeit gelten für beide. War Home Assistant am 1. aus, wird der Bericht bis zum 3. nachgeholt. Die Berichte
+enthalten Beträge und Händlernamen und laufen über den gewählten Dienst, bei Telegram also über dessen Server.
+
 ## Eigenanteil
 
 Zahlst du etwas komplett, bekommst aber Geld von anderen zurück (z. B. ein geteiltes Abo), trägst du

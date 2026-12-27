@@ -1,9 +1,10 @@
-"""Monatsbericht: am 1. eines Monats eine Zusammenfassung des Vormonats per Home Assistant verschicken
-(z. B. Telegram über einen notify-Dienst).
+"""Monats- und Jahresbericht: am 1. eines Monats eine Zusammenfassung des Vormonats, am 1. Januar zusätzlich eine
+des Vorjahres per Home Assistant verschicken (z. B. Telegram über einen notify-Dienst).
 
 Inhalt: Einnahmen, Ausgaben (fix/variabel), Differenz und Sparquote, Ø Differenz der letzten 12 Monate,
 Vergleich mit dem Vormonat, die größten Kategorien mit Abweichung zum Durchschnitt, die Top-5-Einzelausgaben
-aus den variablen Kosten (ohne Miete) und offene Prüfungen.
+aus den variablen Kosten (ohne Miete) und offene Prüfungen. Der Jahresbericht (`jahr_daten`, `jahr_text`) nennt
+jeweils die zehn größten und vergleicht mit dem Vorjahr, wenn es vollständig erfasst ist.
 
 Fix/variabel wie in der Haushaltsbilanz (app.js `wiederkehrendErkennen`): wiederkehrend mit stabilem Betrag,
 von Hand als fix markiert (wk_fix) oder Kategorie „immer fix“. Am Eintrag gesetzt (`eintraege.fix`) geht allem vor. Beide Stellen gleich halten.
@@ -136,16 +137,17 @@ def _einnahmen(von, bis):
 
 # ---------------------------------------------------------------- Bericht
 
-def daten(monat=None, heute=None):
-    heute = heute or date.today()
-    monat = monat or vormonat(heute)
-    anfang, ende = _monat_grenzen(monat)
-    # zwei Jahre zurück und bis heute (höchstens ein Jahr nach Monatsende) für die Fix-Erkennung
+def vorjahr(heute=None):
+    return str((heute or date.today()).year - 1)
+
+
+def _zeitraum(anfang, ende, heute, anzahl):
+    """Summen, größte variable Einzelausgaben und Kategorien eines Zeitraums (Monat oder Jahr)."""
+    # zwei Jahre zurück und bis heute (höchstens ein Jahr nach dem Ende) für die Fix-Erkennung
     fenster_von = date(anfang.year - 2, anfang.month, 1).isoformat()
     fenster_bis = min(heute, date(ende.year + 1, ende.month, 28)).isoformat()
-    alle = _ausgaben(fenster_von, fenster_bis)
-    stichtag = min(ende, heute).isoformat()
-    posten = wiederkehrend([e for e in alle if e["datum"][:10] <= fenster_bis], stichtag)
+    alle = _ausgaben(fenster_von, max(fenster_bis, ende.isoformat()))
+    posten = wiederkehrend([e for e in alle if e["datum"][:10] <= fenster_bis], min(ende, heute).isoformat())
     ignoriert, manuell = set(_liste("wk_ignoriert")), set(_liste("wk_fix"))
     posten = {k: v for k, v in posten.items() if k not in ignoriert}
 
@@ -155,15 +157,43 @@ def daten(monat=None, heute=None):
         s = _name(e).lower()
         return s in posten or s in manuell or bool(e["kat_fix"])
 
-    im_monat = [e for e in alle if anfang.isoformat() <= e["datum"][:10] <= ende.isoformat()]
-    ausgaben = round(sum(e["eigen"] for e in im_monat), 2)
-    fix = round(sum(e["eigen"] for e in im_monat if ist_fix(e)), 2)
-    variabel = [e for e in im_monat if not ist_fix(e)]
+    drin = [e for e in alle if anfang.isoformat() <= e["datum"][:10] <= ende.isoformat()]
+    ausgaben = round(sum(e["eigen"] for e in drin), 2)
+    fix = round(sum(e["eigen"] for e in drin if ist_fix(e)), 2)
     einnahmen = _einnahmen(anfang.isoformat(), ende.isoformat())
+    # größte Einzelausgaben aus den variablen Kosten, ohne Miete
+    top = sorted((e for e in drin if e["eigen"] > 0 and not ist_fix(e) and "miete" not in (e["kategorie"] or "").lower()),
+                 key=lambda e: -e["eigen"])[:anzahl]
+    kats = {}
+    for e in drin:
+        name = e["kategorie"] or "Ohne Kategorie"
+        kats.setdefault(name, {"name": name, "icon": e["kategorie_icon"] or "❓", "summe": 0})["summe"] += e["eigen"]
+    kat_liste = [k for k in sorted(kats.values(), key=lambda k: -k["summe"]) if k["summe"] > 0][:anzahl]
+    for k in kat_liste:
+        k["summe"] = round(k["summe"], 2)
+    return {
+        "einnahmen": einnahmen, "ausgaben": ausgaben, "fix": fix, "variabel": round(ausgaben - fix, 2),
+        "differenz": round(einnahmen - ausgaben, 2),
+        "sparquote": round((einnahmen - ausgaben) / einnahmen * 100) if einnahmen > 0 else None,
+        "kategorien": kat_liste,
+        "top": [{"datum": e["datum"][:10], "name": _name(e) or "Ohne Bezeichnung", "betrag": round(e["eigen"], 2),
+                 "kategorie": e["kategorie"] or "Ohne Kategorie", "icon": e["kategorie_icon"] or "❓"} for e in top],
+        "pruefen": db.q1("SELECT COUNT(*) n FROM eintraege WHERE pruefen=1")["n"], "anzahl": len(drin),
+    }
 
-    # Top 5 Einzelausgaben aus den variablen Kosten, ohne Miete
-    top = sorted((e for e in variabel if e["eigen"] > 0 and "miete" not in (e["kategorie"] or "").lower()),
-                 key=lambda e: -e["eigen"])[:5]
+
+def _je_kategorie(eintraege):
+    aus = {}
+    for e in eintraege:
+        k = e["kategorie"] or "Ohne Kategorie"
+        aus[k] = aus.get(k, 0) + e["eigen"]
+    return aus
+
+
+def daten(monat=None, heute=None):
+    heute = heute or date.today()
+    monat = monat or vormonat(heute)
+    d = _zeitraum(*_monat_grenzen(monat), heute, 5)
 
     # 12 Monate bis einschließlich Berichtsmonat: Differenz je Monat (nur Monate mit erfassten Einnahmen)
     verlauf = []
@@ -181,44 +211,76 @@ def daten(monat=None, heute=None):
     # Kategorien des Monats gegen ihren Durchschnitt der 11 Monate davor
     a11, _ = _monat_grenzen(_monat_minus(monat, 11))
     _, e11 = _monat_grenzen(_monat_minus(monat, 1))
-    davor = {}
-    for e in _ausgaben(a11.isoformat(), e11.isoformat()):
-        davor[e["kategorie"] or "Ohne Kategorie"] = davor.get(e["kategorie"] or "Ohne Kategorie", 0) + e["eigen"]
-    kats = {}
-    for e in im_monat:
-        k = kats.setdefault(e["kategorie"] or "Ohne Kategorie", {"name": e["kategorie"] or "Ohne Kategorie",
-                                                                 "icon": e["kategorie_icon"] or "❓", "summe": 0})
-        k["summe"] += e["eigen"]
-    kat_liste = sorted(kats.values(), key=lambda k: -k["summe"])
-    for k in kat_liste:
-        k["summe"] = round(k["summe"], 2)
+    davor = _je_kategorie(_ausgaben(a11.isoformat(), e11.isoformat()))
+    for k in d["kategorien"]:
         k["schnitt"] = round(davor.get(k["name"], 0) / 11, 2)
+    return {**d, "monat": monat, "name": monat_name(monat), "schnitt_differenz": oe_diff,
+            "schnitt_monate": len(mit_ein), "schnitt_ausgaben": oe_aus, "vormonat": vor}
 
-    pruefen = db.q1("SELECT COUNT(*) n FROM eintraege WHERE pruefen=1")["n"]
-    return {
-        "monat": monat, "name": monat_name(monat), "einnahmen": einnahmen, "ausgaben": ausgaben,
-        "fix": fix, "variabel": round(ausgaben - fix, 2), "differenz": round(einnahmen - ausgaben, 2),
-        "sparquote": round((einnahmen - ausgaben) / einnahmen * 100) if einnahmen > 0 else None,
-        "schnitt_differenz": oe_diff, "schnitt_monate": len(mit_ein), "schnitt_ausgaben": oe_aus,
-        "vormonat": vor, "kategorien": kat_liste[:3],
-        "top": [{"datum": e["datum"][:10], "name": _name(e) or "Ohne Bezeichnung", "betrag": round(e["eigen"], 2),
-                 "kategorie": e["kategorie"] or "Ohne Kategorie", "icon": e["kategorie_icon"] or "❓"} for e in top],
-        "pruefen": pruefen, "anzahl": len(im_monat),
-    }
+
+def jahr_daten(jahr=None, heute=None):
+    heute = heute or date.today()
+    jahr = str(jahr or vorjahr(heute))
+    j = int(jahr)
+    d = _zeitraum(date(j, 1, 1), date(j, 12, 31), heute, 10)
+
+    def je_monat(x):
+        aus = {}
+        for e in x:
+            aus[e["datum"][:7]] = aus.get(e["datum"][:7], 0) + e["eigen"]
+        return aus
+
+    monate = sorted(je_monat(_ausgaben(f"{j}-01-01", f"{j}-12-31")).items(), key=lambda m: m[1])
+    n = len(monate)
+    # Vergleich nur mit einem Vorjahr, in dem in jedem Monat etwas erfasst ist – sonst wäre er irreführend
+    vor = _ausgaben(f"{j - 1}-01-01", f"{j - 1}-12-31")
+    vergleich = n == 12 and len(je_monat(vor)) == 12
+    davor = _je_kategorie(vor) if vergleich else {}
+    for k in d["kategorien"]:
+        k["vorjahr"] = round(davor.get(k["name"], 0), 2)
+    return {**d, "jahr": jahr, "name": jahr, "monate": n,
+            "schnitt_ausgaben": round(d["ausgaben"] / n, 2) if n else 0,
+            "schnitt_differenz": round(d["differenz"] / n, 2) if n and d["einnahmen"] > 0 else None,
+            "teuerster": {"monat": monate[-1][0], "summe": round(monate[-1][1], 2)} if n > 1 else None,
+            "guenstigster": {"monat": monate[0][0], "summe": round(monate[0][1], 2)} if n > 1 else None,
+            "vorjahr": {"jahr": str(j - 1), "ausgaben": round(sum(e["eigen"] for e in vor), 2)} if vergleich else None}
 
 
 def _esc(t):
     return str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def text(d):
-    """Telegram-Text (HTML)."""
-    z = [f"📊 <b>Finanzen {d['name']}</b>", ""]
-    z.append(f"💶 Einnahmen: <b>{geld(d['einnahmen'])}</b>")
-    z.append(f"🧾 Ausgaben: <b>{geld(d['ausgaben'])}</b> (fix {geld(d['fix'])} · variabel {geld(d['variabel'])})")
+def _kopf(d, titel):
     emoji = "🟢" if d["differenz"] >= 0 else "🔴"
     quote = f" · Sparquote {d['sparquote']} %" if d["sparquote"] is not None else ""
-    z.append(f"{emoji} Differenz: <b>{geld(d['differenz'], True)}</b>{quote}")
+    return [titel, "", f"💶 Einnahmen: <b>{geld(d['einnahmen'])}</b>",
+            f"🧾 Ausgaben: <b>{geld(d['ausgaben'])}</b> (fix {geld(d['fix'])} · variabel {geld(d['variabel'])})",
+            f"{emoji} Differenz: <b>{geld(d['differenz'], True)}</b>{quote}"]
+
+
+def _listen(d, basis, gegen):
+    """Größte variable Ausgaben und Kategorien; `basis` = Feld mit dem Vergleichswert."""
+    z = []
+    if d["top"]:
+        z += ["", "🔝 <b>Größte variable Ausgaben</b>"]
+        for i, t in enumerate(d["top"], 1):
+            z.append(f"{i}. {t['icon']} {_esc(t['name'])} – {geld(t['betrag'])} ({t['datum'][8:10]}.{t['datum'][5:7]}.)")
+    if d["kategorien"]:
+        z += ["", "🗂️ <b>Größte Kategorien</b>"]
+        for i, k in enumerate(d["kategorien"], 1):
+            abw = ""
+            if k[basis] > 0:
+                p = round((k["summe"] - k[basis]) / k[basis] * 100)
+                abw = f" ({'+' if p >= 0 else '−'}{abs(p)} % ggü. {gegen})" if abs(p) >= 5 else " (wie üblich)"
+            z.append(f"{i}. {k['icon']} {_esc(k['name'])}: {geld(k['summe'])}{abw}")
+    if d["pruefen"]:
+        z += ["", f"🔍 {d['pruefen']} {'Eintrag wartet' if d['pruefen'] == 1 else 'Einträge warten'} noch aufs Prüfen."]
+    return z
+
+
+def text(d):
+    """Telegram-Text (HTML) des Monatsberichts."""
+    z = _kopf(d, f"📊 <b>Finanzen {d['name']}</b>")
     if d["schnitt_differenz"] is not None:
         hinweis = f" ({d['schnitt_monate']} Monate mit Einnahmen)" if d["schnitt_monate"] < 12 else ""
         z.append(f"📈 Ø Differenz 12 Monate: <b>{geld(d['schnitt_differenz'], True)}</b> pro Monat{hinweis}")
@@ -227,21 +289,25 @@ def text(d):
         delta = d["ausgaben"] - vor["ausgaben"]
         z.append(f"↕️ Ausgaben ggü. {monat_name(vor['monat']).split()[0]}: {geld(delta, True)}"
                  f" · ggü. Ø 12 Monate: {geld(d['ausgaben'] - d['schnitt_ausgaben'], True)}")
-    if d["top"]:
-        z += ["", "🔝 <b>Größte variable Ausgaben</b>"]
-        for i, t in enumerate(d["top"], 1):
-            z.append(f"{i}. {t['icon']} {_esc(t['name'])} – {geld(t['betrag'])} ({t['datum'][8:10]}.{t['datum'][5:7]}.)")
-    if d["kategorien"]:
-        z += ["", "🗂️ <b>Größte Kategorien</b>"]
-        for k in d["kategorien"]:
-            abw = ""
-            if k["schnitt"] > 0:
-                p = round((k["summe"] - k["schnitt"]) / k["schnitt"] * 100)
-                abw = f" ({'+' if p >= 0 else ''}{p} % ggü. Ø)" if abs(p) >= 5 else " (wie üblich)"
-            z.append(f"{k['icon']} {_esc(k['name'])}: {geld(k['summe'])}{abw}")
-    if d["pruefen"]:
-        z += ["", f"🔍 {d['pruefen']} {'Eintrag wartet' if d['pruefen'] == 1 else 'Einträge warten'} noch aufs Prüfen."]
-    return "\n".join(z)
+    return "\n".join(z + _listen(d, "schnitt", "Ø"))
+
+
+def jahr_text(d):
+    """Telegram-Text (HTML) des Jahresberichts."""
+    z = _kopf(d, f"🎆 <b>Jahresbericht {d['jahr']}</b>")
+    if d["monate"]:
+        diff = f" · Differenz {geld(d['schnitt_differenz'], True)}" if d["schnitt_differenz"] is not None else ""
+        hinweis = f" ({d['monate']} Monate erfasst)" if 1 < d["monate"] < 12 else ""
+        z.append(f"📅 Ø pro Monat: Ausgaben {geld(d['schnitt_ausgaben'])}{diff}{hinweis}")
+    if d["vorjahr"] and d["vorjahr"]["ausgaben"] > 0:
+        v = d["vorjahr"]
+        delta = d["ausgaben"] - v["ausgaben"]
+        z.append(f"↕️ Ausgaben ggü. {v['jahr']}: {geld(delta, True)} ({'+' if delta >= 0 else '−'}{abs(round(delta / v['ausgaben'] * 100))} %)")
+    if d["teuerster"]:
+        t, g = d["teuerster"], d["guenstigster"]
+        z.append(f"📆 Teuerster Monat: {monat_name(t['monat']).split()[0]} ({geld(t['summe'])})"
+                 f" · günstigster: {monat_name(g['monat']).split()[0]} ({geld(g['summe'])})")
+    return "\n".join(z + _listen(d, "vorjahr", str(int(d["jahr"]) - 1)))
 
 
 # ---------------------------------------------------------------- Versand über Home Assistant
@@ -267,36 +333,44 @@ def dienste():
     return sorted(aus, key=lambda s: (not ("telegram" in s), s))
 
 
-def senden(monat=None, dienst=None):
+def senden(monat=None, dienst=None, art="monat", jahr=None):
     dienst = dienst or db.einstellung("monatsbericht_dienst") or ""
     if not DIENST.match(dienst):
         raise ValueError("Bitte einen Dienst wählen, z. B. notify.telegram")
-    d = daten(monat)
-    nachricht = text(d)
+    if art == "jahr":
+        d = jahr_daten(jahr)
+        nachricht = jahr_text(d)
+    else:
+        d = daten(monat)
+        nachricht = text(d)
     domain, name = dienst.split(".", 1)
     daten_ha = {"message": nachricht}
     if domain == "telegram_bot":
         daten_ha["parse_mode"] = "html"
     _core("POST", f"services/{domain}/{name}", daten_ha)
-    log.info("Monatsbericht %s über %s verschickt", d["monat"], dienst)
+    log.info("Bericht %s über %s verschickt", d["name"], dienst)
     return d
 
 
 def faellig_senden(jetzt=None):
-    """Aus der Hintergrundschleife: am 1.–3. ab der eingestellten Uhrzeit einmal je Monat senden."""
-    if db.einstellung("monatsbericht_aktiv") != "1":
-        return False
+    """Aus der Hintergrundschleife: am 1.–3. ab der eingestellten Uhrzeit einmal je Monat senden, im Januar
+    zusätzlich den Jahresbericht. Beide unabhängig voneinander; Fehler führen zum nächsten Versuch."""
     jetzt = jetzt or datetime.now()
     zeit = db.einstellung("monatsbericht_zeit") or "08:00"
     if jetzt.day > 3 or (jetzt.day == 1 and jetzt.strftime("%H:%M") < zeit):
         return False
-    monat = vormonat(jetzt.date())
-    if db.einstellung("monatsbericht_gesendet") == monat:
-        return False
-    try:
-        senden(monat)
-    except Exception as e:  # noqa: BLE001 - nächster Versuch beim nächsten Durchlauf
-        log.warning("Monatsbericht nicht verschickt: %s", e)
-        return False
-    db.setze_einstellung("monatsbericht_gesendet", monat)
-    return True
+    faellig = [("monat", "monatsbericht", vormonat(jetzt.date()))]
+    if jetzt.month == 1:
+        faellig.append(("jahr", "jahresbericht", vorjahr(jetzt.date())))
+    gesendet = False
+    for art, name, wert in faellig:
+        if db.einstellung(f"{name}_aktiv") != "1" or db.einstellung(f"{name}_gesendet") == wert:
+            continue
+        try:
+            senden(art=art, **{art: wert})
+        except Exception as e:  # noqa: BLE001 - nächster Versuch beim nächsten Durchlauf
+            log.warning("%s nicht verschickt: %s", name.capitalize(), e)
+            continue
+        db.setze_einstellung(f"{name}_gesendet", wert)
+        gesendet = True
+    return gesendet

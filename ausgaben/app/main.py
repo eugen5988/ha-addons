@@ -1067,7 +1067,10 @@ def monatsbericht_lesen(monat: str = ""):
     if monat and not re.fullmatch(r"\d{4}-\d{2}", monat):
         raise HTTPException(422, "Monat bitte als JJJJ-MM")
     d = monatsbericht.daten(monat or None)
-    return {"aktiv": db.einstellung("monatsbericht_aktiv") == "1", "dienst": db.einstellung("monatsbericht_dienst") or "",
+    j = monatsbericht.jahr_daten()
+    return {"jahr": {"aktiv": db.einstellung("jahresbericht_aktiv") == "1", "gesendet": db.einstellung("jahresbericht_gesendet") or "",
+                     "name": j["name"], "text": monatsbericht.jahr_text(j)},
+            "aktiv": db.einstellung("monatsbericht_aktiv") == "1", "dienst": db.einstellung("monatsbericht_dienst") or "",
             "zeit": db.einstellung("monatsbericht_zeit") or "08:00", "gesendet": db.einstellung("monatsbericht_gesendet") or "",
             "daten": d, "text": monatsbericht.text(d)}
 
@@ -1090,25 +1093,27 @@ def monatsbericht_einstellen(d: dict = Body(...)):
         if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(d["zeit"])):
             raise HTTPException(422, "Uhrzeit bitte als HH:MM")
         db.setze_einstellung("monatsbericht_zeit", d["zeit"])
-    if "aktiv" in d:
-        if d["aktiv"] and not db.einstellung("monatsbericht_dienst"):
+    for feld, name, zuletzt in (("aktiv", "monatsbericht", monatsbericht.vormonat), ("jahr_aktiv", "jahresbericht", monatsbericht.vorjahr)):
+        if feld not in d:
+            continue
+        if d[feld] and not db.einstellung("monatsbericht_dienst"):
             raise HTTPException(422, "Bitte zuerst einen Dienst wählen")
-        db.setze_einstellung("monatsbericht_aktiv", "1" if d["aktiv"] else "0")
-        if d["aktiv"] and not db.einstellung("monatsbericht_gesendet"):
-            # beim Einschalten nicht sofort den letzten Monat nachschicken – erst am nächsten 1.
-            db.setze_einstellung("monatsbericht_gesendet", monatsbericht.vormonat())
+        db.setze_einstellung(f"{name}_aktiv", "1" if d[feld] else "0")
+        if d[feld] and not db.einstellung(f"{name}_gesendet"):
+            # beim Einschalten nicht sofort den letzten Bericht nachschicken – erst am nächsten 1.
+            db.setze_einstellung(f"{name}_gesendet", zuletzt())
     return monatsbericht_lesen()
 
 
 @app.post("/api/monatsbericht/senden")
 def monatsbericht_testen(d: dict = Body(default={})):
     try:
-        daten = monatsbericht.senden(d.get("monat") or None, d.get("dienst") or None)
+        daten = monatsbericht.senden(d.get("monat") or None, d.get("dienst") or None, "jahr" if d.get("art") == "jahr" else "monat")
     except ValueError as e:
         raise HTTPException(422, str(e))
     except Exception as e:  # noqa: BLE001
         raise HTTPException(503, f"Senden fehlgeschlagen: {e}")
-    return {"monat": daten["monat"]}
+    return {"name": daten["name"]}
 
 
 def paypal_me_name(text):

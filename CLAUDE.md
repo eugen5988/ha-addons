@@ -34,6 +34,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - `monatsbericht.py` – Bericht des Vormonats am 1. über einen HA-Dienst (`notify.*` / `telegram_bot.send_message`, Text in
   HTML), `faellig_senden` aus der Sensor-Schleife; Fix-Erkennung als Port von `wiederkehrendErkennen` (app.js) – gleich halten.
   Listen „von Hand fix“/„ignoriert“ als Einstellungen `wk_fix`/`wk_ignoriert`
+  Jahresbericht: `jahr_daten`/`jahr_text`, nur im Januar, eigene Einstellungen `jahresbericht_aktiv`/`jahresbericht_gesendet`,
+  Dienst und Uhrzeit gemeinsam; Kern beider Berichte in `_zeitraum`
 - `ki_nutzung.py` – Tokenzählung und Kostenrechnung (Listenpreise in `STANDARD_PREISE`)
 - `tr_sync.py` – Trade Republic über pytr; Zugangsdaten in der DB, Sitzung im pytr-Verzeichnis
 - `fints_sync.py` – DKB, comdirect, andere über python-fints (Jobs mit TAN/App-Freigabe, Nachholen)

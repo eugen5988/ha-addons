@@ -123,4 +123,51 @@ with TestClient(app) as c:
     pruef("Nachgeholt am 2. über notify", GESENDET[-1][0] == "services/notify/telegram_ich" and "parse_mode" not in GESENDET[-1][1])
     pruef("Nach dem 3. nicht mehr", not monatsbericht.faellig_senden(datetime(2027, 1, 4, 12, 0)))
 
+    # Fünf Kategorien im Monatsbericht
+    for i in range(12):
+        k = kat(f"Kat {i:02d}")
+        e("2026-06-15", 500 - i * 10, f"Anschaffung {i:02d}", k)
+    d = monatsbericht.daten("2026-06", heute=date(2026, 12, 1))
+    pruef("Monat: 5 Kategorien, 5 Ausgaben", (len(d["kategorien"]), len(d["top"])) == (5, 5)
+          and d["kategorien"][0]["name"] == "Test Miete")
+
+    # Jahresbericht
+    heute = date(2027, 1, 1)
+    j = monatsbericht.jahr_daten(heute=heute)
+    summe = db.q1("SELECT SUM(betrag_eur) s FROM eintraege WHERE datum LIKE '2026%' AND betrag_eur>0")["s"]
+    pruef("Jahr: Vorjahr mit richtigen Summen", (j["jahr"], j["einnahmen"], j["ausgaben"], j["monate"]) == ("2026", 33000, round(summe, 2), 11)
+          and j["fix"] + j["variabel"] == j["ausgaben"])
+    pruef("Jahr: je 10 größte, ohne Miete", (len(j["kategorien"]), len(j["top"])) == (10, 10) and j["top"][0]["name"] == "Fernseher"
+          and "Nebenkostennachzahlung" not in [t["name"] for t in j["top"]])
+    pruef("Jahr: teuerster Monat", j["teuerster"]["monat"] == "2026-06")
+    pruef("Jahr: unvollständig → kein Vergleich", j["vorjahr"] is None and "ggü." not in monatsbericht.jahr_text(j)
+          and "11 Monate erfasst" in monatsbericht.jahr_text(j))
+    e("2026-12-10", 200, "Supermarkt", essen)
+    for m in range(1, 10):
+        e(f"2025-{m:02d}-10", 100, "Supermarkt", essen)
+    j = monatsbericht.jahr_daten("2026", heute=heute)
+    t = monatsbericht.jahr_text(j)
+    pruef("Jahr: Vergleich mit vollständigem Vorjahr", j["vorjahr"]["jahr"] == "2025" and "Ausgaben ggü. 2025" in t and "% ggü. 2025)" in t)
+    pruef("Jahr: Text passt in eine Nachricht", t.startswith("🎆 <b>Jahresbericht 2026</b>") and "10. " in t and len(t) < 4096)
+    leer = monatsbericht.jahr_text(monatsbericht.jahr_daten("2010", heute=heute))
+    pruef("Jahr ohne Einträge", "Jahresbericht 2010" in leer and "Ø" not in leer)
+
+    # Versand: nur im Januar, zusätzlich zum Monatsbericht, einzeln schaltbar
+    r = c.put("/api/monatsbericht", headers=H, json={"jahr_aktiv": True}).json()
+    pruef("Einschalten schickt nichts nach", r["jahr"]["aktiv"] and db.einstellung("jahresbericht_gesendet") == monatsbericht.vorjahr())
+    db.setze_einstellung("jahresbericht_gesendet", "2025")
+    db.setze_einstellung("monatsbericht_gesendet", "2026-11")
+    n = len(GESENDET)
+    pruef("Vor der Uhrzeit nichts", not monatsbericht.faellig_senden(datetime(2027, 1, 1, 7, 0)))
+    monatsbericht.faellig_senden(datetime(2027, 1, 1, 7, 31))
+    texte = [g[1]["message"] for g in GESENDET[n:]]
+    pruef("1. Januar: Monats- und Jahresbericht", len(texte) == 2 and "Finanzen Dezember 2026" in texte[0] and "Jahresbericht 2026" in texte[1])
+    pruef("Danach nicht noch einmal", not monatsbericht.faellig_senden(datetime(2027, 1, 2, 9, 0)))
+    monatsbericht.faellig_senden(datetime(2027, 2, 1, 9, 0))
+    pruef("Februar: nur Monatsbericht", len(GESENDET) == n + 3 and "Finanzen Januar 2027" in GESENDET[-1][1]["message"])
+    c.put("/api/monatsbericht", headers=H, json={"aktiv": False})
+    monatsbericht.faellig_senden(datetime(2028, 1, 1, 9, 0))
+    pruef("Nur Jahresbericht eingeschaltet", len(GESENDET) == n + 4 and "Jahresbericht 2027" in GESENDET[-1][1]["message"])
+    pruef("Jahresbericht testweise", c.post("/api/monatsbericht/senden", headers=H, json={"art": "jahr"}).json()["name"] == monatsbericht.vorjahr())
+
 print("Alle Monatsbericht-Tests bestanden")

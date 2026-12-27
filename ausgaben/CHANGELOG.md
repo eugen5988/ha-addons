@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.72.0
+
+- Neu: Jahresbericht am 1. Januar über das ganze Vorjahr, mit den 10 größten variablen Ausgaben und den 10 größten Kategorien, Durchschnitt pro Monat, teuerstem und günstigstem Monat und Vergleich mit dem Jahr davor (wenn es vollständig erfasst ist)
+- Monatsbericht: zeigt jetzt die 5 größten Kategorien statt 3
+- Mehr → Monats- & Jahresbericht: beide Berichte einzeln einschaltbar, Dienst und Uhrzeit gelten für beide, Vorschau und Test je Bericht. Ein „&“ in Kategorienamen erscheint in der Vorschau wieder richtig
+
 ## 1.71.0
 
 - Verlauf: Ein Tag, eine Woche, ein Monat oder ein Jahr öffnet jetzt die Einträge dieses Zeitraums statt der Übersicht, auch über „Anzeigen“ unter dem Diagramm. Eine gewählte Kategorie wird übernommen

@@ -2368,7 +2368,7 @@ async function mehrAnsicht() {
       <button id="m-wk"><span class="ic">🔁</span>Wiederkehrende Ausgaben<span class="rechts">Abos, Lastschriften</span></button>
       <button id="m-regeln"><span class="ic">🧠</span>Gelernte Zuordnungen</button>
       <button id="m-anteile"><span class="ic">➗</span>Eigenanteile</button>
-      <button id="m-bericht"><span class="ic">📨</span>Monatsbericht<span class="rechts">per Telegram</span></button>
+      <button id="m-bericht"><span class="ic">📨</span>Monats- & Jahresbericht</button>
       <button id="m-pruefen"><span class="ic">🔎</span>Zu prüfen<span class="rechts">${m.kennzahlen.pruefen}</span></button>
       <button id="m-offen"><span class="ic">⏳</span>Noch offen<span class="rechts">${m.kennzahlen.offen || 0}</span></button>
     </div>
@@ -4011,35 +4011,57 @@ async function haAnteilOeffnen(e, fertig) {
   $("#ha-ok").onclick = () => (gewaehlt.size ? senden([...gewaehlt]) : toast("Bitte Werte auswählen"));
   $("#ha-weg")?.addEventListener("click", () => senden([]));
 }
-// ---- Monatsbericht: am 1. per Home Assistant (z. B. Telegram) – Einstellungen, Vorschau, Test
+// ---- Monats- und Jahresbericht per Home Assistant (z. B. Telegram) – Einstellungen, Vorschau, Test
 async function monatsberichtAnsicht() {
   const r = await api("monatsbericht");
-  const html = (t) => esc(t).replace(/&lt;b&gt;/g, "<b>").replace(/&lt;\/b&gt;/g, "</b>").replace(/\n/g, "<br>");
-  unterseite("Monatsbericht", `<p class="leise" style="font-size:14px;margin:0 4px 10px">Am 1. jedes Monats schickt die App über Home Assistant eine Zusammenfassung des Vormonats – z. B. per Telegram.</p>
-    <div class="block" style="padding:12px 14px">
-      <label class="schalter" style="display:flex;gap:10px;align-items:center;font-size:15px;margin-bottom:10px"><input type="checkbox" id="mb-aktiv" ${r.aktiv ? "checked" : ""}> Monatsbericht verschicken</label>
-      <label class="feld"><span>Über diesen Dienst aus Home Assistant</span><select id="mb-dienst"><option value="">Lade …</option></select></label>
-      <label class="feld"><span>Uhrzeit am 1.</span><input type="time" id="mb-zeit" value="${esc(r.zeit)}"></label>
-      <div class="knopfreihe"><button class="knopf zweit" id="mb-test">Jetzt testweise senden</button></div>
-      ${r.gesendet ? `<p class="leise" style="font-size:12.5px;margin:8px 2px 0">Zuletzt verschickt: ${esc(r.gesendet === r.daten.monat ? r.daten.name : r.gesendet)}</p>` : ""}
+  const html = (t) => esc(t).replace(/&lt;b&gt;/g, "<b>").replace(/&lt;\/b&gt;/g, "</b>")
+    .replace(/&amp;(amp|lt|gt);/g, "&$1;").replace(/\n/g, "<br>"); // Namen sind im Telegram-Text schon maskiert
+  const berichte = { monat: { name: r.daten.name, text: r.text }, jahr: r.jahr };
+  unterseite("Berichte", `<p class="leise" style="font-size:14px;margin:0 4px 10px">Die App schickt dir über Home Assistant eine Zusammenfassung, zum Beispiel per Telegram.</p>
+    ${checkZeile("mb-aktiv", r.aktiv, "<b>Monatsbericht</b> – am 1. jedes Monats über den Vormonat, mit den 5 größten Ausgaben und Kategorien")}
+    ${checkZeile("jb-aktiv", r.jahr.aktiv, "<b>Jahresbericht</b> – am 1. Januar über das ganze Vorjahr, mit den 10 größten Ausgaben und Kategorien")}
+    <div class="abschnitt">Versand</div>
+    <div class="gruppe">
+      <label class="feld"><span>Dienst</span><select id="mb-dienst"><option value="">Lade …</option></select></label>
+      <label class="feld"><span>Uhrzeit</span><input type="time" id="mb-zeit" value="${esc(r.zeit)}"></label>
     </div>
-    <div class="abschnitt">Vorschau – ${esc(r.daten.name)}</div>
-    <div class="block" style="padding:14px;font-size:14px;line-height:1.5">${html(r.text)}</div>`);
+    <div class="abschnitt">Vorschau</div>
+    <div class="segment" role="tablist"><button data-art="monat">Monat</button><button data-art="jahr">Jahr</button></div>
+    <div class="block" id="mb-text" style="margin-top:12px;padding:14px;font-size:14px;line-height:1.5;overflow-wrap:anywhere"></div>
+    <button class="knopf zweit" id="mb-test"></button>`);
+  let art = "monat";
+  const zeigen = () => {
+    const b = berichte[art];
+    $$("[data-art]").forEach((k) => k.classList.toggle("aktiv", k.dataset.art === art));
+    $("#mb-text").innerHTML = html(b.text);
+    $("#mb-test").textContent = `${b.name} testweise senden`;
+  };
+  $$("[data-art]").forEach((k) => (k.onclick = () => { art = k.dataset.art; zeigen(); }));
+  zeigen();
   const sel = $("#mb-dienst");
   api("monatsbericht/dienste").then((l) => {
     if (r.dienst && !l.includes(r.dienst)) l.unshift(r.dienst);
     sel.innerHTML = '<option value="">– bitte wählen –</option>' + l.map((d) => `<option ${d === r.dienst ? "selected" : ""}>${esc(d)}</option>`).join("");
   }).catch((e) => { sel.innerHTML = r.dienst ? `<option selected>${esc(r.dienst)}</option>` : '<option value="">Home Assistant nicht erreichbar</option>'; toast(e.message); });
-  const speichern = async (body) => { try { await api("monatsbericht", { method: "PUT", body }); } catch (e) { toast(e.message); monatsberichtAnsicht(); } };
+  const speichern = async (body) => {
+    try { await api("monatsbericht", { method: "PUT", body }); return true; }
+    catch (e) { toast(e.message); return false; }
+  };
   sel.onchange = () => speichern({ dienst: sel.value });
   $("#mb-zeit").onchange = (ev) => speichern({ zeit: ev.target.value });
-  $("#mb-aktiv").onchange = (ev) => speichern({ aktiv: ev.target.checked }).then(() => toast(ev.target.checked ? "Kommt ab dem nächsten 1. automatisch" : "Monatsbericht aus"));
+  const schalter = (id, feld, name, wann) => ($(id).onchange = async (ev) => {
+    const an = ev.target.checked;
+    if (await speichern({ [feld]: an })) toast(an ? `Kommt ab dem nächsten ${wann} automatisch` : `${name} aus`);
+    else ev.target.checked = !an;
+  });
+  schalter("#mb-aktiv", "aktiv", "Monatsbericht", "1.");
+  schalter("#jb-aktiv", "jahr_aktiv", "Jahresbericht", "1. Januar");
   $("#mb-test").onclick = async (ev) => {
     if (!sel.value) { toast("Bitte zuerst einen Dienst wählen"); return; }
-    ev.currentTarget.disabled = true;
-    try { await api("monatsbericht/senden", { method: "POST", body: { dienst: sel.value }, zeitlimit: 30000 }); toast("Gesendet – schau in Telegram"); }
+    const knopf = ev.currentTarget; knopf.disabled = true;
+    try { await api("monatsbericht/senden", { method: "POST", body: { dienst: sel.value, art }, zeitlimit: 30000 }); toast("Gesendet"); }
     catch (e) { toast(e.message); }
-    ev.currentTarget.disabled = false;
+    knopf.disabled = false;
   };
 }
 async function anteileAnsicht() {
