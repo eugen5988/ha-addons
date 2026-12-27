@@ -193,6 +193,9 @@ html.ios .katzeile + .katzeile, html.ios details.fv-gruppe + details.fv-gruppe {
 html.ios .katzeile + .katzeile::before, html.ios details.fv-gruppe + details.fv-gruppe > summary::before { content: ""; position: absolute; top: 0; left: 48px; right: 0; height: var(--haar); background: var(--linie); }
 html.ios .kategorienkarte { padding-bottom: 6px; }
 html.ios .kat-aufklappen { font-size: 17px; font-weight: 400; margin: 0; padding: 0; min-height: 48px; border-top: var(--haar) solid var(--linie); }
+/* Hervorhebung bis zum Kartenrand: Der Schatten verlängert die Zeile um 16 px je Seite. Er ist immer da (durchsichtig), damit er
+   beim Loslassen mit dem Hintergrund ausblendet, statt sofort zu verschwinden */
+html.ios :is(.katzeile, .katzeile-ein) { box-shadow: -16px 0 0 transparent, 16px 0 0 transparent; }
 html.ios .katzeile.gedrueckt, html.ios .katzeile-ein.gedrueckt { box-shadow: -16px 0 0 var(--gedrueckt), 16px 0 0 var(--gedrueckt); }
 html.ios .kategorienkarte, html.ios .fv-block { overflow: hidden; }
 html.ios #letzte .abschnitt { align-items: baseline; }

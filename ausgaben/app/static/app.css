@@ -607,7 +607,7 @@ html.mit-offline-leiste #ansicht { padding-bottom: calc(130px + var(--unten-leis
 button, summary, .tabs, .sheet-kopf { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 /* Text-, Symbol- und Navigationsknöpfe („Abbrechen“, „Sichern“, Links): dimmen */
 .gedrueckt { opacity: .35; transition: none !important; }
-.losgelassen { transition: opacity .3s ease-out, background-color .35s ease-out, transform .25s ease-out, filter .3s ease-out !important; }
+.losgelassen { transition: opacity .3s ease-out, background-color .35s ease-out, box-shadow .35s ease-out, transform .25s ease-out, filter .3s ease-out !important; }
 /* Listenzeilen: grau hinterlegen wie eine Tabellenzelle */
 :is(.mehr-liste button, .eintrag, .vorschlagsliste button, .katzeile, .katzeile-ein).gedrueckt {
   opacity: 1; background-color: var(--gedrueckt) !important; }

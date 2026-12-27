@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.70.2
+
+- Behoben: Beim Antippen einer Kategorie in der Übersicht wurde die graue Hervorhebung beim Ausblenden kurz schmaler
+
 ## 1.70.1
 
 - Mehr: Version, Änderungen und Updates stehen nur noch an einer Stelle, ganz oben unter „Ausgaben“. Ein verfügbares Update wird dort angezeigt
