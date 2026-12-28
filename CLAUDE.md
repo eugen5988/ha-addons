@@ -81,6 +81,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - Übersicht: Balken antippen zeigt darunter `balkenTop` (Top 3); gewählter Balken in `S.balkenOffen`
 - Haushaltsbilanz: stehende Zeitraumzeile `.fv-fest`; Teile immer in `fvMitAnker(() => …)` einsetzen (hält Abschnitt bzw. offene Kategorie über
   `data-anker` an ihrem Platz), nach jedem `await` `fvNr` prüfen; offene Kategorien in `S.fv.offen`
+- Umsatzabruf: immer `abrufBlatt({ banken, tr, starten, danach })` in `app.js` (ein Kasten je Quelle, TAN/Freigabe darin); `toast` nur für kurze Bestätigungen
+  oder wenn das Fenster zu ist. `auftragStarten` nur noch für einrichten/nachholen/umsaetze
 - Haushaltsbilanz: Kategorie voller Gutschriften ohne `einnahme=1` → Hinweis mit `alsEinnahme()`; „So lassen“ je Gerät in `ausgaben_gutschrift_bleibt`
 - `versatzAusgleichen()` in `app.js`: iOS-26-Fehler WebKit 297779 (feste Leisten wandern nach dem Schließen der Tastatur); misst `visualViewport.offsetTop`,
   setzt `--versatz` und `html.versetzt`. Neue `position: fixed`/`sticky`-Elemente am Ende von `app.css` eintragen

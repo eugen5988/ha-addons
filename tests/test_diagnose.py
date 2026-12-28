@@ -30,8 +30,8 @@ with TestClient(app) as c:
     db.setze_einstellung("tr_telefon", "+4915112345678")
     db.setze_einstellung("fints_produkt_id", "ABCDEF1234567890XYZ")
     db.x("INSERT INTO banken(name, blz, url, login, pin, konten) VALUES (?,?,?,?,?,?)",
-         ("comdirect", "20041144", "https://fints.example", "43211234", "98765",
-          json.dumps([{"iban": "DE93200411440123454800", "name": "Girokonto"}])))
+         ("comdirect", "12341234", "https://fints.example", "43211234", "98765",
+          json.dumps([{"iban": "DE00123412341234123456", "name": "Girokonto"}])))
     for i, (bez, betrag, notiz) in enumerate([("Miete", 1290, "Dauerauftrag"), ("Miete", 1290, ""), ("Mieterverein Beitrag", 80, ""),
                                               ("REWE", 42.1, "Notiz mit PIN 98765 und Telefon 015112345678")]):
         c.post("/api/eintraege", headers=H, json={"datum": f"2026-1{i % 2}-0{i + 1}T10:00", "betrag": betrag, "waehrung": "EUR",
@@ -45,10 +45,10 @@ with TestClient(app) as c:
     for geheim in ("4711", "+4915112345678", "015112345678", "ABCDEF1234567890XYZ", "43211234", "98765",
                    "geheimes-token-123", "sk-ant-testschluessel-xyz"):
         pruef(f"Diagnose enthält nicht {geheim[:6]}…", geheim not in text)
-    pruef("IBAN gekürzt", "DE93200411440123454800" not in text and "DE93…4800" in text)
+    pruef("IBAN gekürzt", "DE00123412341234123456" not in text and "DE00…3456" in text)
     pruef("Einträge vollständig", d["zeitraum_eintraege"]["anzahl"] == 4 and "bezeichnung" in d["eintraege"]["spalten"])
     pruef("Kategorien und Einstellungen dabei", len(d["kategorien"]) >= 5 and d["einstellungen"]["tr_pin"] == "gesetzt")
-    pruef("Bank ohne PIN", d["banken"][0]["pin"].startswith("gesetzt") and d["banken"][0]["blz"] == "20041144")
+    pruef("Bank ohne PIN", d["banken"][0]["pin"].startswith("gesetzt") and d["banken"][0]["blz"] == "12341234")
     pruef("Geräte-Einstellungen dabei", d["app"]["speicher"]["ausgaben_wk_fix"] == ["miete"])
     pruef("Protokoll dabei", isinstance(d["protokoll"], list))
     d2 = json.loads(c.post("/api/diagnose", headers=H, json={"notizen": False}).text)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.78.0
+
+- Umsätze abrufen sieht jetzt überall gleich aus: ein Fenster mit einem Kasten je Bank, egal ob du die Seite herunterziehst oder bei einer Bank bzw. Trade Republic auf „Jetzt abrufen“ tippst
+- TAN-Eingabe und Freigabe in der App laufen direkt in diesem Fenster, auch beim Herunterziehen
+- „Im Hintergrund weiter“ schließt das Fenster, ohne den Abruf abzubrechen. Am Ende kommt eine gemeinsame Meldung statt einer je Bank
+
 ## 1.77.0
 
 - Behoben: Nach dem Tippen konnte die untere Leiste auf dem iPhone beim Scrollen mitten in den Bildschirm wandern. Das ist ein Fehler in iOS 26, die App gleicht ihn jetzt aus

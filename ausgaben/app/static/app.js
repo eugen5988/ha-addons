@@ -4341,14 +4341,10 @@ async function trAnsicht() {
   $("#zurueck").onclick = kontenAnsicht;
   abrufBlockKlicks();
   $("#bk-konto")?.addEventListener("click", () => kontoBearbeiten(konto, trAnsicht, true));
-  const abruf = async (voll) => {
-    toast("Rufe Trade Republic ab …");
-    try {
-      const r = await api("tr/abrufen" + (voll ? "?voll=true" : ""), { method: "POST" });
-      toast(["login_noetig", "fehler"].includes(r.status.zustand) ? r.status.letzte_meldung : `${r.neu} neue Umsätze`);
-      await metaLaden(); trAnsicht();
-    } catch (err) { toast(err.message); }
-  };
+  const abruf = (voll) => abrufBlatt({ tr: t, danach: trAnsicht, starten: async () => {
+    const r = await api("tr/abrufen" + (voll ? "?voll=true" : ""), { method: "POST" });
+    return { tr: { neu: r.neu, zustand: r.status.zustand, meldung: r.status.letzte_meldung } };
+  } });
   $("#tr-abruf").onclick = () => abruf(false);
   $("#tr-voll").onclick = () => abruf(true);
   $("#tr-login").onclick = () => trAnmelden("", () => trAnsicht());
@@ -4996,6 +4992,8 @@ function auftragStarten(id, body, danach, pinGespeichert = true) {
     $("#ap-ok").onclick = () => { if ($("#ap-pin").value) auftragStarten(id, { ...body, pin: $("#ap-pin").value }, danach, true); };
     return;
   }
+  const bank = body.art === "abruf" && S.banken?.banken.find((b) => b.id === id);
+  if (bank) { abrufBlatt({ banken: [bank], starten: () => api(`banken/${id}/auftrag`, { method: "POST", body }), danach }); return; }
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><span style="width:60px"></span><h3>Bank</h3><span style="width:60px"></span></div><div id="auftrag"><div class="leer">Starte …</div></div>`);
   let laeuft = true, tanAngezeigt = null, tanGesendet = null; // Nummern der TAN-Abfrage (tan_nr)
   const zeigen = (j) => {
@@ -5354,29 +5352,165 @@ async function allesAktualisieren() {
     const t = await verbindungTesten(S.offline ? 2500 : 4000);
     if (!t.ok && t.status !== 401) { offlineMelden(null); toast(OFFLINE_ABRUF); return; }
     onlineMelden();
-    const r = await api("aktualisieren", { method: "POST", zeitlimit: 60000 });
-    const teile = [];
-    if (r.tr) teile.push(["login_noetig", "fehler"].includes(r.tr.zustand) ? `Trade Republic: ${r.tr.meldung || "Anmeldung nötig"}`
-      : r.tr.zustand === "laeuft" ? r.tr.meldung : `Trade Republic: ${r.tr.neu ? r.tr.neu + " neu" : "nichts Neues"}`);
-    if (r.banken.length) teile.push(`${r.banken.map((b) => b.name).join(", ")} ${r.banken.length === 1 ? "wird" : "werden"} abgerufen`);
-    if (!r.tr && !r.banken.length && !r.bondora) teile.push("Keine Bank mit gespeicherter PIN eingerichtet");
-    const trLogin = r.tr?.zustand === "login_noetig";
-    if (trLogin) teile[0] = "Trade Republic: Anmeldung abgelaufen, melde neu an";
-    toast(teile.join(" · ") || "Aktualisiert");
-    try { await metaLaden(); neuZeichnen(); } catch (_) { /* egal */ }
-    if (r.banken.length) bankenBeobachten(r.banken.map((b) => b.id));
-    // Sitzung abgelaufen: gleich neu anmelden (gespeicherte PIN, Bestätigung in der TR-App), danach Abruf verfolgen
-    if (trLogin) {
-      const vorher = (await api("tr").catch(() => ({}))).letzter_abruf;
-      trAnmelden("", null);
-      trBeobachten(vorher);
-    }
+    const [d, tr] = await Promise.all([api("banken"), api("tr")]);
+    const banken = d.produkt_id ? d.banken.filter((b) => b.aktiv && b.pin_gespeichert) : [];
+    const starten = () => api("aktualisieren", { method: "POST", zeitlimit: 60000 });
+    if (banken.length || tr.eingerichtet) { abrufBlatt({ banken, tr: tr.eingerichtet ? tr : null, starten }); return; }
+    const r = await starten(); // höchstens Bondora
+    toast(r.bondora ? "Aktualisiert" : "Keine Bank mit gespeicherter PIN eingerichtet");
+    await metaLaden(); neuZeichnen();
   } catch (err) {
     toast(err.offline ? OFFLINE_ABRUF : err.message);
   } finally {
     aktualisiertGerade = false;
   }
 }
+// Ein Fenster für jeden Umsatzabruf (Herunterziehen, „Jetzt abrufen“ bei Bank und Trade Republic): je Quelle ein Kasten mit Stand,
+// TAN-Feld oder Freigabe-Hinweis. Zu heißt nicht abgebrochen: Es läuft weiter und meldet sich mit einer kurzen Meldung.
+// `starten` stößt den Abruf an; das Ergebnis der Banken kommt aus /api/banken, das von Trade Republic aus der Antwort.
+function abrufBlatt({ banken = [], tr = null, starten, danach = null }) {
+  const nrBlatt = ++abrufBlatt.nr;
+  const aktiv = (j) => j && ["laeuft", "tan_noetig"].includes(j.zustand);
+  const quellen = [
+    ...(tr ? [{ key: "tr", name: "Trade Republic", art: "laeuft", text: "Wird abgerufen …" }] : []),
+    // alt: ein früherer, fertiger Auftrag zählt nicht als Ergebnis
+    ...banken.map((b) => ({ key: b.id, name: b.name, art: "laeuft", text: "Verbinde mit der Bank …", alt: aktiv(b.job) ? null : b.job?.gestartet || null })),
+  ];
+  const qTr = quellen.find((q) => q.key === "tr");
+  const fertig = (q) => q.art === "ok" || q.art === "fehler";
+  const offen = () => $("#abruf-blatt")?.dataset.nr === String(nrBlatt) && !$("#sheet").hidden;
+  const kurz = (q) => (q.art === "fehler" ? "Fehler" : q.neu ? `${q.neu} neu` : "Nichts Neues");
+
+  const zeichnen = (q) => {
+    if (!offen()) return;
+    const el = $(`#abruf-blatt [data-q="${q.key}"]`);
+    const bild = JSON.stringify([q.art, q.text, q.neu, q.tan?.nr, q.knopf?.text]);
+    if (el.dataset.bild === bild) return; // sonst ginge beim Tippen der TAN der Text verloren
+    el.dataset.bild = bild;
+    el.className = `hinweis abruf ${q.art === "ok" ? "ok" : q.art === "fehler" ? "" : "wartet"}`;
+    el.innerHTML = `<div class="abruf-kopf"><b>${esc(q.name)}</b><span class="abruf-stand">${fertig(q) ? kurz(q) : q.art === "laeuft" ? '<i class="abruf-kreis" aria-label="läuft"></i>' : q.art === "app" ? "📲" : "TAN"}</span></div>
+      ${q.tan ? `${q.tan.nr > 1 ? '<p style="font-weight:600">Die Bank verlangt eine weitere, neue TAN.</p>' : ""}<p>${esc(q.tan.text)}</p>${q.tan.bild ? `<img src="${q.tan.bild}" alt="TAN-Grafik" class="abruf-tanbild">` : ""}
+        <label class="feld"><span>TAN</span><input data-tan inputmode="numeric" autocomplete="one-time-code"></label>
+        <div class="knopfreihe"><button class="knopf" data-senden>Senden</button><button class="knopf zweit" data-stop>Abbrechen</button></div>`
+      : q.text ? `<p>${esc(q.text)}</p>` : ""}
+      ${q.knopf ? `<div class="knopfreihe">${q.knopf.href ? `<a class="knopf" data-knopf href="${q.knopf.href}">${esc(q.knopf.text)}</a>` : `<button class="knopf" data-knopf>${esc(q.knopf.text)}</button>`}</div>` : ""}`;
+    $("[data-knopf]", el)?.addEventListener("click", () => q.knopf.fn());
+    if (q.tan) {
+      const nr = q.tan.nr;
+      $("[data-senden]", el).onclick = async () => {
+        const tan = $("[data-tan]", el).value.trim();
+        if (!tan) { $("[data-tan]", el).focus(); return; }
+        q.gesendet = nr;
+        setzen(q, { art: "laeuft", text: "TAN gesendet, warte auf die Bank …" });
+        try { await api(`banken/${q.key}/tan`, { method: "POST", body: { tan } }); }
+        catch (err) { q.gesendet = null; toast(err.message); } // nicht angekommen: Feld kommt mit der nächsten Abfrage wieder
+      };
+      $("[data-stop]", el).onclick = () => api(`banken/${q.key}/tan`, { method: "POST", body: { abbrechen: true } }).catch((err) => toast(err.message));
+    }
+  };
+  const knopfZeigen = () => {
+    if (!offen()) return;
+    const alle = quellen.every(fertig), k = $("#abruf-zu");
+    k.textContent = alle ? "Fertig" : "Im Hintergrund weiter";
+    k.classList.toggle("zweit", !alle);
+  };
+  function setzen(q, werte) {
+    const vorher = q.art;
+    delete q.tan; delete q.knopf; delete q.neu;
+    Object.assign(q, werte);
+    zeichnen(q); knopfZeigen();
+    if (offen() || nrBlatt !== abrufBlatt.nr) return;
+    // Fenster zu: nur melden, was wichtig ist
+    if (q.art !== vorher && (q.art === "tan" || q.art === "app")) {
+      toast(q.art === "app" ? `${q.name}: bitte in der App freigeben` : `${q.name} braucht eine TAN`, { label: "Öffnen", fn: oeffnen });
+    } else if (fertig(q) && quellen.every(fertig)) {
+      const text = quellen.map((x) => `${x.name}: ${x.art === "fehler" ? x.text : x.neu ? `${x.neu} neu` : "nichts Neues"}`).join(" · ");
+      toast(text, quellen.some((x) => x.art === "fehler") ? { label: "Öffnen", fn: oeffnen } : null);
+    }
+  }
+  function oeffnen() {
+    sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><span style="width:60px"></span><h3>Umsätze abrufen</h3><span style="width:60px"></span></div>
+      <div id="abruf-blatt" data-nr="${nrBlatt}">${quellen.map((q) => `<div data-q="${q.key}"></div>`).join("")}</div>
+      <div class="knopfreihe"><button class="knopf" id="abruf-zu"></button></div>`);
+    quellen.forEach(zeichnen); knopfZeigen();
+    $("#abruf-zu").onclick = () => { sheetSchliessen(); if (quellen.every(fertig)) danach?.(); };
+  }
+  // Neues sofort in der Ansicht dahinter zeigen
+  const uebernehmen = async (q) => {
+    const vorher = JSON.stringify(S.meta.kontostand);
+    try { await metaLaden(); if (q.neu || JSON.stringify(S.meta.kontostand) !== vorher) neuZeichnen(); } catch (_) { /* egal */ }
+  };
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const bis = Date.now() + 12 * 60000;
+
+  const trErgebnis = (neu) => { setzen(qTr, { art: "ok", neu, text: "" }); return uebernehmen(qTr); };
+  const trFehler = (text, knopf) => setzen(qTr, { art: "fehler", text, ...(knopf ? { knopf } : {}) });
+  // Sitzung abgelaufen: gleich neu anmelden (gespeicherte PIN, Bestätigung in der TR-App); danach ruft der Server selbst ab
+  async function trNeuAnmelden() {
+    setzen(qTr, { art: "laeuft", text: "Anmeldung abgelaufen, melde neu an …" });
+    const vorher = (await api("tr").catch(() => tr)).letzter_abruf;
+    let s = await api("tr/login", { method: "POST", body: {} }), gewechselt = false;
+    if (s.zustand === "ok") { // Sitzung galt doch noch
+      const r = await api("tr/abrufen", { method: "POST" });
+      return trAntwort({ neu: r.neu, zustand: r.status.zustand, meldung: r.status.letzte_meldung }, true);
+    }
+    while (Date.now() < bis) {
+      if (["pin_noetig", "code_noetig"].includes(s.zustand)) return trFehler("Trade Republic braucht eine neue Anmeldung.", { text: "Anmelden", fn: () => trAnmelden("", danach || neuZeichnen) });
+      if (s.zustand === "warte") {
+        setzen(qTr, { art: "app", text: "Bitte in der Trade-Republic-App bestätigen, danach hierher zurückkehren.", knopf: { text: "Trade Republic öffnen", href: TR_APP, fn: trAppMerken } });
+        // Hat das Öffnen schon einmal geklappt, wechselt die App selbst – aber nicht mitten in eine TAN-Eingabe
+        if (!gewechselt && trAppGeht()) { gewechselt = true; setTimeout(() => { if (offen() && qTr.art === "app" && !quellen.some((q) => q.tan)) location.href = TR_APP; }, 600); }
+      } else if (s.zustand === "ok") break;
+      else return trFehler(s.meldung || "Anmeldung fehlgeschlagen");
+      await pause(2000);
+      s = await api("tr/login").catch(() => s);
+    }
+    setzen(qTr, { art: "laeuft", text: "Angemeldet, Umsätze werden abgerufen …" });
+    while (Date.now() < bis) {
+      const k = await api("tr").catch(() => null);
+      if (k?.letzter_abruf && k.letzter_abruf !== vorher) return trErgebnis(k.neu_letzter_abruf);
+      await pause(3000);
+    }
+    trFehler("Keine Antwort von Trade Republic");
+  }
+  function trAntwort(r, schonAngemeldet = false) {
+    if (r.zustand === "login_noetig" && !schonAngemeldet) return trNeuAnmelden();
+    if (["login_noetig", "fehler"].includes(r.zustand)) return trFehler(r.meldung || "Anmeldung nötig");
+    if (r.zustand === "laeuft") return setzen(qTr, { art: "ok", text: r.meldung });
+    return trErgebnis(r.neu);
+  }
+  const bankLesen = (q, j) => {
+    if (!j || (!aktiv(j) && j.gestartet === q.alt)) return; // neuer Auftrag noch nicht da
+    q.gesehen = true;
+    if (j.zustand === "tan_noetig" && j.tan_art === "code") {
+      if (q.gesendet !== j.tan_nr) setzen(q, { art: "tan", text: "", tan: { nr: j.tan_nr, text: j.tan_text, bild: j.tan_bild } });
+    } else if (j.zustand === "tan_noetig") setzen(q, { art: "app", text: j.tan_text });
+    else if (j.zustand === "laeuft") setzen(q, { art: "laeuft", text: j.meldung });
+    else if (j.zustand === "fehler") setzen(q, { art: "fehler", text: j.meldung });
+    else {
+      const e = j.ergebnis || {}, aus = [e.umbuchungen && `${e.umbuchungen} ${e.umbuchungen === 1 ? "Umbuchung" : "Umbuchungen"}`, e.gutschriften && `${e.gutschriften} sonstige ${e.gutschriften === 1 ? "Gutschrift" : "Gutschriften"}`].filter(Boolean);
+      setzen(q, { art: "ok", neu: e.neu || 0, text: [e.einnahmen ? `Davon ${e.einnahmen} ${e.einnahmen === 1 ? "Einnahme" : "Einnahmen"}.` : "", aus.length ? `${aus.join(" und ")} ausgelassen.` : ""].filter(Boolean).join(" ") });
+      uebernehmen(q);
+    }
+  };
+
+  oeffnen();
+  starten().then((r) => (qTr && r?.tr ? trAntwort(r.tr) : null)).catch((err) => {
+    if (qTr && !fertig(qTr)) trFehler(err.message);
+    for (const q of quellen) if (q !== qTr && !q.gesehen) setzen(q, { art: "fehler", text: err.message });
+  });
+  (async () => {
+    const bankQuellen = quellen.filter((q) => q !== qTr);
+    while (bankQuellen.some((q) => !fertig(q)) && Date.now() < bis) {
+      await pause(offen() ? 1500 : 3000);
+      let liste;
+      try { liste = (await api("banken")).banken; } catch (_) { continue; }
+      for (const q of bankQuellen) if (!fertig(q)) bankLesen(q, liste.find((b) => b.id === q.key)?.job);
+    }
+    for (const q of bankQuellen) if (!fertig(q)) setzen(q, { art: "fehler", text: "Keine Antwort von der Bank" });
+  })();
+}
+abrufBlatt.nr = 0;
 // Trade-Republic-App öffnen (eigenes URL-Schema der App). Ob es klappt, merkt sich die App am Wechsel in den Hintergrund.
 const TR_APP = "traderepublic://";
 function trAppGeht() { try { return localStorage.getItem("tr_app_oeffnen") === "1"; } catch (_) { return false; } }
@@ -5384,43 +5518,6 @@ function trAppMerken() {
   const weg = () => { if (document.hidden) { try { localStorage.setItem("tr_app_oeffnen", "1"); } catch (_) { /* egal */ } } };
   document.addEventListener("visibilitychange", weg, { once: true });
   setTimeout(() => document.removeEventListener("visibilitychange", weg), 2500);
-}
-// Nach einer Neuanmeldung ruft der Server Trade Republic von selbst ab; hier auf das Ergebnis warten.
-async function trBeobachten(vorher, bis = Date.now() + 5 * 60000) {
-  while (Date.now() < bis) {
-    await new Promise((res) => setTimeout(res, 3000));
-    let k;
-    try { k = await api("tr"); } catch (_) { continue; }
-    if (k.login?.zustand === "fehler" || k.login?.zustand === "pin_noetig" && $("#sheet").hidden) return;
-    if (k.letzter_abruf && k.letzter_abruf !== vorher) {
-      toast(`Trade Republic: ${k.neu_letzter_abruf ? k.neu_letzter_abruf + " neu" : "nichts Neues"}`);
-      try { await metaLaden(); neuZeichnen(); } catch (_) { /* egal */ }
-      return;
-    }
-  }
-}
-// Hintergrund-Abrufe der Banken verfolgen und melden, wenn fertig oder eine Freigabe nötig ist.
-async function bankenBeobachten(ids, bis = Date.now() + 6 * 60000) {
-  const gemeldet = new Set();
-  while (ids.length && Date.now() < bis) {
-    await new Promise((res) => setTimeout(res, 3000));
-    let banken;
-    try { banken = (await api("banken")).banken; } catch (_) { continue; }
-    for (const b of banken.filter((x) => ids.includes(x.id))) {
-      const j = b.job || {};
-      if (j.zustand === "tan_noetig" && !gemeldet.has(b.id)) {
-        gemeldet.add(b.id);
-        toast(j.tan_art === "app" ? `${b.name}: bitte in der Banking-App freigeben` : `${b.name} braucht eine TAN`,
-          j.tan_art === "app" ? null : { label: "Öffnen", fn: () => { S.tab = "mehr"; bankDetail(b.id); } });
-      } else if (j.zustand === "fertig" || j.zustand === "fehler") {
-        ids = ids.filter((i) => i !== b.id);
-        if (j.zustand === "fehler") toast(`${b.name}: ${j.meldung}`);
-        else toast(`${b.name}: ${j.ergebnis?.neu ? j.ergebnis.neu + " neue Umsätze" : "nichts Neues"}`);
-        const vorher = JSON.stringify(S.meta.kontostand);
-        try { await metaLaden(); if (j.ergebnis?.neu || JSON.stringify(S.meta.kontostand) !== vorher) neuZeichnen(); } catch (_) { /* egal */ }
-      }
-    }
-  }
 }
 ziehenAktivieren();
 

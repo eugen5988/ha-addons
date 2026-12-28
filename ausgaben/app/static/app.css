@@ -163,6 +163,17 @@ button { cursor: pointer; }
 .hinweis > * { min-width: 0; }
 .hinweis b { color: var(--pruefen); }
 .hinweis.ok { background: var(--akzent-zart); }
+/* Fenster „Umsätze abrufen“: ein Kasten je Bank */
+.hinweis.abruf { display: block; margin: 0 0 10px; }
+.hinweis.abruf.wartet { background: var(--flaeche-2); }
+.hinweis.abruf:is(.ok, .wartet) b { color: var(--tinte); }
+.hinweis.abruf p { margin: 4px 0 0; font-size: 14.5px; line-height: 1.4; }
+.hinweis.abruf .feld { margin: 12px 0 0; }
+.hinweis.abruf .knopfreihe { margin: 12px 0 2px; }
+.abruf-kopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 22px; }
+.abruf-stand { flex: none; }
+.abruf-kreis { display: block; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--leise); border-right-color: transparent; animation: drehen .9s linear infinite; }
+.abruf-tanbild { display: block; width: 100%; max-width: 240px; margin: 12px auto 0; background: #fff; padding: 8px; border-radius: 10px; }
 .leer { text-align: center; color: var(--leise); padding: 34px 16px; }
 .leer button { margin-top: 12px; }
 

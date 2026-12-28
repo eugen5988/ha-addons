@@ -1202,7 +1202,7 @@ def tr_login_status():
 
 @app.post("/api/ki/test")
 def ki_test(d: dict = Body(default={})):
-    beispiel = d.get("haendler") or "BACKSTUBE SIMON GMBH 0815"
+    beispiel = d.get("haendler") or "BACKSTUBE SONNE GMBH 0815"
     e = [{"haendler_roh": beispiel, "betrag": 4.2, "waehrung": "EUR", "datum": date.today().isoformat()}]
     if not optionen().get("anthropic_api_key"):
         raise HTTPException(422, "Kein API-Key in den Add-on-Optionen")
