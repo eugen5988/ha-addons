@@ -2452,6 +2452,7 @@ async function mehrAnsicht() {
     <div class="mehr-liste">
       <button id="m-design"><span class="ic">🎨</span>Design<span class="rechts">${esc(LAYOUTS[S.design.layout].name)} · ${esc(MODI.find(([x]) => x === S.design.modus)[1])}${farbpunkte(S.design.id)}</span></button>
       <button id="m-offline"><span class="ic">📶</span>Offline &amp; HTTPS<span class="rechts">${location.protocol === "https:" && navigator.serviceWorker?.controller ? "aktiv" : "einrichten"}</span></button>
+      ${sperreMoeglich() ? `<button id="m-sperre"><span class="ic">🔒</span>App-Sperre<span class="rechts">${sperre() ? (sperre().face ? "PIN und Face ID" : "PIN") : "aus"}</span></button>` : ""}
       <button id="m-start"><span class="ic">🏠</span>Startseite<span class="rechts">${esc(STARTSEITEN[S.meta.darstellung.startseite] || "Übersicht")}</span></button>
     </div>
     <div class="abschnitt">Verwaltung</div>
@@ -2475,6 +2476,7 @@ async function mehrAnsicht() {
   $("#m-reset").onclick = zuruecksetzenSheet;
   $("#m-design").onclick = designAnsicht;
   $("#m-start").onclick = startseiteSheet;
+  $("#m-sperre")?.addEventListener("click", sperreAnsicht);
   $("#m-offline").onclick = offlineAnsicht;
   $("#m-pruefen").onclick = pruefenAnsicht;
   $("#m-offen").onclick = offeneAnzeigen;
@@ -2512,7 +2514,7 @@ function diagnoseAnsicht() {
     const ls = {};
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (!k.startsWith("ausgaben_") || k === "ausgaben_token" || k === META_KEY) continue; // Token nie mitgeben
+      if (!k.startsWith("ausgaben_") || k === "ausgaben_token" || k === META_KEY || k.startsWith("ausgaben_sperre")) continue; // Token und PIN-Wert nie mitgeben
       const v = localStorage.getItem(k);
       try { ls[k] = JSON.parse(v); } catch (_) { ls[k] = v; }
     }
@@ -5835,4 +5837,176 @@ document.addEventListener("visibilitychange", async () => {
   if ($("#sheet").hidden && S.meta) { await metaLaden(); neuZeichnen(); }
   else offlineBestandAuffrischen();
 });
+// ---------------------------------------------------------------- App-Sperre (PIN, Face ID)
+// Nur iPhone/iPad, je Gerät (localStorage „ausgaben_sperre“). Schützt vor fremden Blicken auf ein entsperrtes Gerät; sie ersetzt nicht den
+// Zugriffs-Token und verschlüsselt den Offline-Speicher nicht. PIN nur als PBKDF2-Wert. Face ID = Passkey ohne Server (WebAuthn);
+// das erlaubt der Browser nur bei Adressen mit Namen, nie bei IP-Adressen.
+const SPERRE_KEY = "ausgaben_sperre", SPERRE_ZEIT = "ausgaben_sperre_zeit";
+const SPERRE_NACH = [[0, "Sofort"], [60, "Nach 1 Minute"], [300, "Nach 5 Minuten"], [900, "Nach 15 Minuten"]];
+const PIN_LAENGE = 4;
+const sperreMoeglich = () => IST_IOS && window === window.top && !location.pathname.includes("hassio_ingress");
+function sperre() { try { return sperreMoeglich() ? JSON.parse(localStorage.getItem(SPERRE_KEY) || "null") : null; } catch (_) { return null; } }
+const sperreSichern = (d) => localStorage.setItem(SPERRE_KEY, JSON.stringify(d));
+const b64 = (puffer) => btoa(String.fromCharCode(...new Uint8Array(puffer)));
+const vonB64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
+async function pinWert(pin, salz) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  return b64(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: vonB64(salz), iterations: 250000 }, k, 256));
+}
+const istIpAdresse = () => /^[\d.]+$/.test(location.hostname) || location.hostname.includes(":");
+async function faceIdGeht() {
+  if (!window.isSecureContext || !window.PublicKeyCredential || istIpAdresse()) return false;
+  try { return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch (_) { return false; }
+}
+const zufall = (n) => crypto.getRandomValues(new Uint8Array(n));
+async function faceIdEinrichten() {
+  const c = await navigator.credentials.create({ publicKey: {
+    challenge: zufall(32), rp: { name: "Ausgaben" }, user: { id: zufall(16), name: "App-Sperre", displayName: "Ausgaben App-Sperre" },
+    pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }], timeout: 60000, attestation: "none",
+    authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" } } });
+  return b64(c.rawId);
+}
+async function faceIdPruefen(id) {
+  const c = await navigator.credentials.get({ publicKey: { challenge: zufall(32), timeout: 60000, userVerification: "required",
+    allowCredentials: [{ type: "public-key", id: vonB64(id), transports: ["internal"] }] } });
+  return b64(c.rawId) === id && !!(new Uint8Array(c.response.authenticatorData)[32] & 4); // Bit „Person geprüft“
+}
+
+// Ziffernblock im Vollbild. `pruefen(pin)` liefert "" (richtig) oder den Text für die nächste Eingabe.
+function pinFeld({ titel, text = "", pruefen, face = null, unten = null, abbrechen = null }) {
+  let el = $("#sperre");
+  if (!el) { el = document.createElement("div"); el.id = "sperre"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); document.body.appendChild(el); }
+  [...document.body.children].forEach((x) => { if (x !== el) x.inert = true; }); // dahinter ist nichts bedienbar
+  el.className = "";
+  el.innerHTML = `<div class="sp-mitte"><div class="sp-schloss" aria-hidden="true"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.6"/><path d="M8 10.5V7.6a4 4 0 0 1 8 0v2.9"/></svg></div>
+      <h2>${esc(titel)}</h2><p class="leise" id="sp-text" role="status">${esc(text)}</p>
+      <div class="sp-punkte" aria-hidden="true">${"<i></i>".repeat(PIN_LAENGE)}</div>
+      <div class="sp-tasten">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-z="${n}">${n}</button>`).join("")}
+        ${face ? '<button class="sp-leer" id="sp-face" aria-label="Face ID bzw. Touch ID"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9.5v1M15 9.5v1M12 9.5v3.2h-.8M9.2 15.3c1.6 1.3 4 1.3 5.6 0"/></svg></button>' : "<span></span>"}
+        <button data-z="0">0</button><button class="sp-leer" id="sp-weg" aria-label="Letzte Ziffer löschen">⌫</button></div>
+      ${abbrechen ? '<button class="sp-link" id="sp-ab">Abbrechen</button>' : unten ? `<button class="sp-link" id="sp-unten">${esc(unten.text)}</button>` : ""}</div>`;
+  let pin = "", beschaeftigt = false;
+  const punkte = () => $$(".sp-punkte i", el).forEach((x, i) => x.classList.toggle("voll", i < pin.length));
+  const meldung = (t, falsch = false) => {
+    $("#sp-text").textContent = t;
+    if (falsch) { const p = $(".sp-punkte", el); p.classList.remove("falsch"); void p.offsetWidth; p.classList.add("falsch"); }
+  };
+  $$("[data-z]", el).forEach((b) => (b.onclick = async () => {
+    if (beschaeftigt || pin.length >= PIN_LAENGE) return;
+    pin += b.dataset.z; punkte();
+    if (pin.length < PIN_LAENGE) return;
+    beschaeftigt = true;
+    const antwort = await pruefen(pin);
+    pin = ""; beschaeftigt = false;
+    if (!el.isConnected || !$(".sp-punkte", el)) return;
+    punkte();
+    if (antwort) meldung(antwort, true);
+  }));
+  $("#sp-weg").onclick = () => { pin = pin.slice(0, -1); punkte(); };
+  if (face) $("#sp-face").onclick = face;
+  if (abbrechen) $("#sp-ab").onclick = abbrechen; else if (unten) $("#sp-unten").onclick = unten.fn;
+}
+function pinFeldZu() {
+  $("#sperre")?.remove();
+  [...document.body.children].forEach((x) => { x.inert = false; });
+}
+
+let gesperrt = false;
+function sperreZeigen() {
+  const d = sperre();
+  if (!d || gesperrt) return;
+  gesperrt = true;
+  document.activeElement?.blur?.();
+  const auf = () => { gesperrt = false; sperreSichern({ ...sperre(), falsch: 0, bis: 0 }); pinFeldZu(); };
+  let laeuft = false;
+  const face = async () => {
+    if (laeuft) return;
+    laeuft = true;
+    try { if (await faceIdPruefen(d.face) && gesperrt) auf(); } catch (_) { /* abgebrochen: PIN geht immer */ } finally { laeuft = false; }
+  };
+  const mitFace = d.face && !istIpAdresse();
+  pinFeld({ titel: "Ausgaben ist gesperrt", text: "PIN eingeben", face: mitFace ? face : null,
+    unten: { text: "PIN vergessen?", fn: () => { if (confirm("Ohne PIN hilft nur neu anmelden: Die App vergisst auf diesem Gerät den Zugriffs-Token und die gespeicherten Daten. Du brauchst dann den Token aus den Add-on-Optionen. Auf dem Server bleibt alles erhalten.")) geraetAbmelden(); } },
+    pruefen: async (pin) => {
+      const a = sperre(), jetzt = Date.now();
+      if (!a) { gesperrt = false; pinFeldZu(); return ""; }
+      const minuten = (ms) => { const m = Math.ceil(ms / 60000); return `${m} ${m === 1 ? "Minute" : "Minuten"}`; };
+      if (a.bis > jetzt) return `Zu viele Versuche, bitte ${minuten(a.bis - jetzt)} warten`;
+      if (await pinWert(pin, a.salz) === a.wert) { auf(); return ""; }
+      const falsch = (a.falsch || 0) + 1;
+      if (falsch >= 10) { await geraetAbmelden(); return ""; }
+      const warte = falsch >= 8 ? 15 * 60000 : falsch >= 5 ? 60000 : 0;
+      sperreSichern({ ...a, falsch, bis: warte ? Date.now() + warte : 0 });
+      return warte ? `Falsche PIN. Bitte ${minuten(warte)} warten` : falsch >= 3 ? `Falsche PIN, noch ${10 - falsch} Versuche` : "Falsche PIN";
+    } });
+  if (mitFace && document.visibilityState === "visible") setTimeout(face, 250);
+}
+// Token, zwischengespeicherte Daten und Sperre von diesem Gerät entfernen. Noch nicht gesendete Offline-Einträge bleiben.
+async function geraetAbmelden() {
+  for (const k of ["ausgaben_token", META_KEY, SPERRE_KEY, SPERRE_ZEIT]) localStorage.removeItem(k);
+  try { for (const k of await caches.keys()) if (!k.startsWith("shell-")) await caches.delete(k); } catch (_) { /* egal */ }
+  location.reload();
+}
+// Beim Wechsel in eine andere App sofort abdecken, damit auch die Vorschau im App-Umschalter nichts zeigt
+function sperreAbdecken(an) {
+  let el = $("#sperre-decke");
+  if (an && !el) { el = document.createElement("div"); el.id = "sperre-decke"; document.body.appendChild(el); }
+  else if (!an) el?.remove();
+}
+const sperreFaellig = (d) => { const t = +localStorage.getItem(SPERRE_ZEIT) || 0; return !t || Date.now() < t || Date.now() - t >= d.nach * 1000; };
+document.addEventListener("visibilitychange", () => {
+  const d = sperre();
+  if (document.visibilityState === "hidden") {
+    if (!d) return;
+    if (!gesperrt) { try { localStorage.setItem(SPERRE_ZEIT, String(Date.now())); } catch (_) { /* egal */ } }
+    sperreAbdecken(true);
+  } else {
+    if (d && !gesperrt && sperreFaellig(d)) sperreZeigen();
+    sperreAbdecken(false);
+  }
+});
+
+const pinNeu = () => new Promise((fertig) => {
+  let erste = null;
+  const ende = (w) => { pinFeldZu(); fertig(w); };
+  const eins = (text) => pinFeld({ titel: "Neue PIN", text, abbrechen: () => ende(null), pruefen: async (pin) => { erste = pin; setTimeout(zwei, 0); return ""; } });
+  const zwei = () => pinFeld({ titel: "PIN wiederholen", text: "Zur Sicherheit noch einmal", abbrechen: () => ende(null), pruefen: async (pin) => {
+    if (pin !== erste) { setTimeout(() => eins("Die beiden PINs waren verschieden. Bitte neu wählen."), 0); return ""; }
+    const salz = b64(zufall(16));
+    ende({ salz, wert: await pinWert(pin, salz) });
+    return "";
+  } });
+  eins(`${PIN_LAENGE} Ziffern, nicht die PIN deiner Bank`);
+});
+async function sperreAnsicht() {
+  const d = sperre(), face = await faceIdGeht(), sicher = window.isSecureContext;
+  unterseite("App-Sperre", `
+    <div style="margin-top:6px">${checkZeile("sp-an", !!d, "<b>App sperren</b> – beim Öffnen PIN verlangen, nur auf diesem Gerät")}</div>
+    ${!sicher ? '<div class="hinweis"><span>Die Sperre braucht die sichere Adresse mit https (Mehr → Offline &amp; HTTPS).</span></div>' : ""}
+    ${d ? `<div class="abschnitt">Sperren</div><div class="mehr-liste">${SPERRE_NACH.map(([s, t]) => `<button data-nach="${s}">${t}<span class="rechts wahl">${s === d.nach ? "✓" : ""}</span></button>`).join("")}</div>
+      <p class="leise" style="font-size:13px;margin:8px 4px 0">Gilt, wenn du die App verlässt und wiederkommst.</p>
+      ${face || d.face ? `<div style="margin-top:14px">${checkZeile("sp-faceid", !!d.face, "<b>Face ID bzw. Touch ID</b> – die PIN bleibt als Ersatz")}</div>` : ""}
+      <div class="knopfreihe"><button class="knopf zweit" id="sp-aendern">PIN ändern</button></div>` : ""}
+    ${sicher && !face ? `<div class="abschnitt">Face ID</div><p class="leise" style="font-size:14px;margin:4px">${istIpAdresse()
+      ? "Face ID ist hier nicht möglich: Apple erlaubt sie Web-Apps nur, wenn die Adresse ein Name ist. Diese App ist über eine IP-Adresse geöffnet. Die PIN funktioniert trotzdem."
+      : "Dieses Gerät bietet der App keine Face ID oder Touch ID an."}</p>` : ""}
+    <p class="leise" style="font-size:13px;margin:16px 4px">Die Sperre schützt vor Blicken, wenn jemand dein entsperrtes Gerät in der Hand hat. PIN vergessen oder zehnmal falsch: Die App meldet sich auf diesem Gerät ab und braucht wieder den Zugriffs-Token.</p>`);
+  S.unterseiteAktiv = sperreAnsicht;
+  $("#sp-an").disabled = !sicher;
+  $("#sp-an").onchange = async (ev) => {
+    if (!ev.target.checked) { localStorage.removeItem(SPERRE_KEY); localStorage.removeItem(SPERRE_ZEIT); toast("App-Sperre aus"); sperreAnsicht(); return; }
+    const neu = await pinNeu();
+    if (neu) { sperreSichern({ ...neu, nach: 60, face: null, falsch: 0, bis: 0 }); toast("App-Sperre an"); }
+    sperreAnsicht();
+  };
+  $$("[data-nach]").forEach((b) => (b.onclick = () => { sperreSichern({ ...sperre(), nach: +b.dataset.nach }); sperreAnsicht(); }));
+  $("#sp-aendern")?.addEventListener("click", async () => { const neu = await pinNeu(); if (neu) { sperreSichern({ ...sperre(), ...neu }); toast("PIN geändert"); } });
+  $("#sp-faceid")?.addEventListener("change", async (ev) => {
+    if (!ev.target.checked) { sperreSichern({ ...sperre(), face: null }); return; }
+    try { const id = await faceIdEinrichten(); sperreSichern({ ...sperre(), face: id }); toast("Face ID ist eingerichtet"); }
+    catch (err) { ev.target.checked = false; toast(err.name === "NotAllowedError" ? "Face ID wurde nicht eingerichtet" : `Face ID geht hier nicht: ${err.message}`); }
+  });
+}
+
+if (sperre() && sperreFaellig(sperre())) sperreZeigen(); // vor dem ersten Laden
 start();

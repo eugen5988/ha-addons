@@ -98,6 +98,13 @@ für alle Einträge des Händlers; frühere behalten ihren Anteil, außer du hak
 3. `http://<HA-Adresse>:8199` in Safari öffnen, Token eingeben, **Teilen → Zum Home-Bildschirm**.
 4. Unterwegs über Tailscale mit freigegebener Subnetz-Route erreichbar.
 
+### App-Sperre
+
+Unter Mehr → App-Sperre (nur auf iPhone und iPad) lässt sich die App mit einer PIN sperren. Die Sperre gilt nur für dieses Gerät und schützt vor
+Blicken, wenn jemand das entsperrte Gerät in der Hand hat. Sie ersetzt weder den Code des iPhones noch den Zugriffs-Token.
+Face ID bzw. Touch ID gibt es zusätzlich, wenn die App über einen Namen geöffnet ist, z. B. `https://homeassistant.local:8443`; bei IP-Adressen
+lässt Apple das nicht zu. PIN vergessen oder zehnmal falsch eingegeben: Die App meldet sich auf dem Gerät ab und verlangt wieder den Token.
+
 ## Offline-Betrieb (HTTPS)
 
 Offline startet die Web-App nur über HTTPS. Das Add-on bringt dafür ein eigenes Zertifikat mit (Port 8443):

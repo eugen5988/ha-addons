@@ -690,9 +690,29 @@ html, body { overflow-x: clip; }
 @keyframes hoert { 50% { background: rgba(217, 58, 47, .14); } }
 @media (prefers-reduced-motion: reduce) { #sprechen.hoert { animation: none; } }
 
+/* ---------- App-Sperre ---------- */
+#sperre, #sperre-decke { position: fixed; inset: 0; z-index: 200; background: var(--grund); }
+#sperre { display: grid; place-items: center; padding: var(--oben) 20px 20px; overflow-y: auto; user-select: none; -webkit-user-select: none; }
+#sperre-decke { z-index: 201; }
+.sp-mitte { width: min(300px, 100%); text-align: center; }
+.sp-schloss { color: var(--akzent); }
+#sperre h2 { font-family: var(--anzeige); font-size: 22px; margin: 10px 0 4px; }
+#sp-text { margin: 0; min-height: 44px; font-size: 15px; }
+.sp-punkte { display: flex; justify-content: center; gap: 20px; margin: 6px 0 30px; }
+.sp-punkte i { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid var(--tinte); }
+.sp-punkte i.voll { background: var(--tinte); }
+.sp-punkte.falsch { animation: wackeln .4s; }
+@keyframes wackeln { 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
+.sp-tasten { display: grid; grid-template-columns: repeat(3, 76px); justify-content: space-between; gap: 14px 0; }
+.sp-tasten button { height: 76px; border: 0; border-radius: 50%; background: var(--flaeche-2); color: var(--tinte); font: inherit; font-size: 30px; display: grid; place-items: center; touch-action: manipulation; }
+.sp-tasten button.sp-leer { background: none; font-size: 24px; }
+.sp-tasten button.gedrueckt { opacity: .5; }
+.sp-link { border: 0; background: none; color: var(--akzent); font: inherit; font-size: 15px; padding: 12px; margin-top: 14px; }
+@media (prefers-reduced-motion: reduce) { .sp-punkte.falsch { animation: none; } }
+
 /* iOS-Fehler nach dem Schließen der Tastatur ausgleichen (siehe versatzAusgleichen in app.js). Neue feste Elemente hier ergänzen.
    „translate“ statt „transform“, damit vorhandene Verschiebungen und Animationen gelten bleiben. */
-html.versetzt :is(.tabs, .auswahl-leiste, #sheet, #sheet-hintergrund, .blatt.abgang, .blatt-hintergrund, #toast, #offline-leiste, #ziehen, #titelleiste, .zurueck-vorschau),
+html.versetzt :is(.tabs, .auswahl-leiste, #sheet, #sheet-hintergrund, .blatt.abgang, .blatt-hintergrund, #toast, #offline-leiste, #ziehen, #titelleiste, .zurueck-vorschau, #sperre, #sperre-decke),
 html.versetzt body::before, html.versetzt body::after { translate: 0 var(--versatz); }
 html.versetzt :is(.kopf:has(> #zurueck), .suche) { top: calc(var(--oben) + var(--versatz)); }
 html.versetzt .nh-leiste { bottom: calc(78px + var(--unten-leiste) - var(--versatz)); }

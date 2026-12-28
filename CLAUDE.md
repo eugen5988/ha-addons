@@ -81,6 +81,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - Übersicht: Balken antippen zeigt darunter `balkenTop` (Top 3); gewählter Balken in `S.balkenOffen`
 - Haushaltsbilanz: stehende Zeitraumzeile `.fv-fest`; Teile immer in `fvMitAnker(() => …)` einsetzen (hält Abschnitt bzw. offene Kategorie über
   `data-anker` an ihrem Platz), nach jedem `await` `fvNr` prüfen; offene Kategorien in `S.fv.offen`
+- App-Sperre am Ende von `app.js` (`sperre()`, `pinFeld`, `sperreZeigen`): nur iOS, nur im Browser (`ausgaben_sperre`, PBKDF2), reiner Sichtschutz; Face ID über
+  WebAuthn ohne Server, geht nie über IP-Adressen. `ausgaben_sperre*` nicht in die Diagnose-Datei
 - Umsatzabruf: immer `abrufBlatt({ banken, tr, starten, danach })` in `app.js` (ein Kasten je Quelle, TAN/Freigabe darin); `toast` nur für kurze Bestätigungen
   oder wenn das Fenster zu ist. `auftragStarten` nur noch für einrichten/nachholen/umsaetze
 - Haushaltsbilanz: Kategorie voller Gutschriften ohne `einnahme=1` → Hinweis mit `alsEinnahme()`; „So lassen“ je Gerät in `ausgaben_gutschrift_bleibt`

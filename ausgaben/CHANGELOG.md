@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.79.0
+
+- Neu auf iPhone und iPad: App-Sperre mit PIN (Mehr → App-Sperre). Standardmäßig aus, gilt nur für das jeweilige Gerät. Einstellbar ist, ob sie sofort oder erst nach 1, 5 oder 15 Minuten greift
+- Face ID bzw. Touch ID als Zusatz, wenn die App über einen Namen statt über eine IP-Adresse geöffnet ist (Vorgabe von Apple)
+- Mit Sperre ist auch die Vorschau im App-Umschalter abgedeckt
+
 ## 1.78.0
 
 - Umsätze abrufen sieht jetzt überall gleich aus: ein Fenster mit einem Kasten je Bank, egal ob du die Seite herunterziehst oder bei einer Bank bzw. Trade Republic auf „Jetzt abrufen“ tippst
