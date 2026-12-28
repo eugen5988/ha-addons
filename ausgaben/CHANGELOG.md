@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.74.1
+
+- Diagramme: Noch einmal auf denselben Balken tippen hebt die Auswahl wieder auf, alle Balken sind dann wieder voll sichtbar
+- Behoben: Ein Tipp genau auf die gestrichelte Durchschnittslinie erreichte den Balken dahinter nicht
+
 ## 1.74.0
 
 - Übersicht: Ein Balken im Diagramm zeigt beim Antippen direkt darunter die drei größten Ausgaben dieses Tages, in der Jahresansicht die des Monats. „Anzeigen“ öffnet weiterhin den ganzen Tag

@@ -204,7 +204,7 @@ button { cursor: pointer; }
 .diagramm .bar.leer { fill: var(--flaeche-2); }
 .diagramm .bar.aktiv { fill: var(--pruefen); }
 .diagramm text { fill: var(--leise); font-size: 11px; font-family: var(--schrift); }
-.diagramm .mittel { stroke: var(--leise); stroke-dasharray: 3 4; stroke-width: 1; }
+.diagramm .mittel { pointer-events: none; stroke: var(--leise); stroke-dasharray: 3 4; stroke-width: 1; }
 .diagramm-info { font-size: 13px; color: var(--leise); min-height: 18px; margin-top: 4px; }
 
 /* ---------- Buttons & Formulare ---------- */
