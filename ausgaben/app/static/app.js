@@ -2469,7 +2469,7 @@ async function mehrAnsicht() {
   $("#m-bericht").onclick = monatsberichtAnsicht;
   $("#m-wk").onclick = wiederkehrendAnsicht;
   $("#m-kontostand").onclick = kontostandAnsicht;
-  $("#m-fv").onclick = fixVariabelAnsicht;
+  $("#m-fv").onclick = () => { S.fv?.offen?.clear(); fixVariabelAnsicht(); };
   $("#m-einnahmen").onclick = einnahmenEinstellungen;
   $("#m-dup").onclick = doppelteAnsicht;
   $("#m-reset").onclick = zuruecksetzenSheet;
@@ -2955,13 +2955,14 @@ function fvInfo(d, ein, oeffnen, zusatz = "") {
 }
 const FV_LEGENDE = (mitEin) => `<span class="leise fv-legende"><span><i class="fv-punkt fix"></i>Fixkosten</span> <span><i class="fv-punkt var"></i>Variable Ausgaben</span><span class="fv-legende-ein" ${mitEin ? "" : "hidden"}> <i class="fv-punkt ein"></i>Einnahmen</span></span>`;
 async function fvJahresvergleich(f) {
+  const nr = fvNr;
   const box = $("#fv-jahre"), jahrEnde = new Date().getFullYear();
   let alle, einJeJahr = new Map();
   // Einnahmen sind Zugabe: ohne sie (z. B. offline) erscheint der Vergleich trotzdem
   const einLaden = api("einnahmen?" + qs({ von: `${jahrEnde - 9}-01-01`, bis: `${jahrEnde}-12-31`, einheit: "jahr" }))
     .then((r) => (einJeJahr = new Map(r.reihe.map((x) => [+x.periode, x.summe])))).catch(() => {});
-  try { [alle] = await Promise.all([zehnJahreLaden(), einLaden]); } catch (err) { if (box) box.querySelector(".leer").textContent = err.message; return; }
-  if (!$("#fv-jahre")) return; // inzwischen weitergeblättert
+  try { [alle] = await Promise.all([zehnJahreLaden(), einLaden]); } catch (err) { if (box) box.innerHTML = `<h2>Jahresvergleich</h2><div class="leer">${esc(err.message)}</div>`; return; }
+  if (nr !== fvNr || !$("#fv-jahre")) return; // inzwischen weitergeblättert
   const ignoriert = wkIgnoriert(), manuell = wkFix(), heute = isoTag(new Date()), diesesJahr = new Date().getFullYear();
   const daten = [];
   for (let y = diesesJahr - 9; y <= diesesJahr; y++) {
@@ -2982,8 +2983,8 @@ async function fvJahresvergleich(f) {
   }
   while (daten.length > 1 && daten[0].fx + daten[0].va + daten[0].ein === 0) daten.shift(); // Jahre vor den ersten Daten weglassen
   const ziel = $("#fv-jahre");
-  ziel.innerHTML = `<h2>Jahresvergleich${FV_LEGENDE(daten.some((d) => d.ein > 0))}</h2>
-    ${fvDiagramm(daten)}<div class="diagramm-info" id="fv-jinfo">Tippe auf ein Jahr für Details</div>`;
+  fvMitAnker(() => { ziel.innerHTML = `<h2>Jahresvergleich${FV_LEGENDE(daten.some((d) => d.ein > 0))}</h2>
+    ${fvDiagramm(daten)}<div class="diagramm-info" id="fv-jinfo">Tippe auf ein Jahr für Details</div>`; });
   $$(".fvbar", ziel).forEach((r) => (r.onclick = () => {
     const d = daten[+r.dataset.i];
     $$(".fvbar", ziel).forEach((x) => x.classList.toggle("gewaehlt", x === r));
@@ -3026,7 +3027,29 @@ function fvDiagramm(daten) {
   if (pfad) svg += `<path class="ein-linie" d="${pfad.trim()}"/>` + punkte.filter(Boolean).map(([x, yy]) => `<circle class="ein-punkt" cx="${x.toFixed(1)}" cy="${yy.toFixed(1)}" r="3"/>`).join("");
   return svg + "</svg>";
 }
+// Beim Blättern in der Haushaltsbilanz an derselben Stelle bleiben: gemerkt wird, wo die aufgeklappte Kategorie bzw. der
+// Abschnitt unter der stehenden Zeitraumzeile lag; nach dem Umbau (auch bei jedem nachgeladenen Teil) liegt er wieder dort.
+let fvNr = 0;
+function fvMitAnker(umbauen, merker = fvAnker()) {
+  umbauen();
+  if (!merker) return;
+  for (const { anker, oben } of merker) {
+    const el = $(`[data-anker="${anker}"]`);
+    if (el) { window.scrollBy(0, el.getBoundingClientRect().top - oben); return; }
+  }
+}
+function fvAnker() {
+  const leiste = $(".fv-fest");
+  if (!leiste || window.scrollY < 40) return null;
+  const rand = leiste.getBoundingClientRect().bottom;
+  const alle = $$("[data-anker]").map((el) => ({ el, anker: el.dataset.anker, oben: el.getBoundingClientRect().top, unten: el.getBoundingClientRect().bottom }));
+  const offen = alle.filter((x) => x.el.open && x.unten > rand + 40 && x.oben < innerHeight - 160);
+  const abschnitte = alle.filter((x) => x.el.tagName !== "DETAILS");
+  const i = abschnitte.findLastIndex((x) => x.oben <= rand + 80);
+  return [...offen, ...abschnitte.slice(Math.max(0, i)), ...abschnitte.slice(0, Math.max(0, i)).reverse()];
+}
 async function fixVariabelAnsicht() {
+  const nr = ++fvNr;
   S.fv = S.fv || { monat: new Date(new Date().getFullYear(), new Date().getMonth(), 1), umlegen: true, einheit: "monat" };
   const f = S.fv;
   const jahr = f.einheit === "jahr";
@@ -3036,12 +3059,20 @@ async function fixVariabelAnsicht() {
   const laufend = bis >= isoTag(new Date());
   const umlegen = !jahr && f.umlegen; // im Jahr zählen die echten Buchungen
   const monateImZeitraum = jahr ? (laufend ? new Date().getMonth() + 1 : 12) : 1;
+  f.offen = f.offen || new Set(); // aufgeklappte Kategorien, bleiben beim Blättern offen
+  // Dieselbe Seite, anderer Zeitraum: der alte Inhalt bleibt blass stehen, bis der neue da ist
+  const alt = SEITEN.aktuell === "Haushaltsbilanz" && f.gezeigt === f.einheit ? $("#fv-inhalt") : null;
+  const wechsel = SEITEN.aktuell === "Haushaltsbilanz" && !!f.gezeigt && f.gezeigt !== f.einheit;
   unterseite("Haushaltsbilanz", `<div class="segment" role="tablist">${["monat", "jahr"].map((e) =>
       `<button data-fe="${e}" class="${f.einheit === e ? "aktiv" : ""}">${e === "monat" ? "Monat" : "Jahr"}</button>`).join("")}</div>
-    <div class="zeitraum"><button class="rund" id="fv-zurueck" aria-label="Zurück">‹</button>
+    <div class="zeitraum fv-fest"><button class="rund" id="fv-zurueck" aria-label="Zurück">‹</button>
       ${zeitLabel(jahr ? f.monat.getFullYear() : `${MONATE[f.monat.getMonth()]} ${f.monat.getFullYear()}`, laufend, HEUTE_NAME[f.einheit])}
       <button class="rund" id="fv-vor" aria-label="Weiter" ${laufend ? "disabled" : ""}>›</button></div>
     <div id="fv-inhalt"><div class="leer">Analysiere die Buchungen …</div></div>`);
+  if (alt) { $("#fv-inhalt").replaceWith(alt); alt.classList.add("fv-laedt"); }
+  $(".fv-fest").style.top = `calc(var(--oben) + ${$(".kopf").offsetHeight - 1}px)`; // direkt unter dem stehenden Kopf
+  if (wechsel) window.scrollTo(0, 0);
+  f.gezeigt = f.einheit;
   S.unterseiteAktiv = fixVariabelAnsicht;
   const navi = (n) => {
     const jetzt = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -3055,6 +3086,7 @@ async function fixVariabelAnsicht() {
   $$("[data-fe]").forEach((b) => (b.onclick = () => { f.einheit = b.dataset.fe; fixVariabelAnsicht(); }));
 
   const alle = await zweiJahreLaden(new Date(Math.min(+bisD, Date.now())));
+  if (nr !== fvNr || !$("#fv-inhalt")) return; // inzwischen weitergeblättert oder andere Seite
   const ignoriert = wkIgnoriert(), manuell = wkFix();
   // Jährliche/halbjährliche Posten kommen in zwei Jahren nur zwei- bis dreimal vor: dann reicht „vermutet“
   const fensterBis = isoTag(new Date(bisD.getFullYear() + 1, bisD.getMonth(), bisD.getDate()));
@@ -3136,7 +3168,7 @@ async function fixVariabelAnsicht() {
   };
   const datum = (t) => ausIso(t).toLocaleDateString("de-DE", { day: "numeric", month: "short" });
   const gruppeHtml = (g, gesamt, zeilen, typ) => `
-    <details class="fv-gruppe">
+    <details class="fv-gruppe" data-anker="${typ}:${g.id}" ${f.offen.has(`${typ}:${g.id}`) ? "open" : ""}>
       <summary class="katzeile">
         <span class="ic" style="${icFarbe(g.k?.farbe || "#9AA3AE")}">${esc(g.k?.icon || "❔")}</span>
         <span><span class="name">${esc(g.k?.name || "Ohne Kategorie")}</span><span class="balken"><i style="width:${gesamt > 0 ? Math.max(1, Math.round(g.summe / gesamt * 100)) : 0}%;background:${g.k?.farbe || "#9AA3AE"}"></i></span></span>
@@ -3162,24 +3194,32 @@ async function fixVariabelAnsicht() {
         <span class="zahl">${geld(eigen(e))}</span></button>`).join(""), "var")).join("");
   const gesamt = fixSumme + varSumme;
   const teil = (n) => (gesamt > 0 ? Math.round(n / gesamt * 100) : 0);
-  $("#fv-inhalt").innerHTML = `
-    <div class="fv-kacheln">
-      ${einnahmeIds() ? '<div class="fv-kachel fv-einkarte" id="fv-einkarte"><div class="leise">Einnahmen</div><div class="fv-wert zahl">…</div></div>' : ""}
+  // nachgeladene Teile zeigen bis dahin blass den alten Stand, sonst springt die Seite
+  const bisher = (id) => { const el = alt && $(id, alt); return el?.innerHTML ? `<div class="fv-laedt">${el.innerHTML}</div>` : ""; };
+  const altEin = bisher("#fv-ein"), altListe = bisher("#fv-ein-liste"), altKarte = bisher("#fv-einkarte"), altJahre = bisher("#fv-jahre");
+  const inhalt = $("#fv-inhalt");
+  fvMitAnker(() => { inhalt.classList.remove("fv-laedt"); inhalt.innerHTML = `
+    <div class="fv-kacheln" data-anker="kacheln">
+      ${einnahmeIds() ? '<div class="fv-kachel fv-einkarte" id="fv-einkarte">' + (altKarte || '<div class="leise">Einnahmen</div><div class="fv-wert zahl">…</div>') + "</div>" : ""}
       <div class="fv-kachel"><div class="leise">Fixkosten</div><div class="fv-wert zahl">${geld(fixSumme)}</div><div class="leise"><span id="fv-anteil-fix">${teil(fixSumme)} %</span>${jahr ? `<br>Ø ${geld(fixSumme / monateImZeitraum)}/Monat` : ""}</div></div>
       <div class="fv-kachel"><div class="leise">Variable Ausgaben</div><div class="fv-wert zahl">${geld(varSumme)}</div><div class="leise"><span id="fv-anteil-var">${teil(varSumme)} %</span>${jahr ? `<br>Ø ${geld(varSumme / monateImZeitraum)}/Monat` : ""}</div></div>
     </div>
-    <div id="fv-ein"></div>
-    <div class="block" id="fv-monate"><h2>${jahr ? "Pro Monat" : "Letzte 12 Monate"}${FV_LEGENDE(false)}</h2>
+    <div id="fv-ein">${altEin}</div>
+    <div class="block" id="fv-monate" data-anker="monate"><h2>${jahr ? "Pro Monat" : "Letzte 12 Monate"}${FV_LEGENDE(false)}</h2>
       <div id="fv-diagramm">${fvDiagramm(diagrammMonate)}</div><div class="diagramm-info" id="fv-info">Tippe auf einen Monat für Details</div></div>
-    ${jahr ? `<div class="block" id="fv-jahre"><h2>Jahresvergleich${FV_LEGENDE(false)}</h2><div class="leer">Lade die letzten Jahre …</div></div>` : ""}
+    ${jahr ? `<div class="block" id="fv-jahre" data-anker="jahre">${altJahre || `<h2>Jahresvergleich${FV_LEGENDE(false)}</h2><div class="leer">Lade die letzten Jahre …</div>`}</div>` : ""}
     <p class="leise" style="font-size:13px;margin:6px 4px">Zusammen ${geld(gesamt)}${laufend ? " bis heute" : ""}${jahr ? `, Ø ${geld(gesamt / monateImZeitraum)} pro Monat${laufend ? ` (${monateImZeitraum} ${monateImZeitraum === 1 ? "Monat" : "Monate"})` : ""}` : umlegen ? ", seltene Fixkosten als Monatsanteil" : ""}.</p>
     ${jahr ? "" : `<div class="mehr-liste">${checkZeile("fv-umlegen", f.umlegen, "Vierteljährliche und jährliche Kosten auf die Monate verteilen")}</div>`}
-    <div id="fv-ein-liste"></div>
-    <div class="abschnitt">Fixkosten</div>
+    <div id="fv-ein-liste">${altListe}</div>
+    <div class="abschnitt" data-anker="s-fix">Fixkosten</div>
     <div class="block fv-block">${fixHtml || `<div class="leer">Keine Fixkosten in diesem ${jahr ? "Jahr" : "Monat"} erkannt.</div>`}</div>
-    <div class="abschnitt">Variable Ausgaben</div>
+    <div class="abschnitt" data-anker="s-var">Variable Ausgaben</div>
     <div class="block fv-block">${varHtml || `<div class="leer">Keine variablen Ausgaben in diesem ${jahr ? "Jahr" : "Monat"}.</div>`}</div>
-    <p class="leise" style="font-size:13px;margin:16px 4px">Einnahmen sind alle Einträge aus Einnahme-Kategorien (Mehr → Kategorien). Fixkosten sind Ausgaben, die regelmäßig mit gleicher Bezeichnung und weitgehend gleichem Betrag kommen (wie unter „Wiederkehrende Ausgaben“), dazu alle Einträge aus Kategorien mit „Immer als Fixkosten zählen“ (Mehr → Kategorien). Tippe auf eine Ausgabe, um sie zu öffnen oder anders zuzuordnen.</p>`;
+    <p class="leise" style="font-size:13px;margin:16px 4px">Einnahmen sind alle Einträge aus Einnahme-Kategorien (Mehr → Kategorien). Fixkosten sind Ausgaben, die regelmäßig mit gleicher Bezeichnung und weitgehend gleichem Betrag kommen (wie unter „Wiederkehrende Ausgaben“), dazu alle Einträge aus Kategorien mit „Immer als Fixkosten zählen“ (Mehr → Kategorien). Tippe auf eine Ausgabe, um sie zu öffnen oder anders zuzuordnen.</p>`; });
+  if (!inhalt.dataset.klappt) {
+    inhalt.dataset.klappt = "1";
+    inhalt.addEventListener("toggle", (ev) => { const a = ev.target.dataset?.anker; if (a && ev.target.isConnected) f.offen[ev.target.open ? "add" : "delete"](a); }, true);
+  }
   if (jahr) fvJahresvergleich(f);
   // Einnahmen als eigener Abschnitt (gruppiert nach Kategorie, wie Fix und Variabel)
   (async () => {
@@ -3192,16 +3232,17 @@ async function fixVariabelAnsicht() {
         liste.push(...r.eintraege); offset += r.eintraege.length;
         if (!r.eintraege.length || offset >= r.anzahl) break;
       }
-    } catch (_) { return; }
+    } catch (_) { liste = null; }
     const el = $("#fv-ein-liste");
-    if (!el) return;
+    if (!el || nr !== fvNr) return;
+    if (!liste) { fvMitAnker(() => { el.innerHTML = ""; }); return; }
     const wert = (e) => -(e.betrag_eur ?? e.betrag);
     liste = liste.filter((e) => wert(e) > 0);
     const gesamtEin = summe(liste, wert);
-    if (!liste.length) { el.innerHTML = ""; return; }
+    if (!liste.length) { fvMitAnker(() => { el.innerHTML = ""; }); return; }
     const zeilen = jahr ? zusammenfassen(liste, wert, (e) => e.kategorie_id) : liste.map((e) => ({ e, kategorie_id: e.kategorie_id, betrag: wert(e) }));
     const gruppen = gruppieren(zeilen, (x) => x.betrag);
-    el.innerHTML = `<div class="abschnitt">Einnahmen<span class="leise" style="float:right;font-weight:600"><span class="gut-text">+${geld(gesamtEin)}</span></span></div>
+    fvMitAnker(() => { el.innerHTML = `<div class="abschnitt" data-anker="s-ein">Einnahmen<span class="leise" style="float:right;font-weight:600"><span class="gut-text">+${geld(gesamtEin)}</span></span></div>
       <div class="block fv-block fv-einnahmen">${gruppen.map((g) => gruppeHtml(g, gesamtEin, g.liste.sort((a, b) => (jahr ? b.betrag - a.betrag : b.e.datum.localeCompare(a.e.datum))).map((x) => jahr ? `
         <button class="fv-zeile" data-einsumme="${esc(x.schluessel)}">
           <span style="min-width:0;flex:1"><span class="fv-name">${esc(x.name)}</span><small class="leise">${x.anzahl}× · Ø ${geld(x.betrag / x.anzahl)}</small></span>
@@ -3209,7 +3250,7 @@ async function fixVariabelAnsicht() {
         <button class="fv-zeile" data-ein="${x.e.id}">
           <span style="min-width:0;flex:1"><span class="fv-name">${esc(x.e.bezeichnung || x.e.haendler_roh || "Ohne Bezeichnung")}</span>
             <small class="leise">${datum(x.e.datum)}${x.e.konto ? " · " + esc(x.e.konto) : ""}</small></span>
-          <span class="zahl gut-text">+${geld(x.betrag)}</span></button>`).join(""), "ein")).join("")}</div>`;
+          <span class="zahl gut-text">+${geld(x.betrag)}</span></button>`).join(""), "ein")).join("")}</div>`; });
     $$("[data-ein]", el).forEach((b) => (b.onclick = () => { const e = liste.find((x) => x.id === +b.dataset.ein); if (e) erfassen(e); }));
     $$("[data-einsumme]", el).forEach((b) => (b.onclick = () => {
       const z = zeilen.find((x) => x.schluessel === b.dataset.einsumme);
@@ -3221,13 +3262,16 @@ async function fixVariabelAnsicht() {
   (async () => {
     let ein;
     const dVon = isoTag(diagrammMonate[0].m), dBis = isoTag(new Date(diagrammMonate[11].m.getFullYear(), diagrammMonate[11].m.getMonth() + 1, 0));
-    try { [ein] = await Promise.all([api("einnahmen?" + qs({ von: dVon < von ? dVon : von, bis: dBis > bis ? dBis : bis }))]); } catch (_) { $("#fv-einkarte")?.remove(); return; }
+    try { [ein] = await Promise.all([api("einnahmen?" + qs({ von: dVon < von ? dVon : von, bis: dBis > bis ? dBis : bis }))]); } catch (_) { if (nr === fvNr) fvMitAnker(() => { $("#fv-einkarte")?.remove(); if ($("#fv-ein")) $("#fv-ein").innerHTML = ""; }); return; }
+    if (nr !== fvNr) return;
     for (const r of ein.reihe) einJeMonat.set(r.periode, r.summe);
     // Einnahmen-Linie ins Diagramm (nur wenn es in den 12 Monaten Einnahmen gab)
     for (const d of diagrammMonate) d.ein = einJeMonat.get(isoTag(d.m).slice(0, 7)) || 0;
     if (diagrammMonate.some((d) => d.ein > 0) && $("#fv-diagramm")) {
-      $("#fv-diagramm").innerHTML = fvDiagramm(diagrammMonate);
-      $("#fv-monate .fv-legende-ein").hidden = false;
+      fvMitAnker(() => {
+        $("#fv-diagramm").innerHTML = fvDiagramm(diagrammMonate);
+        $("#fv-monate .fv-legende-ein").hidden = false;
+      });
       diagrammKlicks();
     }
     const imZeitraum = ein.reihe.filter((r) => r.periode >= von.slice(0, 7) && r.periode <= bis.slice(0, 7)).reduce((x, r) => x + r.summe, 0);
@@ -3238,10 +3282,11 @@ async function fixVariabelAnsicht() {
       const pf = Math.min(100, fx / ein * 100), pv = Math.max(0, Math.min(100 - pf, va / ein * 100));
       return `<div class="ein-balken fv-ein-balken" aria-hidden="true"><span class="fx" style="width:${pf.toFixed(1)}%"></span><span class="va" style="width:${pv.toFixed(1)}%"></span></div>`;
     };
+    const prozent = (n, ein) => (n / ein > 9.99 ? "" : `${Math.round(n / ein * 100)} %`); // bei fast keinen Einnahmen sagt der Anteil nichts
     const kacheln = (ein, fx, va) => `<div class="ein-vergleich">
         <div><span class="leise">Einnahmen</span><b class="zahl gut-text">+${geld(ein)}</b></div>
-        <div><span class="leise">Fixkosten</span><b class="zahl">${geld(fx)}</b><small class="leise">${Math.round(fx / ein * 100)} %</small></div>
-        <div><span class="leise">Variable Ausgaben</span><b class="zahl">${geld(va)}</b><small class="leise">${Math.round(va / ein * 100)} %</small></div>
+        <div><span class="leise">Fixkosten</span><b class="zahl">${geld(fx)}</b><small class="leise">${prozent(fx, ein)}</small></div>
+        <div><span class="leise">Variable Ausgaben</span><b class="zahl">${geld(va)}</b><small class="leise">${prozent(va, ein)}</small></div>
       </div>`;
     const restText = (rest, ein, zusatz = "") => rest >= 0
       ? `Bleibt übrig: <b class="zahl gut-text">${geld(rest)}</b> (${Math.round(rest / ein * 100)} %)${zusatz}`
@@ -3249,13 +3294,15 @@ async function fixVariabelAnsicht() {
     // Ganz oben: Einnahmen des Zeitraums, wie viel davon weg ist und was bleibt
     const karte = $("#fv-einkarte");
     if (!karte) return;
+    fvMitAnker(() => {
+    if (!mitEin.length) $("#fv-ein").innerHTML = "";
     if (!imZeitraum && !mitEin.length) { karte.remove(); return; }
     if (imZeitraum > 0) {
       karte.innerHTML = `<div class="leise">Einnahmen${laufend ? " bis heute" : ""}</div><div class="fv-wert zahl gut-text">+${geld(imZeitraum)}</div>
         ${balken(imZeitraum, fixSumme, varSumme)}<div class="fv-rest">${restText(imZeitraum - fixSumme - varSumme, imZeitraum)}</div>
         ${jahr ? `<div class="leise">Ø ${geld(imZeitraum / monateImZeitraum)}/Monat</div>` : ""}`;
-      $("#fv-anteil-fix").textContent = `${Math.round(fixSumme / imZeitraum * 100)} % der Einnahmen`;
-      $("#fv-anteil-var").textContent = `${Math.round(varSumme / imZeitraum * 100)} % der Einnahmen`;
+      $("#fv-anteil-fix").textContent = prozent(fixSumme, imZeitraum) ? `${prozent(fixSumme, imZeitraum)} der Einnahmen` : "mehr als die Einnahmen";
+      $("#fv-anteil-var").textContent = prozent(varSumme, imZeitraum) ? `${prozent(varSumme, imZeitraum)} der Einnahmen` : "mehr als die Einnahmen";
     } else karte.innerHTML = `<div class="leise">Einnahmen</div><div class="fv-wert zahl">${geld(0)}</div><div class="leise">${laufend ? "Noch keine" : "Keine"} Einnahmen in diesem ${jahr ? "Jahr" : "Monat"}</div>`;
     if (mitEin.length) {
       const n = mitEin.length;
@@ -3264,6 +3311,7 @@ async function fixVariabelAnsicht() {
       $("#fv-ein").innerHTML = `<div class="block"><h2>Ø pro Monat<span class="leise">${n === 1 ? "1 Monat" : n + " Monate"} mit Einnahmen</span></h2>${kacheln(dEin, dFx, dVa)}${balken(dEin, dFx, dVa)}
         <p style="margin:6px 2px 0;font-size:14px">${restText(dEin - dFx - dVa, dEin, " im Schnitt")}</p></div>`;
     }
+    });
   })();
   // nur die Monatsbalken: Der Jahresvergleich darunter hat eigene Klicks
   const diagrammKlicks = () => $$("#fv-diagramm .fvbar").forEach((r) => (r.onclick = () => {

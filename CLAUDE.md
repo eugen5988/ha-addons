@@ -77,6 +77,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   `app.js` übernimmt die Reihenfolge aus `/api/meta`, Ziehen schaltet auf „aus“
 - Übersicht: Kategorie antippen klappt `kategorieDetail` auf (Top 5, letzte fünf Zeiträume); offene Kategorie in `S.katOffen`, bleibt beim Blättern offen
 - Übersicht: Balken antippen zeigt darunter `balkenTop` (Top 3); gewählter Balken in `S.balkenOffen`
+- Haushaltsbilanz: stehende Zeitraumzeile `.fv-fest`; Teile immer in `fvMitAnker(() => …)` einsetzen (hält Abschnitt bzw. offene Kategorie über
+  `data-anker` an ihrem Platz), nach jedem `await` `fvNr` prüfen; offene Kategorien in `S.fv.offen`
 - Schalter „Künftig genauso einordnen“ (`#regel`, `regelZeigen` in `app.js`): an = Regel vorhanden, geht bei Änderung (und bei „prüfen“) von selbst an; Stand aus `/api/eintraege/{id}/regel`, abgeschaltet je
   Händler in der Einstellung `regel_aus:<muster>`. `PUT` mit `regel_lernen` (Stellung) und `regel_ausdruecklich` (von Hand umgelegt); ausgeschaltet
   bei anderer gemerkter Kategorie = nur Ausnahme, Regel bleibt (`kategorisierung.nicht_merken`)

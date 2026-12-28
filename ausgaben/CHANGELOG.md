@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.76.0
+
+- Haushaltsbilanz: Die Zeile mit Jahr bzw. Monat bleibt beim Scrollen oben stehen. Beim Blättern bleibst du an derselben Stelle, und aufgeklappte Kategorien bleiben offen, so siehst du den Vergleich direkt
+- Behoben: Große Beträge in den Kacheln waren im iOS-Design rechts abgeschnitten
+- Behoben: Bei fast keinen Einnahmen stand dort ein unsinnig hoher Prozentwert
+
 ## 1.75.1
 
 - Eintrag: „Künftig genauso einordnen“ zeigt jetzt genau, was gilt. An heißt, es gibt eine Regel, und sie steht klein darunter. Aus heißt, es gibt keine
