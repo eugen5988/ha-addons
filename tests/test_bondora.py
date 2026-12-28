@@ -44,6 +44,7 @@ class Gegenstelle:
         self.gueltig, self.nr, self.anfragen, self.modus, self.wert = set(), 0, [], "", 1234.56
         self.ziel = "https://sso.goandgrow.eu/realms/x/login-actions/authenticate?session_code=GEHEIMCODE&amp;tab_id=1"
         self.verlauf_gefragt = []
+        self.sso = False  # Sitzung bei der Anmeldestelle lebt noch: gleich die Weiterleitungsseite statt des Formulars
 
     def __call__(self, r):
         host, pfad, cookie = r.url.host, r.url.path, r.headers.get("cookie", "")
@@ -56,6 +57,11 @@ class Gegenstelle:
             raise httpx.ConnectError("https://sso.goandgrow.eu/?session_code=GEHEIMCODE")
         if host == "app.goandgrow.eu" and pfad == "/en/login":
             return httpx.Response(302, headers={"location": "https://sso.goandgrow.eu/realms/x/auth?state=GEHEIMCODE"})
+        fertig = ('<FORM METHOD="POST" ACTION="https://app.goandgrow.eu/signin-oidc"><INPUT TYPE="HIDDEN" NAME="code" VALUE="c1"/>'
+                  '<INPUT TYPE="HIDDEN" NAME="state" VALUE="s&amp;1"/><INPUT TYPE="HIDDEN" NAME="id_token" VALUE="t1"/>'
+                  '<NOSCRIPT><P>JavaScript is disabled.</P><INPUT name="continue" TYPE="SUBMIT" VALUE="CONTINUE" /></NOSCRIPT></FORM>')
+        if host == "sso.goandgrow.eu" and r.method == "GET" and "AUTH=a1" in cookie and self.sso:
+            return html(fertig if self.sso is True else '<title>Session</title><form action="/x"><input name="password" type="password"></form>')
         if host == "sso.goandgrow.eu" and r.method == "GET":
             zusatz = '<div class="g-recaptcha" data-sitekey="x"></div>' if self.modus == "roboter" else ""
             return html(f'<form action="/suche"><input name="q"></form><form id="kc-form-login" action="{self.ziel}" method="post">'
@@ -71,9 +77,7 @@ class Gegenstelle:
                 return html('<title>Update terms</title><body data-page-id="login-terms"><form action="/x"><input name="accept" type="checkbox" value="GEHEIMCODE"></form>')
             if self.modus == "code":
                 return html('<form action="/x"><input name="otp" type="text"></form>')
-            return html('<FORM METHOD="POST" ACTION="https://app.goandgrow.eu/signin-oidc"><INPUT TYPE="HIDDEN" NAME="code" VALUE="c1"/>'
-                        '<INPUT TYPE="HIDDEN" NAME="state" VALUE="s&amp;1"/><INPUT TYPE="HIDDEN" NAME="id_token" VALUE="t1"/>'
-                        '<NOSCRIPT><P>JavaScript is disabled.</P><INPUT name="continue" TYPE="SUBMIT" VALUE="CONTINUE" /></NOSCRIPT></FORM>')
+            return html(fertig)
         if host == "app.goandgrow.eu" and pfad == "/signin-oidc":
             assert daten == {"code": "c1", "state": "s&1", "id_token": "t1"}
             self.nr += 1
@@ -147,6 +151,13 @@ with TestClient(app) as c:
     g.gueltig = set()
     s = c.post("/api/bondora/abrufen", headers=H).json()
     pruef("Sitzung abgelaufen: genau eine neue Anmeldung", s["zustand"] == "ok" and g.anmeldungen() == n + 1)
+    g.gueltig, g.sso, n = set(), True, g.anmeldungen()
+    s = c.post("/api/bondora/abrufen", headers=H).json()
+    pruef("Anmeldestelle kennt uns noch: neue Sitzung ohne Passwort", s["zustand"] == "ok" and not s["meldung"] and g.anmeldungen() == n)
+    g.gueltig, g.sso = set(), "andere Seite"
+    s = c.post("/api/bondora/abrufen", headers=H).json()
+    pruef("Unerwartete Seite mit alter Sitzung: einmal ganz frisch anmelden", s["zustand"] == "ok" and g.anmeldungen() == n + 1)
+    g.sso = False
     pruef("Eigener Name bleibt", next(k for k in c.get("/api/kontostand", headers=H).json()["konten"] if k["bondora"])["eigener_name"] == "Notgroschen")
 
     pruef("Heute schon abgerufen: nicht fällig", not bondora.faellig())

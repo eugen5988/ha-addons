@@ -58,7 +58,7 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   `werteKurve` (auch Gesamtvermögen) und `kontoVerlauf`
 - `bondora.py` – Go & Grow über den Zugang der Webseite (Keycloak-Formular → `form_post` → `/investor/api/v2/gogrow`), nur lesen; Zeilen in
   `kontostaende` mit `bank_id=-1`. Nur Adressen unter goandgrow.eu, Passwort nur an `SSO`; nach Ablehnung/Code/Roboter-Prüfung kein
-  automatischer neuer Versuch (`HALT`), Prüfungen nie umgehen. Adressen der Anmeldung nie protokollieren (Filter auf `httpx`)
+  automatischer neuer Versuch (`HALT`), Prüfungen nie umgehen. Die SSO-Sitzung lebt länger als die der API: dann kommt statt des Formulars gleich die `form_post`-Seite. Adressen der Anmeldung nie protokollieren (Filter auf `httpx`)
 - `csv_import.py` – CSV-Exporte (Banking4, DKB, comdirect …) für „Altbestand nachholen“ aus Datei
   (`POST /api/banken/{id}/csv` → `fints_sync.csv_nachholen` → Durchsicht); Duplikate auch gegen Bank-Einträge des Kontos
   und bei PayPal/Klarna & Co. mit ±14 Tagen. Gleicher Tag und Betrag wird nur ausgelassen, wenn der Inhalt passt

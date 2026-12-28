@@ -177,15 +177,40 @@ def _beschreibung(r, eingaben):
                       *(["Felder: " + " ".join(n[:30] for n in eingaben[:5])] if eingaben else [])])
 
 
+def _weiterleitungsseite(formulare):
+    """OpenID Connect form_post: Seite mit code und state, die der Browser sonst selbst abschickt."""
+    return next((f for f in formulare if "code" in f["felder"] and "state" in f["felder"]
+                 and all(typ == "hidden" for typ, _ in f["felder"].values())), None)
+
+
+def _weiterleiten(c, r, weiter):
+    r = _anfrage(c, "POST", urljoin(str(r.url), weiter["ziel"]), {n: w for n, (_, w) in weiter["felder"].items()}, fremd_ok=True)
+    # Ab hier steht die Sitzung; wohin die Webseite danach springt, ist für den Abruf egal
+    ort = urlparse(urljoin(str(r.url), r.headers.get("location", "")))
+    return f"{r.status_code}, weiter zu {ort.hostname}" if r.is_redirect else f"{r.status_code}, {urlparse(str(r.url)).path[:40]}"
+
+
 def _anmelden(c, mail, passwort):
     r = _anfrage(c, "GET", START)
     if r.status_code == 403 or _roboterpruefung(r.text):
         raise Fehler("blockiert", "Bondora verlangt bei der Anmeldung eine Roboter-Prüfung")
-    form = next((f for f in _Formulare(r.text).liste if {"username", "password"} <= set(f["felder"])), None)
+    formular = lambda r: next((f for f in _Formulare(r.text).liste if {"username", "password"} <= set(f["felder"])), None)  # noqa: E731
+    form = formular(r)
     if not form:
+        # Die Sitzung der Anmeldestelle lebt länger als die der Daten: Dann kommt statt des Formulars gleich die Weiterleitungsseite
+        weiter = _weiterleitungsseite(_Formulare(r.text).liste)
+        if weiter:
+            return _weiterleiten(c, r, weiter)
         if urlparse(str(r.url)).hostname != SSO:
-            return  # Sitzung bei der Anmeldestelle lebt noch, ohne Passwort wieder angemeldet
-        raise Fehler("fehler", "Die Anmeldeseite von Bondora sieht anders aus als erwartet")
+            return
+        if len(c.cookies.jar):  # andere Seite wegen der alten Sitzung (z. B. nur Passwort bestätigen): einmal ohne sie
+            c.cookies.clear()
+            r = _anfrage(c, "GET", START)
+            if r.status_code == 403 or _roboterpruefung(r.text):
+                raise Fehler("blockiert", "Bondora verlangt bei der Anmeldung eine Roboter-Prüfung")
+            form = formular(r)
+        if not form:
+            raise Fehler("fehler", f"Die Anmeldeseite von Bondora sieht anders aus als erwartet ({_beschreibung(r, [n for f in _Formulare(r.text).liste for n in f['felder']])})")
     ziel = urljoin(str(r.url), form["ziel"])
     if not _erlaubt(ziel) or urlparse(ziel).hostname != SSO:
         raise Fehler("fehler", "Das Anmeldeformular führt zu einer unbekannten Adresse, abgebrochen")
@@ -196,16 +221,12 @@ def _anmelden(c, mail, passwort):
     formulare = _Formulare(r.text).liste
     if any("password" in f["felder"] for f in formulare):
         raise Fehler("abgelehnt", "Bondora hat die Anmeldung abgelehnt. Bitte E-Mail und Passwort prüfen")
-    weiter = next((f for f in formulare if "code" in f["felder"] and "state" in f["felder"]
-                   and all(typ == "hidden" for typ, _ in f["felder"].values())), None)
-    if weiter:  # OpenID Connect form_post: Diese Seite schickt der Browser sonst selbst ab
-        r = _anfrage(c, "POST", urljoin(str(r.url), weiter["ziel"]), {n: w for n, (_, w) in weiter["felder"].items()}, fremd_ok=True)
-        # Ab hier steht die Sitzung; wohin die Webseite danach springt, ist für den Abruf egal
-        ort = urlparse(urljoin(str(r.url), r.headers.get("location", "")))
-        return f"{r.status_code}, weiter zu {ort.hostname}" if r.is_redirect else f"{r.status_code}, {urlparse(str(r.url)).path[:40]}"
+    weiter = _weiterleitungsseite(formulare)
+    if weiter:
+        return _weiterleiten(c, r, weiter)
     if urlparse(str(r.url)).hostname == SSO:
         eingaben = [n for f in formulare for n, (typ, _) in f["felder"].items() if typ != "hidden"]
-        if not weiter and any(re.search(r"otp|code|pin|sms", n, re.I) for n in eingaben):
+        if any(re.search(r"otp|code|pin|sms", n, re.I) for n in eingaben):
             raise Fehler("code", "Bondora verlangt zusätzlich einen Code. Damit ist kein automatischer Abruf möglich")
         raise Fehler("code", f"Bondora zeigt nach der Anmeldung eine unbekannte Seite ({_beschreibung(r, eingaben)}). "
                              "Bitte einmal im Browser anmelden und nachsehen")

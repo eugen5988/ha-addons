@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.79.2
+
+- Behoben: Bondora meldete „Die Anmeldeseite sieht anders aus als erwartet“, wenn der letzte Abruf schon eine Weile her, die Anmeldung bei Bondora aber noch gültig war. Der Abruf geht dann jetzt ohne neue Passworteingabe weiter
+
 ## 1.79.1
 
 - Das Fenster für den Abruf erscheint jetzt wirklich überall: auch bei Bondora, beim Verbinden einer Bank, bei „Altbestand nachholen“ und beim Laden aller Umsätze eines Kontos. Beim Abruf aller Konten hat Bondora einen eigenen Kasten
