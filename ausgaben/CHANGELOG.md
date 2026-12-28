@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.79.3
+
+- Bankabruf: Bei einem Fehler steht jetzt der wahre Grund da. Bisher zeigte die App manchmal nur harmlose Hinweise der Bank („3060 …“, „3076 Starke Kundenauthentifizierung nicht notwendig“)
+- Bricht nur die Verbindung ab oder hat die Bank kurz eine Störung, versucht es die App einmal von selbst noch einmal. Nach einer Ablehnung oder einer TAN bewusst nicht
+- Antwortet die Bank gar nicht, endet der Abruf nach spätestens 90 Sekunden mit einer Meldung, statt endlos zu warten
+
 ## 1.79.2
 
 - Behoben: Bondora meldete „Die Anmeldeseite sieht anders aus als erwartet“, wenn der letzte Abruf schon eine Weile her, die Anmeldung bei Bondora aber noch gültig war. Der Abruf geht dann jetzt ohne neue Passworteingabe weiter

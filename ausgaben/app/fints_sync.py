@@ -14,6 +14,7 @@ Ablauf
 """
 import base64
 import hashlib
+import functools
 import json
 import logging
 import queue
@@ -34,6 +35,7 @@ VORLAGEN = {
 }
 STANDARD_UMBUCHUNG = ["trade republic", "kreditkartenabrechnung",
                       "abrechnung kreditkarte", "umbuchung", "uebertrag", "übertrag", "eigenes konto"]
+WIEDERHOLEN_NACH = 4  # Sekunden bis zum zweiten Versuch nach einem Verbindungsabbruch
 TAN_WARTEZEIT = 300  # Sekunden fuer Freigabe in der App bzw. TAN-Eingabe
 DUPLIKAT_TAGE = 2
 
@@ -255,6 +257,7 @@ class Job(threading.Thread):
         self.tan_art = None
         self.tan_text = ""
         self.tan_bild = None
+        self.freigabe_gefragt = False
         self.tan_nr = 0  # zählt die TAN-Abfragen: Die App unterscheidet so eine neue von der eben beantworteten
         self.ergebnis = {}
         self.gestartet = db.jetzt_iso()
@@ -286,6 +289,7 @@ class Job(threading.Thread):
         bank = bank_laden(self.bank_id)
         app = VORLAGEN.get(bank["vorlage"] or "", {}).get("app", "Banking-App")
         while isinstance(r, NeedTAN):
+            self.freigabe_gefragt = True
             if getattr(r, "decoupled", False):
                 self.zustand, self.tan_art = "tan_noetig", "app"
                 self.tan_text = _text(getattr(r, "challenge", "")) or f"Bitte in der {app} bestätigen."
@@ -333,26 +337,17 @@ class Job(threading.Thread):
             logging.getLogger("fints").setLevel(logging.DEBUG if db.einstellung("fints_protokoll") == "1" else logging.INFO)
             log.info("FinTS-Abruf %s: BLZ %s, URL %s, Anmeldename %s Zeichen, Produkt-ID %s Zeichen",
                      bank["name"], bank["blz"], bank["url"], len(bank["login"] or ""), len(produkt_id()))
-            Klasse = _client_klasse()
-            f = Klasse(bank["blz"], bank["login"], pin, bank["url"], customer_id=bank["kunden_id"] or None,
-                       product_id=produkt_id(), from_data=bank["zustand"])
-            _antworten_mitschreiben(f, sammler)
-            self._verfahren_waehlen(f, bank)
-            with f:
-                if getattr(f, "init_tan_response", None):
-                    self._freigabe(f, f.init_tan_response)
-                if self.art == "einrichten" or not bank["konten"]:
-                    self.meldung = "Lade Kontenliste …"
-                    self._konten_speichern(self._freigabe(f, f.get_sepa_accounts()))
-                    bank = bank_laden(self.bank_id)
-                if self.art in ("abruf", "nachholen"):
-                    self._umsaetze(f, bank)
-                if self.art == "umsaetze":
-                    self._alle_umsaetze(f, bank)
-                if self.art == "abruf":
-                    self._abgewaehlte_umsaetze(f, bank)
-                if self.art in ("abruf", "einrichten", "umsaetze"):
-                    self._salden(f, bank)
+            try:
+                f = self._sitzung(bank, pin, sammler)
+            except Exception as e:  # noqa: BLE001
+                if not self._noch_einmal(e, sammler):
+                    raise
+                log.warning("FinTS-Abruf %s: Verbindung abgebrochen, zweiter Versuch (%s)", bank["name"], str(e)[:200])
+                self.meldung = "Verbindung abgebrochen, versuche es noch einmal …"
+                sammler.http = ""
+                if self._abbrechen.wait(WIEDERHOLEN_NACH):
+                    raise Abbruch("Abgebrochen") from None
+                f = self._sitzung(bank_laden(self.bank_id), pin, sammler)
             db.x("UPDATE banken SET zustand=?, meldung='' WHERE id=?", (f.deconstruct(including_private=True),
                                                                           self.bank_id))
             self.zustand = "fertig"
@@ -369,6 +364,40 @@ class Job(threading.Thread):
             self.beendet = db.jetzt_iso()
             db.x("UPDATE banken SET meldung=? WHERE id=?",
                  (self.meldung if self.zustand == "fehler" else "", self.bank_id))
+
+    def _sitzung(self, bank, pin, sammler):
+        """Eine Anmeldung bei der Bank mit allem, was der Auftrag braucht."""
+        Klasse = _client_klasse()
+        f = Klasse(bank["blz"], bank["login"], pin, bank["url"], customer_id=bank["kunden_id"] or None,
+                   product_id=produkt_id(), from_data=bank["zustand"])
+        _antworten_mitschreiben(f, sammler)
+        self._verfahren_waehlen(f, bank)
+        with f:
+            if getattr(f, "init_tan_response", None):
+                self._freigabe(f, f.init_tan_response)
+            if self.art == "einrichten" or not bank["konten"]:
+                self.meldung = "Lade Kontenliste …"
+                self._konten_speichern(self._freigabe(f, f.get_sepa_accounts()))
+                bank = bank_laden(self.bank_id)
+            if self.art in ("abruf", "nachholen"):
+                self._umsaetze(f, bank)
+            if self.art == "umsaetze":
+                self._alle_umsaetze(f, bank)
+            if self.art == "abruf":
+                self._abgewaehlte_umsaetze(f, bank)
+            if self.art in ("abruf", "einrichten", "umsaetze"):
+                self._salden(f, bank)
+        return f
+
+    def _noch_einmal(self, e, sammler):
+        """Genau ein zweiter Versuch, nur bei Netzfehlern oder Störung der Bank (HTTP 5xx). Nie nach einer Ablehnung (9xxx, gesperrt),
+        damit nichts gesperrt wird, und nie nach einer Freigabe oder TAN, sonst wäre gleich die nächste fällig."""
+        if e.__class__.__name__ != "FinTSConnectionError" or self.freigabe_gefragt or self.ergebnis:
+            return False
+        if any(c.startswith("9") or c == "3938" for c, _ in sammler.codes):
+            return False
+        status = re.search(r"Bad status code (\d+)", str(e))
+        return not status or status[1].startswith("5")
 
     def _verfahren_waehlen(self, f, bank):
         if bank["tan_verfahren"] and not f.get_current_tan_mechanism():
@@ -617,8 +646,12 @@ class _Bankmeldungen(logging.Handler):
             self.codes.append((code, getattr(record, "fints_response_text", "") or ""))
 
     def erklaerung(self):
-        fehler = [(c, t) for c, t in self.codes if c.startswith("9")] or self.codes
+        """Nur was wirklich ein Fehler ist: 9xxx und gesperrter Zugang (3938). Andere 3xxx sind Hinweise, die auch bei einem
+        geglückten Abruf kommen (z. B. 3060, 3076, 3920) – sie würden den wahren Grund verdecken."""
+        fehler = [(c, t) for c, t in self.codes if c.startswith("9") or c == "3938"]
         if not fehler:
+            if self.http.startswith("HTTP 5"):
+                return f"Die Bank hat gerade eine Störung, bitte später noch einmal ({self.http[:120]})"
             return f"Bank lehnt die Anfrage ab: {self.http}" if self.http else ""
         teile = []
         for c, t in fehler[:4]:
@@ -642,6 +675,8 @@ def _antworten_mitschreiben(f, sammler):
         f._process_response = mitschreiben
     sitzung = getattr(getattr(f, "connection", None), "session", None)
     if sitzung is not None and hasattr(sitzung, "hooks"):
+        # python-fints wartet sonst unbegrenzt auf eine Antwort
+        sitzung.request = functools.partial(sitzung.request, timeout=(15, 90))
         def http_fehler(r, *a, **kw):
             if not 200 <= r.status_code < 300:
                 text = " ".join((r.text or "").split())[:300]
@@ -655,12 +690,16 @@ def _fehlertext(e):
     if "PIN" in name or "9910" in t or "9931" in t or "9942" in t:
         return "Anmeldung abgelehnt - Anmeldename oder PIN prüfen"
     if "Bad status code" in t:
+        if re.search(r"Bad status code 5", t):
+            return f"Die Bank hat gerade eine Störung, bitte später noch einmal ({t[:120]})"
         return f"Bank lehnt die Anfrage ab ({t[:350]})"
+    if "Read timed out" in t or "ConnectTimeout" in t:
+        return "Die Bank hat nicht rechtzeitig geantwortet, bitte später noch einmal"
     if "Connection" in name or "Max retries" in t or "Name or service" in t:
         return f"Bank nicht erreichbar ({t[:150]})"
     if "9078" in t or "Produkt" in t or "product" in t.lower():
         return f"Bank lehnt die Produkt-ID ab - ist die Registrierung schon freigeschaltet? ({t[:150]})"
-    return t[:300]
+    return f"Der Abruf ist abgebrochen: {t[:260]}"
 
 
 def _feld(d, *namen):
