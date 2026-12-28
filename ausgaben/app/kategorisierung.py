@@ -155,35 +155,40 @@ class Verlauf:
 
 # ---------------------------------------------------------------- Regeln
 
-def regel_fuer(haendler_roh):
-    n = normalisiere(haendler_roh)
+def _regel_suchen(n):
+    """Regel genau dieses Haendlers, sonst die fuer sein erstes Wort – es sei denn, er ist abgeschaltet."""
     if not n:
         return None
     r = db.q1("SELECT * FROM regeln WHERE muster=?", (n,))
-    if not r:
+    if not r and not db.einstellung(f"regel_aus:{n}"):
         r = db.q1("SELECT * FROM regeln WHERE muster=?", (n.split()[0],))
+    return r
+
+
+def regel_fuer(haendler_roh):
+    r = _regel_suchen(normalisiere(haendler_roh))
     if r:
         db.x("UPDATE regeln SET treffer=treffer+1 WHERE id=?", (r["id"],))
     return r
 
 
 def regel_stand(haendler_roh):
-    """Fuer den Schalter im Eintrag: gemerkte Zuordnung genau dieses Haendlers und ob der Nutzer das Merken abgeschaltet hat."""
+    """Fuer den Schalter im Eintrag: die Regel, die fuer den Haendler gilt, und ob der Nutzer das Merken abgeschaltet hat."""
     n = normalisiere(haendler_roh)
-    r = db.q1("SELECT kategorie_id, bezeichnung FROM regeln WHERE muster=?", (n,)) if n else None
-    return {"regel": r, "aus": bool(n and not r and db.einstellung(f"regel_aus:{n}"))}
+    r = _regel_suchen(n)
+    return {"regel": r and {k: r[k] for k in ("muster", "kategorie_id", "bezeichnung")}, "aus": bool(n and not r and db.einstellung(f"regel_aus:{n}"))}
 
 
 def nicht_merken(eintrag):
-    """Schalter im Eintrag ausgeschaltet. Gilt die Regel fuer eine andere Kategorie, ist dieser Eintrag nur eine Ausnahme und
-    sie bleibt; sonst faellt sie weg, und fuer den Haendler wird bis zum Wiedereinschalten nichts mehr gemerkt."""
+    """Schalter im Eintrag ausgeschaltet. Ohne Regel oder bei einer Regel fuer eine andere Kategorie ist dieser Eintrag nur
+    eine Ausnahme, nichts aendert sich; sonst faellt die Regel weg, und fuer den Haendler wird bis zum Wiedereinschalten nichts mehr gemerkt."""
     n = normalisiere(eintrag.get("haendler_roh"))
     if not n:
         return
-    r = db.q1("SELECT id, kategorie_id FROM regeln WHERE muster=?", (n,))
-    if r and r["kategorie_id"] != eintrag.get("kategorie_id"):
+    r = _regel_suchen(n)
+    if not r or r["kategorie_id"] != eintrag.get("kategorie_id"):
         return
-    if r:
+    if r["muster"] == n:  # eine Regel fuer das erste Wort gilt auch fuer andere Haendler und bleibt
         db.x("DELETE FROM regeln WHERE id=?", (r["id"],))
     db.setze_einstellung(f"regel_aus:{n}", "1")
 

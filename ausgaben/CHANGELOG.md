@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.75.1
+
+- Eintrag: „Künftig genauso einordnen“ zeigt jetzt genau, was gilt. An heißt, es gibt eine Regel, und sie steht klein darunter. Aus heißt, es gibt keine
+- Änderst du Kategorie oder Name, geht der Schalter von selbst an, und die Regel entsteht beim Sichern. Für eine einmalige Ausnahme schaltest du ihn aus
+
 ## 1.75.0
 
 - Eintrag: „Künftig genauso einordnen“ ist jetzt standardmäßig an und zeigt darunter, was für den Händler gemerkt ist oder beim Sichern gemerkt wird. Zum Abschalten einfach ausschalten, die App merkt sich das für diesen Händler

@@ -1863,7 +1863,7 @@ function erfassen(e = null) {
       <div style="margin-left:28px">${checkZeile("anteil-alle", false, "Auch alle bisherigen Einträge umstellen")}</div></div>` : ""}
     <label class="feld" id="kurs-feld" hidden><span>Kurs (EUR je 1 Einheit, leer = automatisch)</span><input id="kurs" inputmode="decimal" value="${e?.kurs && e.waehrung !== "EUR" ? String(e.kurs).replace(".", ",") : ""}"></label>
     ${herkunft}
-    ${!neu && e.haendler_roh && !e.mehrdeutig ? `${checkZeile("regel", true, "<b>Künftig genauso einordnen</b> – …")}` : ""}
+    ${!neu && e.haendler_roh && !e.mehrdeutig ? `${checkZeile("regel", false, "<b>Künftig genauso einordnen</b> – …")}` : ""}
     ${!neu && e.mehrdeutig ? `<p class="leise" style="font-size:13px;margin:8px 4px">„${esc(e.haendler_roh)}“ gilt als mehrdeutig (z. B. PayPal) und landet immer in „Prüfen“; dafür wird keine Zuordnung gelernt.</p>` : ""}
     ${!neu ? `<div class="knopfreihe"><button class="knopf zweit" id="aufteilen">Aufteilen</button><button class="knopf gefahr" id="loeschen">Löschen</button></div>` : ""}`);
 
@@ -2199,25 +2199,30 @@ function erfassen(e = null) {
     anteilZeigen();
   }));
 
-  // „Künftig genauso einordnen“: an, solange du es nicht abschaltest; zeigt, was für den Händler schon gemerkt ist
+  // „Künftig genauso einordnen“: an = es gibt eine Regel (steht darunter), aus = keine. Von selbst an geht er, wenn du
+  // Kategorie oder Name änderst oder einen Eintrag aus „Zu prüfen“ sicherst – die Regel entsteht dann beim Sichern
   let regelStand = null, regelBeruehrt = false;
   const regelZeigen = () => {
     const box = $("#regel");
     if (!box) return;
-    const r = regelStand?.regel, geaendert = katId !== e.kategorie_id || $("#bezeichnung").value.trim() !== (e.bezeichnung || "");
-    if (!regelBeruehrt) box.checked = !regelStand?.aus && (!r || geaendert || r.kategorie_id === katId);
-    const name = `„${esc(e.haendler_roh)}“`, ziel = `„${esc(kat(katId)?.name || "?")}“`, bisher = r ? `„${esc(kat(r.kategorie_id)?.name || "?")}“` : "";
-    const gleich = r && r.kategorie_id === katId && !geaendert;
-    box.nextElementSibling.innerHTML = checkText(`<b>Künftig genauso einordnen</b> – ${box.checked
-      ? gleich ? `${name} ist als ${ziel} gemerkt` : `${name} wird beim Sichern als ${ziel} gemerkt`
-      : r && r.kategorie_id !== katId ? `Nur dieser Eintrag. Für ${name} bleibt ${bisher} gemerkt` : `Für ${name} wird nichts gemerkt`}`);
+    const r = regelStand?.regel, name = $("#bezeichnung").value.trim();
+    const geaendert = katId !== e.kategorie_id || name !== (e.bezeichnung || ""), passt = r?.kategorie_id === katId;
+    if (!regelBeruehrt) box.checked = !regelStand?.aus && (geaendert || (r ? passt : !!e.pruefen && !!regelStand));
+    const h = `„${esc(e.haendler_roh)}“`, regel = (kid, bez) => `${h} → ${esc(`${kat(kid)?.icon || ""} ${kat(kid)?.name || "?"}`.trim())}${bez ? `, „${esc(bez)}“` : ""}`;
+    let text;
+    if (box.checked) text = passt && !geaendert ? `Regel: ${regel(r.kategorie_id, r.bezeichnung)}` : `${r ? "Regel wird beim Sichern geändert" : "Neue Regel beim Sichern"}: ${regel(katId, name)}`;
+    else if (!regelStand) text = `Regel für ${h}: ${S.offline ? "ohne Verbindung nicht bekannt" : "wird geladen …"}`;
+    else if (r && !passt) text = `Gilt nur für diesen Eintrag. Regel bleibt: ${regel(r.kategorie_id, r.bezeichnung)}`;
+    else text = r ? `Regel wird beim Sichern gelöscht: ${regel(r.kategorie_id, r.bezeichnung)}` : `Keine Regel für ${h}${regelStand.aus ? " (von dir abgeschaltet)" : ""}`;
+    box.nextElementSibling.innerHTML = checkText(`<b>Künftig genauso einordnen</b> – ${text}`);
   };
   if ($("#regel")) {
+    const box0 = $("#regel");
     $("#regel").addEventListener("change", () => { regelBeruehrt = true; regelZeigen(); });
     $("#bezeichnung").addEventListener("input", regelZeigen);
     [$("#katgitter"), $("#vorschlaege")].forEach((x) => x?.addEventListener("click", () => setTimeout(regelZeigen))); // Kategorie oder Vorschlag gewählt
     regelZeigen();
-    api(`eintraege/${e.id}/regel`).then((r) => { regelStand = r; regelZeigen(); }).catch(() => {});
+    api(`eintraege/${e.id}/regel`).then((r) => { regelStand = r; if (box0.isConnected) regelZeigen(); }).catch(() => {});
   }
 
   $("#speichern").onclick = async () => {

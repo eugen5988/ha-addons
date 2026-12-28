@@ -56,6 +56,16 @@ with TestClient(app) as c:
     pruef("Andere Händler unberührt", stand(eintrag("KIOSK BEISPIEL")) == {"regel": None, "aus": False})
     sichern(d, True, True)
     pruef("Wieder eingeschaltet: gemerkt", stand(d)["regel"]["kategorie_id"] == k1 and not stand(d)["aus"])
+    db.x("INSERT INTO regeln(muster, kategorie_id, bezeichnung, quelle, geaendert) VALUES ('hofladen', ?, 'Hofladen', 'nutzer', 'x')", (k1,))
+    g = eintrag("HOFLADEN SONNENTAL")
+    from app import kategorisierung
+    pruef("Regel für das erste Wort wird als geltende Regel gezeigt", stand(g)["regel"]["muster"] == "hofladen")
+    sichern(g, False, True)
+    pruef("Abgeschaltet: gilt hier nicht mehr, für andere schon", stand(g) == {"regel": None, "aus": True}
+          and kategorisierung.regel_fuer("HOFLADEN SONNENTAL") is None and kategorisierung.regel_fuer("HOFLADEN BERGBLICK")["kategorie_id"] == k1)
+    f = eintrag("BUCHLADEN PROBE")
+    sichern(f, False, True, kategorie_id=k2)
+    pruef("Einmalige Ausnahme ohne Regel schaltet den Händler nicht ab", stand(f) == {"regel": None, "aus": False})
     e = eintrag("NEUER LADEN")
     c.put(f"/api/eintraege/{e}", headers=H, json={"notiz": "x"})
     pruef("Ohne Angabe zum Schalter wie bisher: nur bei Änderung", stand(e)["regel"] is None)

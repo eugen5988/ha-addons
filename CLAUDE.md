@@ -77,7 +77,7 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   `app.js` übernimmt die Reihenfolge aus `/api/meta`, Ziehen schaltet auf „aus“
 - Übersicht: Kategorie antippen klappt `kategorieDetail` auf (Top 5, letzte fünf Zeiträume); offene Kategorie in `S.katOffen`, bleibt beim Blättern offen
 - Übersicht: Balken antippen zeigt darunter `balkenTop` (Top 3); gewählter Balken in `S.balkenOffen`
-- Schalter „Künftig genauso einordnen“ (`#regel`, `regelZeigen` in `app.js`): Standard an; Stand aus `/api/eintraege/{id}/regel`, abgeschaltet je
+- Schalter „Künftig genauso einordnen“ (`#regel`, `regelZeigen` in `app.js`): an = Regel vorhanden, geht bei Änderung (und bei „prüfen“) von selbst an; Stand aus `/api/eintraege/{id}/regel`, abgeschaltet je
   Händler in der Einstellung `regel_aus:<muster>`. `PUT` mit `regel_lernen` (Stellung) und `regel_ausdruecklich` (von Hand umgelegt); ausgeschaltet
   bei anderer gemerkter Kategorie = nur Ausnahme, Regel bleibt (`kategorisierung.nicht_merken`)
 - Suche: `auswertung.suche_zerlegen` (Datum/Zeitraum/Monat, „Titel“ nur in der Bezeichnung, „22€“ genauer Betrag, „2023“ Jahr, „März 2024“ Monat, Rest Wörter/Betrag);
