@@ -81,6 +81,9 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - Übersicht: Balken antippen zeigt darunter `balkenTop` (Top 3); gewählter Balken in `S.balkenOffen`
 - Haushaltsbilanz: stehende Zeitraumzeile `.fv-fest`; Teile immer in `fvMitAnker(() => …)` einsetzen (hält Abschnitt bzw. offene Kategorie über
   `data-anker` an ihrem Platz), nach jedem `await` `fvNr` prüfen; offene Kategorien in `S.fv.offen`
+- Haushaltsbilanz: Kategorie voller Gutschriften ohne `einnahme=1` → Hinweis mit `alsEinnahme()`; „So lassen“ je Gerät in `ausgaben_gutschrift_bleibt`
+- `versatzAusgleichen()` in `app.js`: iOS-26-Fehler WebKit 297779 (feste Leisten wandern nach dem Schließen der Tastatur); misst `visualViewport.offsetTop`,
+  setzt `--versatz` und `html.versetzt`. Neue `position: fixed`/`sticky`-Elemente am Ende von `app.css` eintragen
 - Schalter „Künftig genauso einordnen“ (`#regel`, `regelZeigen` in `app.js`): an = Regel vorhanden, geht bei Änderung (und bei „prüfen“) von selbst an; Stand aus `/api/eintraege/{id}/regel`, abgeschaltet je
   Händler in der Einstellung `regel_aus:<muster>`. `PUT` mit `regel_lernen` (Stellung) und `regel_ausdruecklich` (von Hand umgelegt); ausgeschaltet
   bei anderer gemerkter Kategorie = nur Ausnahme, Regel bleibt (`kategorisierung.nicht_merken`)

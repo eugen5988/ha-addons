@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.77.0
+
+- Behoben: Nach dem Tippen konnte die untere Leiste auf dem iPhone beim Scrollen mitten in den Bildschirm wandern. Das ist ein Fehler in iOS 26, die App gleicht ihn jetzt aus
+- Haushaltsbilanz: Stecken in einer Ausgaben-Kategorie fast nur Gutschriften (z. B. „Sonstige Einnahmen“ ohne den Haken „Einnahme-Kategorie“), waren die variablen Ausgaben zu niedrig. Die App weist jetzt darauf hin und stellt die Kategorie mit einem Tipp um
+- Behoben: Prozentwerte wie „999 %“ oder „-1570 %“ in der Haushaltsbilanz
+- Behoben: Nach dem Ändern einer Kategorie rechnete die Haushaltsbilanz bis zu zwei Minuten mit dem alten Stand
+
 ## 1.76.1
 
 - Behoben: Beim Bankabruf mit TAN-Eingabe (z. B. comdirect photoTAN) erschien das Eingabefeld nach dem Senden noch einmal, obwohl die TAN schon unterwegs war

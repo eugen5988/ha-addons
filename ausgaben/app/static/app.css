@@ -678,3 +678,10 @@ html, body { overflow-x: clip; }
 #sprechen.hoert { border-style: solid; border-color: #D93A2F; color: #D93A2F; animation: hoert 1.2s ease-in-out infinite; }
 @keyframes hoert { 50% { background: rgba(217, 58, 47, .14); } }
 @media (prefers-reduced-motion: reduce) { #sprechen.hoert { animation: none; } }
+
+/* iOS-Fehler nach dem Schließen der Tastatur ausgleichen (siehe versatzAusgleichen in app.js). Neue feste Elemente hier ergänzen.
+   „translate“ statt „transform“, damit vorhandene Verschiebungen und Animationen gelten bleiben. */
+html.versetzt :is(.tabs, .auswahl-leiste, #sheet, #sheet-hintergrund, .blatt.abgang, .blatt-hintergrund, #toast, #offline-leiste, #ziehen, #titelleiste, .zurueck-vorschau),
+html.versetzt body::before, html.versetzt body::after { translate: 0 var(--versatz); }
+html.versetzt :is(.kopf:has(> #zurueck), .suche) { top: calc(var(--oben) + var(--versatz)); }
+html.versetzt .nh-leiste { bottom: calc(78px + var(--unten-leiste) - var(--versatz)); }

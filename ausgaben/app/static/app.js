@@ -3048,6 +3048,20 @@ function fvAnker() {
   const i = abschnitte.findLastIndex((x) => x.oben <= rand + 80);
   return [...offen, ...abschnitte.slice(Math.max(0, i)), ...abschnitte.slice(0, Math.max(0, i)).reverse()];
 }
+function gutschriftBleibt() { try { return JSON.parse(localStorage.getItem("ausgaben_gutschrift_bleibt") || "[]"); } catch (_) { return []; } }
+// Hinweis in der Haushaltsbilanz: Kategorie voller Gutschriften zur Einnahme-Kategorie machen
+async function alsEinnahme(k, knopf) {
+  const setzen = async (werte) => {
+    await api(`kategorien/${k.id}`, { method: "PUT", body: werte });
+    await metaLaden(); S._zweiJahre = S._zehnJahre = null;
+    if (SEITEN.aktuell === "Haushaltsbilanz") await fixVariabelAnsicht();
+  };
+  knopf.disabled = true;
+  try {
+    await setzen({ einnahme: 1 });
+    toast(`„${k.name}“ zählt jetzt als Einnahme`, { label: "Rückgängig", fn: () => setzen({ einnahme: 0, fix: k.fix || 0 }).catch((err) => toast(err.message)) });
+  } catch (err) { knopf.disabled = false; toast(err.offline ? "Das geht nur mit Verbindung" : err.message); }
+}
 async function fixVariabelAnsicht() {
   const nr = ++fvNr;
   S.fv = S.fv || { monat: new Date(new Date().getFullYear(), new Date().getMonth(), 1), umlegen: true, einheit: "monat" };
@@ -3070,7 +3084,7 @@ async function fixVariabelAnsicht() {
       <button class="rund" id="fv-vor" aria-label="Weiter" ${laufend ? "disabled" : ""}>›</button></div>
     <div id="fv-inhalt"><div class="leer">Analysiere die Buchungen …</div></div>`);
   if (alt) { $("#fv-inhalt").replaceWith(alt); alt.classList.add("fv-laedt"); }
-  $(".fv-fest").style.top = `calc(var(--oben) + ${$(".kopf").offsetHeight - 1}px)`; // direkt unter dem stehenden Kopf
+  $(".fv-fest").style.top = `calc(var(--oben) + var(--versatz, 0px) + ${$(".kopf").offsetHeight - 1}px)`; // direkt unter dem stehenden Kopf
   if (wechsel) window.scrollTo(0, 0);
   f.gezeigt = f.einheit;
   S.unterseiteAktiv = fixVariabelAnsicht;
@@ -3167,31 +3181,39 @@ async function fixVariabelAnsicht() {
     return [...m.values()].sort((a, b) => b.summe - a.summe);
   };
   const datum = (t) => ausIso(t).toLocaleDateString("de-DE", { day: "numeric", month: "short" });
+  // Anteile an der Summe der Ausgaben ohne Kategorien, die im Zeitraum nur Geld zurückbrachten – sonst kämen Werte wie 999 % heraus
+  const nurAusgaben = (gruppen) => summe(gruppen, (g) => Math.max(0, g.summe));
   const gruppeHtml = (g, gesamt, zeilen, typ) => `
     <details class="fv-gruppe" data-anker="${typ}:${g.id}" ${f.offen.has(`${typ}:${g.id}`) ? "open" : ""}>
       <summary class="katzeile">
         <span class="ic" style="${icFarbe(g.k?.farbe || "#9AA3AE")}">${esc(g.k?.icon || "❔")}</span>
         <span><span class="name">${esc(g.k?.name || "Ohne Kategorie")}</span><span class="balken"><i style="width:${gesamt > 0 ? Math.max(1, Math.round(g.summe / gesamt * 100)) : 0}%;background:${g.k?.farbe || "#9AA3AE"}"></i></span></span>
-        <span class="wert zahl">${geld(g.summe)}<small>${gesamt > 0 ? Math.round(g.summe / gesamt * 100) : 0} %, ${g.liste.reduce((n, x) => n + (x.anzahl || 1), 0)}×</small></span>
+        <span class="wert zahl">${geld(g.summe)}<small>${g.summe < 0 ? "" : `${gesamt > 0 ? Math.round(g.summe / gesamt * 100) : 0} %, `}${g.liste.reduce((n, x) => n + (x.anzahl || 1), 0)}×</small></span>
       </summary>
       <div class="fv-zeilen">${zeilen}</div>
     </details>`;
   const fixGruppen = gruppieren(fixZeilen, (x) => x.betrag), varGruppen = jahr ? gruppieren(varSummen, (x) => x.betrag) : gruppieren(variabel, eigen);
-  const fixHtml = fixGruppen.map((g) => gruppeHtml(g, fixSumme, g.liste.sort((a, b) => b.betrag - a.betrag).map((x, i) => `
+  const fixHtml = fixGruppen.map((g) => gruppeHtml(g, nurAusgaben(fixGruppen), g.liste.sort((a, b) => b.betrag - a.betrag).map((x, i) => `
       <button class="fv-zeile" data-fix="${esc(x.schluessel)}" ${x.e ? `data-id="${x.e.id}"` : ""}>
         <span style="min-width:0;flex:1"><span class="fv-name">${esc(x.name)}</span>
           <small class="leise">${esc(x.rhythmus)}${x.art === "summe" ? ` · ${x.anzahl}× gebucht` : x.art === "anteil" ? ` · ${geld(x.posten.betrag)} ${x.posten.tage > 300 ? "im Jahr" : "je Zahlung"}, Monatsanteil` : ` · ${datum(x.e.datum)}`}</small></span>
         <span class="zahl">${geld(x.betrag)}</span></button>`).join(""), "fix")).join("");
-  const varHtml = jahr ? varGruppen.map((g) => gruppeHtml(g, varSumme, g.liste.sort((a, b) => b.betrag - a.betrag).map((x) => `
+  const varHtml = jahr ? varGruppen.map((g) => gruppeHtml(g, nurAusgaben(varGruppen), g.liste.sort((a, b) => b.betrag - a.betrag).map((x) => `
       <button class="fv-zeile" data-varsumme="${esc(x.schluessel)}" data-k="${x.kategorie_id ?? ""}">
         <span style="min-width:0;flex:1"><span class="fv-name">${esc(x.name)}</span>
           <small class="leise">${x.anzahl}× · Ø ${geld(x.betrag / x.anzahl)}</small></span>
         <span class="zahl">${geld(x.betrag)}</span></button>`).join(""), "var")).join("")
-    : varGruppen.map((g) => gruppeHtml(g, varSumme, g.liste.sort((a, b) => b.datum.localeCompare(a.datum)).map((e) => `
+    : varGruppen.map((g) => gruppeHtml(g, nurAusgaben(varGruppen), g.liste.sort((a, b) => b.datum.localeCompare(a.datum)).map((e) => `
       <button class="fv-zeile" data-var="${e.id}">
         <span style="min-width:0;flex:1"><span class="fv-name">${esc(e.bezeichnung || e.haendler_roh || "Ohne Bezeichnung")}</span>
           <small class="leise">${datum(e.datum)}${e.konto ? " · " + esc(e.konto) : ""}</small></span>
         <span class="zahl">${geld(eigen(e))}</span></button>`).join(""), "var")).join("");
+  // Ausgaben-Kategorien, in denen fast nur Gutschriften stecken (z. B. „Mieteinnahmen“ ohne den Haken „Einnahme-Kategorie“):
+  // Sie werden mit den Ausgaben verrechnet. Einzelne Erstattungen in normalen Kategorien sind davon nicht betroffen.
+  const gutschriftKats = [...new Set([...fixGruppen, ...varGruppen].filter((g) => g.k && g.summe < 0).map((g) => g.k))].filter((k) => {
+    const l = alle.filter((e) => e.kategorie_id === k.id && e.betrag_eur);
+    return l.length >= 3 && l.filter((e) => e.betrag_eur < 0).length >= l.length * 0.9 && !gutschriftBleibt().includes(k.id);
+  }).map((k) => ({ k, betrag: -summe([...fixGruppen, ...varGruppen].filter((g) => g.id === k.id), (g) => g.summe) }));
   const gesamt = fixSumme + varSumme;
   const teil = (n) => (gesamt > 0 ? Math.round(n / gesamt * 100) : 0);
   // nachgeladene Teile zeigen bis dahin blass den alten Stand, sonst springt die Seite
@@ -3199,6 +3221,8 @@ async function fixVariabelAnsicht() {
   const altEin = bisher("#fv-ein"), altListe = bisher("#fv-ein-liste"), altKarte = bisher("#fv-einkarte"), altJahre = bisher("#fv-jahre");
   const inhalt = $("#fv-inhalt");
   fvMitAnker(() => { inhalt.classList.remove("fv-laedt"); inhalt.innerHTML = `
+    ${gutschriftKats.map(({ k, betrag }) => `<div class="hinweis" style="display:block"><b>Sind das Einnahmen?</b> In „${esc(k.name)}“ stecken fast nur Gutschriften. Sie zählt bisher als Ausgaben-Kategorie und zieht deine Ausgaben hier um ${geld(betrag)} herunter.
+      <div class="knopfreihe" style="margin-top:10px"><button class="knopf klein" data-gk-ein="${k.id}">Ja, Einnahmen</button><button class="knopf zweit klein" data-gk-lassen="${k.id}">So lassen</button></div></div>`).join("")}
     <div class="fv-kacheln" data-anker="kacheln">
       ${einnahmeIds() ? '<div class="fv-kachel fv-einkarte" id="fv-einkarte">' + (altKarte || '<div class="leise">Einnahmen</div><div class="fv-wert zahl">…</div>') + "</div>" : ""}
       <div class="fv-kachel"><div class="leise">Fixkosten</div><div class="fv-wert zahl">${geld(fixSumme)}</div><div class="leise"><span id="fv-anteil-fix">${teil(fixSumme)} %</span>${jahr ? `<br>Ø ${geld(fixSumme / monateImZeitraum)}/Monat` : ""}</div></div>
@@ -3220,6 +3244,11 @@ async function fixVariabelAnsicht() {
     inhalt.dataset.klappt = "1";
     inhalt.addEventListener("toggle", (ev) => { const a = ev.target.dataset?.anker; if (a && ev.target.isConnected) f.offen[ev.target.open ? "add" : "delete"](a); }, true);
   }
+  $$("[data-gk-ein]", inhalt).forEach((b) => (b.onclick = () => alsEinnahme(kat(+b.dataset.gkEin), b)));
+  $$("[data-gk-lassen]", inhalt).forEach((b) => (b.onclick = () => {
+    try { localStorage.setItem("ausgaben_gutschrift_bleibt", JSON.stringify([...gutschriftBleibt(), +b.dataset.gkLassen])); } catch (_) { /* egal */ }
+    b.closest(".hinweis").remove();
+  }));
   if (jahr) fvJahresvergleich(f);
   // Einnahmen als eigener Abschnitt (gruppiert nach Kategorie, wie Fix und Variabel)
   (async () => {
@@ -4085,7 +4114,7 @@ function kategorieBearbeiten(k, zurueck = kategorienVerwalten, vorgabe = {}) {
         const gesichert = await api(neu ? "kategorien" : `kategorien/${k.id}`, { method: neu ? "POST" : "PUT", body });
         if (neu) { sheetSchliessen(); await metaLaden(); zurueck(gesichert); toast("Angelegt"); return; }
       }
-      sheetSchliessen(); await metaLaden(); zurueck(); toast("Gesichert");
+      sheetSchliessen(); await metaLaden(); S._zweiJahre = S._zehnJahre = null; zurueck(); toast("Gesichert");
     } catch (err) { toast(err.message); }
   };
 }
@@ -5678,6 +5707,30 @@ function druckFeedback() {
   addEventListener("blur", abbrechen);
 }
 druckFeedback();
+
+// iOS 26 setzt den sichtbaren Ausschnitt nach dem Schließen der Tastatur nicht immer zurück (WebKit 297779): Alles Feste (Leiste
+// unten, Titel oben) wandert dann beim Scrollen bis zu einer Tastaturhöhe nach oben. Den Versatz messen und per --versatz ausgleichen.
+(function versatzAusgleichen() {
+  const vv = window.visualViewport, w = document.documentElement;
+  if (!vv) return;
+  const FELD = "textarea, select, [contenteditable], input:not([type=checkbox], [type=radio], [type=button], [type=file], [type=range], [type=color])";
+  let getippt = false, stand = 0;
+  const pruefen = () => {
+    if (!getippt) return; // ohne Tastatur kein Fehler
+    const tippt = document.activeElement?.matches(FELD);
+    if (!tippt && vv.pageTop + vv.height > w.scrollHeight + 1 && stand) return; // Nachfedern am Seitenende: Stand halten
+    const v = tippt || Math.abs(vv.scale - 1) > 0.01 || vv.offsetTop < 3 ? 0 : Math.round(vv.offsetTop);
+    if (v === stand) return;
+    stand = v;
+    w.style.setProperty("--versatz", `${v}px`);
+    w.classList.toggle("versetzt", v > 0);
+  };
+  document.addEventListener("focusin", (ev) => { if (ev.target.matches?.(FELD)) getippt = true; pruefen(); });
+  document.addEventListener("focusout", () => [0, 150, 400, 800].forEach((ms) => setTimeout(pruefen, ms)));
+  vv.addEventListener("resize", pruefen);
+  vv.addEventListener("scroll", pruefen);
+  addEventListener("scroll", pruefen, { passive: true });
+})();
 
 document.addEventListener("visibilitychange", async () => {
   if (document.visibilityState !== "visible") return;
