@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.74.0
+
+- Übersicht: Ein Balken im Diagramm zeigt beim Antippen direkt darunter die drei größten Ausgaben dieses Tages, in der Jahresansicht die des Monats. „Anzeigen“ öffnet weiterhin den ganzen Tag
+
 ## 1.73.3
 
 - iOS-Design: Beim Scrollen wird die große Überschrift nicht mehr verwischt und scheint nicht mehr hinter der Uhr durch. Die kleine Überschrift erscheint erst, wenn die große ganz verschwunden ist

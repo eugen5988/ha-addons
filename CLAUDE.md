@@ -76,6 +76,7 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - Reihenfolge der Kategorien: `main.kategorien_sortiert()` (Einstellung `kat_auto`: 12m = Standard, alle, aus = eigene `sortierung`);
   `app.js` übernimmt die Reihenfolge aus `/api/meta`, Ziehen schaltet auf „aus“
 - Übersicht: Kategorie antippen klappt `kategorieDetail` auf (Top 5, letzte fünf Zeiträume); offene Kategorie in `S.katOffen`, bleibt beim Blättern offen
+- Übersicht: Balken antippen zeigt darunter `balkenTop` (Top 3); gewählter Balken in `S.balkenOffen`
 - Suche: `auswertung.suche_zerlegen` (Datum/Zeitraum/Monat, „Titel“ nur in der Bezeichnung, „22€“ genauer Betrag, „2023“ Jahr, „März 2024“ Monat, Rest Wörter/Betrag);
   Vorschläge unter dem Suchfeld: `suchVorschlaege()` (`/api/vorschlaege`, Kategorien aus `S.meta`);
   gleiche Regeln offline in `sucheZerlegen` (`app.js`) – beide gleich halten

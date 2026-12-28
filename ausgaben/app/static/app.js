@@ -600,7 +600,7 @@ function balken(daten, opt = {}) {
   svg += "</svg>";
   return { svg, mittel };
 }
-function balkenKlicks(container, daten, info, oeffnen, format = geld) {
+function balkenKlicks(container, daten, info, oeffnen, format = geld, gewaehlt = null) {
   $$("rect.bar", container).forEach((r) => {
     r.style.cursor = "pointer";
     r.addEventListener("click", () => {
@@ -609,6 +609,7 @@ function balkenKlicks(container, daten, info, oeffnen, format = geld) {
       r.classList.add("aktiv");
       info.innerHTML = `${esc(d.label)}: <b class="zahl">${format(d.wert)}</b>${oeffnen ? ' <button class="knopf zweit klein" style="margin-left:8px">Anzeigen</button>' : ""}`;
       if (oeffnen) $("button", info).onclick = () => oeffnen(d);
+      gewaehlt?.(d);
     });
   });
 }
@@ -718,7 +719,7 @@ async function uebersicht() {
       }
     }
     const { svg, mittel } = balken(daten, { titel: "Ausgaben im Zeitraum", maxLabels: z.einheit === "monat" ? 8 : 12 });
-    diagramm = `<div class="${ios ? "karten-diagramm" : "block"}"><h2>${z.sub === "tag" ? "Pro Tag" : "Pro Monat"}<span class="leise">Ø ${geld(mittel)}</span></h2>${svg}<div class="diagramm-info" id="dinfo">Tippe auf einen Balken für Details</div></div>`;
+    diagramm = `<div class="${ios ? "karten-diagramm" : "block"}"><h2>${z.sub === "tag" ? "Pro Tag" : "Pro Monat"}<span class="leise">Ø ${geld(mittel)}</span></h2>${svg}<div class="diagramm-info" id="dinfo">Tippe auf einen Balken für Details</div><div id="dtop"></div></div>`;
     S._diagrammDaten = daten;
   }
 
@@ -813,10 +814,16 @@ async function uebersicht() {
     b.onclick = () => { if (b.getAttribute("aria-expanded") === "true") { S.katOffen = null; katZu(); } else { S.katOffen = b.dataset.k; katAuf(b); } };
     if (offenJetzt) katAuf(b);
   });
-  if (z.sub) balkenKlicks($(ios ? "#gesamtplatz" : "#inhalt .block"), S._diagrammDaten, $("#dinfo"), (d) => {
-    S.zeitraum = z.sub === "tag" ? { einheit: "tag", anker: ausIso(d.schluessel) } : { einheit: "monat", anker: ausIso(d.schluessel + "-01") };
-    uebersicht();
-  });
+  if (z.sub) {
+    const platz = $(ios ? "#gesamtplatz" : "#inhalt .block"), daten = S._diagrammDaten;
+    balkenKlicks(platz, daten, $("#dinfo"), (d) => {
+      S.zeitraum = z.sub === "tag" ? { einheit: "tag", anker: ausIso(d.schluessel) } : { einheit: "monat", anker: ausIso(d.schluessel + "-01") };
+      uebersicht();
+    }, geld, (d) => { S.balkenOffen = d.schluessel; balkenTop($("#dtop"), d, z.sub, katFilter); });
+    // gewählter Balken bleibt es, auch nach dem Bearbeiten eines Eintrags
+    const i = daten.findIndex((d) => d.schluessel === S.balkenOffen);
+    if (i >= 0) $(`rect.bar[data-i="${i}"]`, platz)?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  }
   const letzte = $("#letzte");
   letzte.innerHTML = `<div class="abschnitt" style="display:flex;justify-content:space-between"><span>${z.einheit === "tag" ? "Einträge" : "Letzte Einträge"}</span>${liste.anzahl > liste.eintraege.length ? `<button class="knopf zweit klein" id="alle">Alle ${liste.anzahl} zeigen</button>` : ""}</div>` + eintragsListe(liste.eintraege, z.einheit !== "tag");
   listeKlicks(letzte, liste.eintraege);
@@ -825,6 +832,27 @@ async function uebersicht() {
     Object.assign(S.suche, { q: "", kategorie: S.bandAuswahl || "", konto: "", pruefen: false, offen: false, von: z.von, bis: z.bis });
     tabWechseln("eintraege");
   });
+}
+
+// Unter dem Diagramm der Übersicht: die drei größten Ausgaben des angetippten Balkens (Tag, im Jahr der Monat)
+let balkenTopNr = 0;
+async function balkenTop(box, d, einheit, filter) {
+  const nr = ++balkenTopNr;
+  if (!(d.wert > 0)) { box.innerHTML = box.style.opacity = ""; return; }
+  box.style.opacity = ".5"; // die Liste des vorigen Balkens bleibt bis zur Antwort stehen, sonst springt die Seite
+  const a = ausIso(einheit === "tag" ? d.schluessel : d.schluessel + "-01");
+  const bis = einheit === "tag" ? a : new Date(a.getFullYear(), a.getMonth() + 1, 0);
+  let html = "", top = [];
+  try {
+    top = (await api("eintraege?" + qs({ von: isoTag(a), bis: isoTag(bis), limit: 3, sortierung: "betrag", auswertung: 1, ...filter }))).eintraege.filter((x) => eigen(x) > 0);
+    const unter = (x) => [einheit === "monat" ? ausIso(x.datum).toLocaleDateString("de-DE", { day: "numeric", month: "short" }) : "", kat(x.kategorie_id)?.name || "Ohne Kategorie"].filter(Boolean).join(" · ");
+    html = top.length ? `<div class="kd-titel"><span>${top.length > 1 ? `Top ${top.length}` : "Ausgabe"}</span></div>` + top.map((x) => `<button class="fv-zeile" data-id="${x.id}"><span style="min-width:0;flex:1"><span class="fv-name">${esc(x.bezeichnung || x.haendler_roh || "Ohne Bezeichnung")}</span>
+      <small class="leise">${esc(unter(x))}</small></span><span class="zahl">${geld(eigen(x))}</span></button>`).join("") : "";
+  } catch (e) { html = `<div class="leise" style="font-size:13px">${esc(e.offline ? "Größte Ausgaben ohne Verbindung nicht verfügbar" : e.message)}</div>`; }
+  if (nr !== balkenTopNr || !box.isConnected) return; // inzwischen anderer Balken oder andere Seite
+  box.style.opacity = "";
+  box.innerHTML = html;
+  $$("[data-id]", box).forEach((b) => (b.onclick = () => erfassen(top.find((x) => x.id === +b.dataset.id))));
 }
 
 // Aufgeklappte Kategorie in der Übersicht: Top 5 im Zeitraum und die letzten fünf Zeiträume derselben Länge
