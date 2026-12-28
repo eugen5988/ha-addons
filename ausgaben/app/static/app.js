@@ -4968,17 +4968,24 @@ function auftragStarten(id, body, danach, pinGespeichert = true) {
     return;
   }
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><span style="width:60px"></span><h3>Bank</h3><span style="width:60px"></span></div><div id="auftrag"><div class="leer">Starte …</div></div>`);
-  let laeuft = true, tanAngezeigt = null;
+  let laeuft = true, tanAngezeigt = null, tanGesendet = null; // Nummern der TAN-Abfrage (tan_nr)
   const zeigen = (j) => {
     const box = $("#auftrag");
     if (!box) { laeuft = false; return; }
     if (j.zustand === "tan_noetig" && j.tan_art === "code") {
-      if (tanAngezeigt === j.tan_text + (j.tan_bild || "")) return;
-      tanAngezeigt = j.tan_text + (j.tan_bild || "");
-      box.innerHTML = `<p style="font-size:15px">${esc(j.tan_text)}</p>${j.tan_bild ? `<img src="${j.tan_bild}" alt="TAN-Grafik" style="max-width:240px;display:block;margin:10px auto;background:#fff;padding:8px;border-radius:10px">` : ""}
+      if (tanAngezeigt === j.tan_nr || tanGesendet === j.tan_nr) return; // steht schon da bzw. eben beantwortet
+      tanAngezeigt = j.tan_nr;
+      box.innerHTML = `${j.tan_nr > 1 ? '<p style="font-size:15px;font-weight:600">Die Bank verlangt eine weitere, neue TAN.</p>' : ""}<p style="font-size:15px">${esc(j.tan_text)}</p>${j.tan_bild ? `<img src="${j.tan_bild}" alt="TAN-Grafik" style="max-width:240px;display:block;margin:10px auto;background:#fff;padding:8px;border-radius:10px">` : ""}
         <label class="feld"><span>TAN</span><input id="au-tan" inputmode="numeric" autocomplete="one-time-code"></label>
         <div class="knopfreihe"><button class="knopf" id="au-senden">Senden</button><button class="knopf zweit" id="au-stop">Abbrechen</button></div>`;
-      $("#au-senden").onclick = async () => { const tan = $("#au-tan").value; tanAngezeigt = null; box.innerHTML = '<div class="leer">Sende TAN …</div>'; await api(`banken/${id}/tan`, { method: "POST", body: { tan } }); };
+      $("#au-senden").onclick = async () => {
+        const tan = $("#au-tan").value.trim();
+        if (!tan) { $("#au-tan").focus(); return; }
+        tanGesendet = j.tan_nr; tanAngezeigt = null;
+        box.innerHTML = '<div class="leer">Sende TAN …</div>';
+        try { await api(`banken/${id}/tan`, { method: "POST", body: { tan } }); }
+        catch (err) { tanGesendet = null; toast(err.message); } // nicht angekommen: Feld wieder zeigen
+      };
       $("#au-stop").onclick = () => api(`banken/${id}/tan`, { method: "POST", body: { abbrechen: true } });
       return;
     }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.76.1
+
+- Behoben: Beim Bankabruf mit TAN-Eingabe (z. B. comdirect photoTAN) erschien das Eingabefeld nach dem Senden noch einmal, obwohl die TAN schon unterwegs war
+- Verlangt die Bank wirklich eine weitere TAN, steht das jetzt ausdrücklich dabei
+
 ## 1.76.0
 
 - Haushaltsbilanz: Die Zeile mit Jahr bzw. Monat bleibt beim Scrollen oben stehen. Beim Blättern bleibst du an derselben Stelle, und aufgeklappte Kategorien bleiben offen, so siehst du den Vergleich direkt

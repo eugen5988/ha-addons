@@ -255,6 +255,7 @@ class Job(threading.Thread):
         self.tan_art = None
         self.tan_text = ""
         self.tan_bild = None
+        self.tan_nr = 0  # zählt die TAN-Abfragen: Die App unterscheidet so eine neue von der eben beantworteten
         self.ergebnis = {}
         self.gestartet = db.jetzt_iso()
         self.beendet = None
@@ -263,10 +264,15 @@ class Job(threading.Thread):
 
     def status(self):
         return {"art": self.art, "zustand": self.zustand, "meldung": self.meldung, "tan_art": self.tan_art,
-                "tan_text": self.tan_text, "tan_bild": self.tan_bild, "ergebnis": self.ergebnis,
+                "tan_text": self.tan_text, "tan_bild": self.tan_bild, "tan_nr": self.tan_nr, "ergebnis": self.ergebnis,
                 "gestartet": self.gestartet, "beendet": self.beendet}
 
     def tan_eingeben(self, tan):
+        """Zustand sofort umstellen: Bis die Bank antwortet, vergehen Sekunden, in denen die App sonst erneut fragt."""
+        if self.zustand != "tan_noetig" or self.tan_art != "code":
+            return  # doppelt gesendet: darf nicht als Antwort auf eine spätere Abfrage liegen bleiben
+        self.zustand, self.tan_art, self.tan_text, self.tan_bild = "laeuft", None, "", None
+        self.meldung = "TAN gesendet, warte auf die Bank …"
         self._tan_queue.put(tan)
 
     def abbrechen(self):
@@ -276,6 +282,7 @@ class Job(threading.Thread):
     # ---- Freigaben
     def _freigabe(self, f, r):
         NeedTAN = _need_tan_klasse()
+        vorher = self.meldung
         bank = bank_laden(self.bank_id)
         app = VORLAGEN.get(bank["vorlage"] or "", {}).get("app", "Banking-App")
         while isinstance(r, NeedTAN):
@@ -293,21 +300,22 @@ class Job(threading.Thread):
                     if time.time() > frist:
                         raise Abbruch("Keine Freigabe innerhalb von 5 Minuten")
             else:
-                self.zustand, self.tan_art = "tan_noetig", "code"
+                self.tan_nr += 1
                 self.tan_text = _text(getattr(r, "challenge", "")) or "Bitte TAN eingeben."
                 matrix = getattr(r, "challenge_matrix", None)
                 self.tan_bild = (f"data:{matrix[0]};base64,{base64.b64encode(matrix[1]).decode()}"
                                  if matrix else None)
                 self.meldung = "Warte auf TAN-Eingabe …"
+                self.tan_art, self.zustand = "code", "tan_noetig"  # zuletzt, wenn alles andere steht
                 try:
                     tan = self._tan_queue.get(timeout=TAN_WARTEZEIT)
                 except queue.Empty:
                     raise Abbruch("Keine TAN innerhalb von 5 Minuten")
                 if tan is None:
                     raise Abbruch("Abgebrochen")
-                self.tan_bild = None
                 r = f.send_tan(r, tan.strip())
         self.zustand, self.tan_art, self.tan_text, self.tan_bild = "laeuft", None, "", None
+        self.meldung = vorher
         return r
 
     # ---- Ablauf

@@ -39,6 +39,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - `ki_nutzung.py` – Tokenzählung und Kostenrechnung (Listenpreise in `STANDARD_PREISE`)
 - `tr_sync.py` – Trade Republic über pytr; Zugangsdaten in der DB, Sitzung im pytr-Verzeichnis
 - `fints_sync.py` – DKB, comdirect, andere über python-fints (Jobs mit TAN/App-Freigabe, Nachholen)
+  TAN-Abfragen sind nummeriert (`Job.tan_nr`); `tan_eingeben` stellt den Zustand sofort um, `auftragStarten` in `app.js` zeigt eine beantwortete
+  Nummer nie erneut (Test: `tests/test_tan.py`)
 - `kontostand.py` – Kontostände (`kontostaende`, je Tag ein Wert in `kontostand_verlauf`): `fints_sync.Job._salden` und
   `tr_sync._guthaben` holen sie in der Sitzung des Umsatzabrufs, Fehler dort nie weiterreichen; verlangt die Bank eine TAN,
   Einstellung `saldo_tan_<bank>`. Alle Konten des Zugangs, auch nicht übernommene; Summe in `/api/meta`. Nicht in die Diagnose-Datei.
@@ -146,6 +148,7 @@ python tests/test_offline.py
 python tests/test_update.py
 python tests/test_mehrdeutig.py
 python tests/test_banken.py
+python tests/test_tan.py
 python tests/test_bargeld.py
 python tests/test_ausblenden.py
 python tests/test_einnahmen.py
