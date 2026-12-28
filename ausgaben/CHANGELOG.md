@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.79.1
+
+- Das Fenster für den Abruf erscheint jetzt wirklich überall: auch bei Bondora, beim Verbinden einer Bank, bei „Altbestand nachholen“ und beim Laden aller Umsätze eines Kontos. Beim Abruf aller Konten hat Bondora einen eigenen Kasten
+- Offene Fenster, z. B. am Mac, laden sich nach einem Update von selbst neu, sobald du gerade nichts eingibst. Bisher lief dort die alte Fassung weiter, bis man die Seite neu geladen hat
+
 ## 1.79.0
 
 - Neu auf iPhone und iPad: App-Sperre mit PIN (Mehr → App-Sperre). Standardmäßig aus, gilt nur für das jeweilige Gerät. Einstellbar ist, ob sie sofort oder erst nach 1, 5 oder 15 Minuten greift

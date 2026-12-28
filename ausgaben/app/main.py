@@ -219,7 +219,7 @@ def meta():
 @app.get("/api/ping")
 def ping():
     """Verbindungstest der Web-App (am Service Worker vorbei, nie aus dem Cache)."""
-    return JSONResponse({"ok": True, "version": addon_version()}, headers={"Cache-Control": "no-store"})
+    return JSONResponse({"ok": True, "version": addon_version(), "fassung": _app_version()}, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/kennzahlen")
@@ -1394,7 +1394,7 @@ async def alles_aktualisieren():
         except asyncio.TimeoutError:
             tr = {"neu": 0, "zustand": "laeuft", "meldung": "Trade Republic antwortet langsam, der Abruf läuft weiter"}
         sensoren_aktualisieren()
-    return {"tr": tr, "banken": banken, "bondora": bondora.eingerichtet()}
+    return {"tr": tr, "banken": banken, "bondora": bondora.status() if bondora.eingerichtet() else None}
 
 
 @app.get("/api/bondora")

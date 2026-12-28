@@ -84,7 +84,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - App-Sperre am Ende von `app.js` (`sperre()`, `pinFeld`, `sperreZeigen`): nur iOS, nur im Browser (`ausgaben_sperre`, PBKDF2), reiner Sichtschutz; Face ID über
   WebAuthn ohne Server, geht nie über IP-Adressen. `ausgaben_sperre*` nicht in die Diagnose-Datei
 - Umsatzabruf: immer `abrufBlatt({ banken, tr, starten, danach })` in `app.js` (ein Kasten je Quelle, TAN/Freigabe darin); `toast` nur für kurze Bestätigungen
-  oder wenn das Fenster zu ist. `auftragStarten` nur noch für einrichten/nachholen/umsaetze
+  oder wenn das Fenster zu ist. `auftragStarten` fragt nur die PIN ab und öffnet es. Offene Seiten laden nach einem Update selbst neu (`fassungPruefen`,
+  vergleicht `?v=` mit `fassung` aus `/api/ping`)
 - Haushaltsbilanz: Kategorie voller Gutschriften ohne `einnahme=1` → Hinweis mit `alsEinnahme()`; „So lassen“ je Gerät in `ausgaben_gutschrift_bleibt`
 - `versatzAusgleichen()` in `app.js`: iOS-26-Fehler WebKit 297779 (feste Leisten wandern nach dem Schließen der Tastatur); misst `visualViewport.offsetTop`,
   setzt `--versatz` und `html.versetzt`. Neue `position: fixed`/`sticky`-Elemente am Ende von `app.css` eintragen
