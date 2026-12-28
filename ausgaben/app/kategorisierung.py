@@ -167,13 +167,39 @@ def regel_fuer(haendler_roh):
     return r
 
 
-def lerne_aus_korrektur(eintrag):
-    """Nach einer Nutzerkorrektur Regel anlegen/aktualisieren (nicht fuer mehrdeutige Haendler)."""
+def regel_stand(haendler_roh):
+    """Fuer den Schalter im Eintrag: gemerkte Zuordnung genau dieses Haendlers und ob der Nutzer das Merken abgeschaltet hat."""
+    n = normalisiere(haendler_roh)
+    r = db.q1("SELECT kategorie_id, bezeichnung FROM regeln WHERE muster=?", (n,)) if n else None
+    return {"regel": r, "aus": bool(n and not r and db.einstellung(f"regel_aus:{n}"))}
+
+
+def nicht_merken(eintrag):
+    """Schalter im Eintrag ausgeschaltet. Gilt die Regel fuer eine andere Kategorie, ist dieser Eintrag nur eine Ausnahme und
+    sie bleibt; sonst faellt sie weg, und fuer den Haendler wird bis zum Wiedereinschalten nichts mehr gemerkt."""
+    n = normalisiere(eintrag.get("haendler_roh"))
+    if not n:
+        return
+    r = db.q1("SELECT id, kategorie_id FROM regeln WHERE muster=?", (n,))
+    if r and r["kategorie_id"] != eintrag.get("kategorie_id"):
+        return
+    if r:
+        db.x("DELETE FROM regeln WHERE id=?", (r["id"],))
+    db.setze_einstellung(f"regel_aus:{n}", "1")
+
+
+def lerne_aus_korrektur(eintrag, ausdruecklich=False):
+    """Nach einer Nutzerkorrektur Regel anlegen/aktualisieren (nicht fuer mehrdeutige Haendler und nicht, wenn das Merken fuer
+    den Haendler abgeschaltet ist – ausser der Nutzer verlangt es ausdruecklich)."""
     roh = eintrag.get("haendler_roh")
     if not roh or eintrag.get("kategorie_id") is None or ist_mehrdeutig(roh):
         return
     n = normalisiere(roh)
     if not n:
+        return
+    if ausdruecklich:
+        db.x("DELETE FROM einstellungen WHERE schluessel=?", (f"regel_aus:{n}",))
+    elif regel_stand(roh)["aus"]:
         return
     db.x(
         "INSERT INTO regeln(muster, kategorie_id, bezeichnung, quelle, geaendert) VALUES (?,?,?,?,?) "

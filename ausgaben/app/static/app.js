@@ -1863,7 +1863,7 @@ function erfassen(e = null) {
       <div style="margin-left:28px">${checkZeile("anteil-alle", false, "Auch alle bisherigen Einträge umstellen")}</div></div>` : ""}
     <label class="feld" id="kurs-feld" hidden><span>Kurs (EUR je 1 Einheit, leer = automatisch)</span><input id="kurs" inputmode="decimal" value="${e?.kurs && e.waehrung !== "EUR" ? String(e.kurs).replace(".", ",") : ""}"></label>
     ${herkunft}
-    ${!neu && e.haendler_roh && !e.mehrdeutig ? `<label class="schalter" style="display:flex;gap:8px;align-items:center;font-size:14px;margin:8px 2px"><input type="checkbox" id="regel"> Für „${esc(e.haendler_roh)}“ künftig genauso einordnen</label>` : ""}
+    ${!neu && e.haendler_roh && !e.mehrdeutig ? `${checkZeile("regel", true, "<b>Künftig genauso einordnen</b> – …")}` : ""}
     ${!neu && e.mehrdeutig ? `<p class="leise" style="font-size:13px;margin:8px 4px">„${esc(e.haendler_roh)}“ gilt als mehrdeutig (z. B. PayPal) und landet immer in „Prüfen“; dafür wird keine Zuordnung gelernt.</p>` : ""}
     ${!neu ? `<div class="knopfreihe"><button class="knopf zweit" id="aufteilen">Aufteilen</button><button class="knopf gefahr" id="loeschen">Löschen</button></div>` : ""}`);
 
@@ -2199,6 +2199,27 @@ function erfassen(e = null) {
     anteilZeigen();
   }));
 
+  // „Künftig genauso einordnen“: an, solange du es nicht abschaltest; zeigt, was für den Händler schon gemerkt ist
+  let regelStand = null, regelBeruehrt = false;
+  const regelZeigen = () => {
+    const box = $("#regel");
+    if (!box) return;
+    const r = regelStand?.regel, geaendert = katId !== e.kategorie_id || $("#bezeichnung").value.trim() !== (e.bezeichnung || "");
+    if (!regelBeruehrt) box.checked = !regelStand?.aus && (!r || geaendert || r.kategorie_id === katId);
+    const name = `„${esc(e.haendler_roh)}“`, ziel = `„${esc(kat(katId)?.name || "?")}“`, bisher = r ? `„${esc(kat(r.kategorie_id)?.name || "?")}“` : "";
+    const gleich = r && r.kategorie_id === katId && !geaendert;
+    box.nextElementSibling.innerHTML = checkText(`<b>Künftig genauso einordnen</b> – ${box.checked
+      ? gleich ? `${name} ist als ${ziel} gemerkt` : `${name} wird beim Sichern als ${ziel} gemerkt`
+      : r && r.kategorie_id !== katId ? `Nur dieser Eintrag. Für ${name} bleibt ${bisher} gemerkt` : `Für ${name} wird nichts gemerkt`}`);
+  };
+  if ($("#regel")) {
+    $("#regel").addEventListener("change", () => { regelBeruehrt = true; regelZeigen(); });
+    $("#bezeichnung").addEventListener("input", regelZeigen);
+    [$("#katgitter"), $("#vorschlaege")].forEach((x) => x?.addEventListener("click", () => setTimeout(regelZeigen))); // Kategorie oder Vorschlag gewählt
+    regelZeigen();
+    api(`eintraege/${e.id}/regel`).then((r) => { regelStand = r; regelZeigen(); }).catch(() => {});
+  }
+
   $("#speichern").onclick = async () => {
     const knopf = $("#speichern");
     if (knopf.disabled) return;
@@ -2219,9 +2240,11 @@ function erfassen(e = null) {
     const daten = {
       betrag: Math.abs(betrag) * vorzeichen, waehrung: $("#waehrung").value, kategorie_id: katId,
       bezeichnung: $("#bezeichnung").value.trim(), notiz: $("#notiz").value.trim(), datum: $("#datum").value,
-      konto_id: +$("#konto").value, regel_lernen: $("#regel") ? $("#regel").checked : false,
+      konto_id: +$("#konto").value,
       offen: $("#offen").checked, fix: modus === "einnahme" || $("#fix").value === "" ? null : +$("#fix").value,
     };
+    if (!$("#regel")) daten.regel_lernen = false;
+    else if (regelStand || regelBeruehrt) Object.assign(daten, { regel_lernen: $("#regel").checked, regel_ausdruecklich: regelBeruehrt });
     if (kurs && daten.waehrung !== "EUR") daten.kurs = kurs;
     // Haken auch ohne geänderten Anteil: aus einem einzelnen Anteil nachträglich eine Regel machen
     if ($("#anteil").value.trim() !== anteilStart || $("#anteil-regel")?.checked) {
@@ -4174,7 +4197,7 @@ async function anteileAnsicht() {
 
 async function regelnAnsicht() {
   const r = await api("regeln");
-  unterseite("Gelernte Zuordnungen", `<p class="leise" style="font-size:14px;margin:0 4px 8px">Entstehen, wenn du die Kategorie eines automatisch erfassten Umsatzes änderst oder bestätigst. Sie haben Vorrang vor Verlauf und KI.</p>
+  unterseite("Gelernte Zuordnungen", `<p class="leise" style="font-size:14px;margin:0 4px 8px">Entstehen, wenn du die Kategorie eines automatisch erfassten Umsatzes änderst oder bestätigst. Sie haben Vorrang vor Verlauf und KI. Im Eintrag lässt sich das mit „Künftig genauso einordnen“ abschalten.</p>
     <div class="mehr-liste">${r.map((x) => `<div class="zeile"><span style="min-width:0"><b>${esc(x.muster)}</b><br><small class="leise">${esc(x.kategorie_icon || "")} ${esc(x.kategorie || "?")}, „${esc(x.bezeichnung || "")}“, ${x.treffer}× genutzt</small></span><button class="knopf gefahr klein rechts" data-r="${x.id}" style="width:auto">Entfernen</button></div>`).join("") || '<div class="leer">Noch keine Zuordnungen gelernt.</div>'}</div>`);
   $$("[data-r]").forEach((b) => (b.onclick = async () => { await api(`regeln/${b.dataset.r}`, { method: "DELETE" }); regelnAnsicht(); }));
 }

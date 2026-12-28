@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.75.0
+
+- Eintrag: „Künftig genauso einordnen“ ist jetzt standardmäßig an und zeigt darunter, was für den Händler gemerkt ist oder beim Sichern gemerkt wird. Zum Abschalten einfach ausschalten, die App merkt sich das für diesen Händler
+- Behoben: Der Schalter wirkte nur, wenn im selben Zug Kategorie oder Name geändert wurde, und stand beim nächsten Öffnen immer wieder auf aus
+
 ## 1.74.1
 
 - Diagramme: Noch einmal auf denselben Balken tippen hebt die Auswahl wieder auf, alle Balken sind dann wieder voll sichtbar

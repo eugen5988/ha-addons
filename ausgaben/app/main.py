@@ -446,13 +446,24 @@ def eintrag_aendern(eid: int, d: dict = Body(...)):
          zusammen["kategorie_id"], zusammen["bezeichnung"], zusammen.get("notiz") or "", zusammen["konto_id"],
          "nutzer" if (kategorie_geaendert or bez_geaendert or alt["quelle"] == "manuell") else alt["kategorisiert_durch"],
          db.jetzt_iso(), eid))
-    if (kategorie_geaendert or bez_geaendert) and d.get("regel_lernen", True):
-        kategorisierung.lerne_aus_korrektur(zusammen)
+    # Schalter „Künftig genauso einordnen“: regel_lernen = Stellung, regel_ausdruecklich = von Hand umgelegt
+    ausdruecklich = bool(d.get("regel_ausdruecklich"))
+    if d.get("regel_lernen", True):
+        if kategorie_geaendert or bez_geaendert or ausdruecklich or (
+                d.get("regel_lernen") is True and not kategorisierung.regel_stand(alt["haendler_roh"])["regel"]):
+            kategorisierung.lerne_aus_korrektur(zusammen, ausdruecklich)
+    elif ausdruecklich:
+        kategorisierung.nicht_merken(zusammen)
     _anteil_uebernehmen(eid, anteil, d)
     _offen_setzen(eid, d)
     _fix_setzen(eid, d)
     sensoren_aktualisieren()
     return _eintrag_laden(eid)
+
+
+@app.get("/api/eintraege/{eid}/regel")
+def eintrag_regel(eid: int):
+    return kategorisierung.regel_stand(_eintrag_laden(eid)["haendler_roh"])
 
 
 @app.delete("/api/eintraege/{eid}")
@@ -828,7 +839,7 @@ def eintraege_bezeichnung_setzen(d: dict = Body(...)):
         for z in zeilen:
             muster = kategorisierung.normalisiere(z["haendler_roh"] or "")
             if muster and muster not in gelernt and not kategorisierung.ist_mehrdeutig(z["haendler_roh"]) and z["kategorie_id"]:
-                kategorisierung.lerne_aus_korrektur({**z, "bezeichnung": name})
+                kategorisierung.lerne_aus_korrektur({**z, "bezeichnung": name}, True)
                 gelernt.add(muster)
     sensoren_aktualisieren()
     log.info("%d Einträge umbenannt in „%s“", len(aendern), name)
@@ -1438,6 +1449,7 @@ def zuruecksetzen(d: dict = Body(...)):
         c.execute("DELETE FROM einstellungen WHERE schluessel LIKE 'geloescht:%'")
         if d.get("regeln_loeschen"):
             c.execute("DELETE FROM regeln")
+            c.execute("DELETE FROM einstellungen WHERE schluessel LIKE 'regel_aus:%'")
         return anzahl
 
     anzahl = db.transaktion(ausfuehren)

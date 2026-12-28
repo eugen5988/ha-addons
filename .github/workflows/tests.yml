@@ -34,5 +34,6 @@ jobs:
       - run: python tests/test_konten.py
       - run: python tests/test_bondora.py
       - run: python tests/test_depotverlauf.py
+      - run: python tests/test_regel_schalter.py
       - run: node tests/test_gesprochen.js
       - run: node tests/test_suche_app.js
