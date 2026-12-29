@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.81.0
+
+- Übersicht: Ein Tipp auf einen Abschnitt im Farbband zeigt nur noch diese Kategorie und klappt sie gleich auf, mit den größten Ausgaben und dem Verlauf der letzten Zeiträume. Noch ein Tipp oder „Alle Kategorien anzeigen“ bringt die übrigen zurück
+- Konten & Banken: „Alle abrufen“ holt die Umsätze aller verbundenen Banken auf einmal
+
 ## 1.80.0
 
 - Übersicht: Unter den drei größten Ausgaben eines angetippten Balkens führt „Weitere Ausgaben“ direkt zu allen Einträgen dieses Tages bzw. Monats, wie bei den Kategorien

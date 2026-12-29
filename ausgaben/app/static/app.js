@@ -740,10 +740,10 @@ async function uebersicht() {
   // Nur die größten Kategorien zeigen, den Rest per Knopf aufklappen (bei nur einer weiteren lohnt sich das nicht)
   const KAT_KURZ = 5;
   const katKuerzen = kats.kategorien.length > KAT_KURZ + 1;
-  // Im Band gewählt: die anderen Zeilen verblassen wie ihre Balken; die gewählte bleibt auch eingeklappt sichtbar
+  // Im Band gewählt: nur diese Kategorie zeigen, gleich aufgeklappt
   const katGewaehlt = (id) => !!S.bandAuswahl && String(id) === String(S.bandAuswahl);
-  const katListe = kats.kategorien.map((k, i) => `
-    <button class="katzeile${katKuerzen && i >= KAT_KURZ && !katGewaehlt(k.id) ? " kat-mehr" : ""}${S.bandAuswahl && !katGewaehlt(k.id) ? " blass" : ""}" data-k="${k.id ?? ""}" ${katKuerzen && i >= KAT_KURZ && !S.katAlle && !katGewaehlt(k.id) ? "hidden" : ""}>
+  const katListe = kats.kategorien.filter((k) => !S.bandAuswahl || katGewaehlt(k.id)).map((k, i) => `
+    <button class="katzeile${katKuerzen && i >= KAT_KURZ ? " kat-mehr" : ""}" data-k="${k.id ?? ""}" ${katKuerzen && i >= KAT_KURZ && !S.katAlle ? "hidden" : ""}>
       <span class="ic" style="${icFarbe(k.farbe)}">${esc(k.icon)}</span>
       <span><span class="name">${esc(k.name)}</span><span class="balken"><i style="width:${Math.max(1, k.anteil)}%;background:${k.farbe}"></i></span></span>
       <span class="wert zahl">${geld(k.summe)}<small>${k.anteil.toLocaleString("de-DE")} %, ${k.anzahl}×</small></span>
@@ -758,8 +758,8 @@ async function uebersicht() {
     </div>`;
   const bandHtml = `<div class="band ${S.bandAuswahl ? "gewaehlt" : ""}" aria-label="Anteile nach Kategorie">${kats.kategorien.filter((k) => k.summe > 0).map((k) =>
       `<button style="flex-grow:${k.summe};background:${k.farbe}" class="${String(k.id) === String(S.bandAuswahl) ? "aktiv" : ""}" data-k="${k.id ?? ""}" title="${esc(k.name)}: ${geld(k.summe)}" aria-label="${esc(k.name)}"></button>`).join("")}</div>`;
-  const katInhalt = `${katListe || '<div class="leer">Keine Ausgaben in diesem Zeitraum.</div>'}
-        ${katKuerzen ? `<button class="kat-aufklappen" id="kat-aufklappen" aria-expanded="${!!S.katAlle}"></button>` : ""}`;
+  const katInhalt = `${katListe || `<div class="leer">Keine Ausgaben${S.bandAuswahl ? ` für „${esc(kat(+S.bandAuswahl)?.name || "")}“` : ""} in diesem Zeitraum.</div>`}
+        ${S.bandAuswahl ? '<button class="kat-aufklappen" id="kat-alle">Alle Kategorien anzeigen</button>' : katKuerzen ? `<button class="kat-aufklappen" id="kat-aufklappen" aria-expanded="${!!S.katAlle}"></button>` : ""}`;
   const ks = S.meta.kontostand, ksWert = ks?.uebersicht === "gesamt" ? ks.gesamt : ks?.summe;
   const ksZeile = ks?.anzahl && ks.uebersicht && ks.uebersicht !== "aus" ? `<button id="zum-kontostand"><span class="ic">${ios ? "" : "🏦"}</span>${ks.uebersicht === "gesamt" ? "Vermögen" : "Verfügbar"}<span class="rechts zahl${ksWert < 0 ? " ks-minus" : ""}">${geld(ksWert)}</span></button>` : "";
   if (ios) {
@@ -807,13 +807,30 @@ async function uebersicht() {
   $("#zum-offen")?.addEventListener("click", offeneAnzeigen);
   $("#zum-kontostand")?.addEventListener("click", () => { S.tab = "kontostand"; kontostandAnsicht(); });
   // Kategorie im Band wählen: neu zeichnen, aber an derselben Stelle bleiben (nicht nach oben springen)
-  $$(".band button").forEach((b) => (b.onclick = async () => {
+  // und die Kategorie gleich aufklappen. id null = wieder alle; "" = ohne Kategorie, dafür gibt es keinen Filter, nur das Aufklappen
+  const bandWaehlen = async (id) => {
     const y = window.scrollY, hoehe = $("#inhalt")?.offsetHeight;
-    S.bandAuswahl = S.bandAuswahl === b.dataset.k ? null : b.dataset.k;
+    S.bandAuswahl = id || null;
+    S.katOffen = id;
     S._uebersichtHalten = hoehe; // Platz während des Ladens halten, sonst springt die Seite nach oben
     await uebersicht();
+    const inhalt = $("#inhalt");
+    if (!inhalt) return;
+    inhalt.style.minHeight = `${hoehe}px`;
     scrollSetzen(y);
-  }));
+    await S._katDetail;
+    if (!inhalt.isConnected) return;
+    inhalt.style.minHeight = "";
+    // Steht die Kategorie zu weit unten (klassisches Layout, kleine Fenster), zu ihr rollen
+    const zeile = id != null && $('#inhalt .katzeile[aria-expanded="true"]');
+    if (zeile && zeile.getBoundingClientRect().top > innerHeight * 0.55) {
+      const titel = zeile.closest(".block").previousElementSibling, kopf = $(".kopf");
+      const oben = getComputedStyle(kopf).position === "sticky" ? kopf.offsetHeight : 60;
+      window.scrollBy({ top: titel.getBoundingClientRect().top - oben - 12, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    }
+  };
+  $$(".band button").forEach((b) => (b.onclick = () => bandWaehlen((S.bandAuswahl ?? (S.katOffen === "" ? "" : null)) === b.dataset.k ? null : b.dataset.k)));
+  $("#kat-alle")?.addEventListener("click", () => bandWaehlen(null));
   // Kategorie antippen: darunter aufklappen (größte Ausgaben und Verlauf), immer nur eine
   const katZu = () => { $("#kat-detail")?.remove(); $$("#inhalt .katzeile").forEach((x) => x.setAttribute("aria-expanded", "false")); };
   const katAuf = (b) => {
@@ -822,11 +839,12 @@ async function uebersicht() {
     b.insertAdjacentHTML("afterend", '<div class="kat-detail" id="kat-detail"><div class="leer">Lade …</div></div>');
     return kategorieDetail($("#kat-detail"), kats.kategorien.find((k) => String(k.id ?? "") === b.dataset.k), z);
   };
+  S._katDetail = null;
   $$("#inhalt .katzeile").forEach((b) => {
     const offenJetzt = S.katOffen === b.dataset.k;
     b.setAttribute("aria-expanded", "false");
-    b.onclick = () => { if (b.getAttribute("aria-expanded") === "true") { S.katOffen = null; katZu(); } else { S.katOffen = b.dataset.k; katAuf(b); } };
-    if (offenJetzt) katAuf(b);
+    b.onclick = () => { if (S.bandAuswahl) bandWaehlen(null); else if (b.getAttribute("aria-expanded") === "true") { S.katOffen = null; katZu(); } else { S.katOffen = b.dataset.k; katAuf(b); } };
+    if (offenJetzt) S._katDetail = katAuf(b);
   });
   if (z.sub) {
     const platz = $(ios ? "#gesamtplatz" : "#inhalt .block"), daten = S._diagrammDaten;
@@ -4702,11 +4720,12 @@ async function kontenAnsicht() {
     ...fints.map(bankZeile),
     bo.eingerichtet ? zeile('id="b-bondora"', { icon: "🌱" }, "Bondora", ["Go & Grow", bo.meldung ? "Fehler" : bo.letzter_abruf ? "zuletzt " + kurzZeit(bo.letzter_abruf) : ""].filter(Boolean).join(" · "), bo.meldung ? achtung : "") : ""].join("");
   const pidFehlt = fints.length && !d.produkt_id;
+  const abrufbar = t.eingerichtet || bo.eingerichtet || (d.produkt_id && fints.some((b) => b.aktiv && b.pin_gespeichert)); // wie in allesAktualisieren
   unterseite("Konten & Banken", `
     ${pidFehlt ? `<div class="hinweis" style="display:block"><b>Produkt-ID fehlt.</b> DKB, comdirect und andere Banken lassen den Abruf nur mit einer registrierten FinTS-Produkt-ID zu. Beantragen kannst du sie kostenlos auf fints.org unter Hersteller → Produktregistrierung. Trag sie unten ein, sobald die E-Mail da ist.</div>` : ""}
     ${offline ? '<div class="hinweis" style="display:block">Offline: Der Stand der Bankverbindungen ist gerade nicht abrufbar.</div>' : `<div class="abschnitt">Mit Bank verbunden</div>
     <div class="mehr-liste">${banken || '<div class="leer">Noch keine Bank verbunden.</div>'}</div>
-    <div class="knopfreihe"><button class="knopf zweit" id="b-neu">Bank hinzufügen</button></div>`}
+    <div class="knopfreihe">${abrufbar ? '<button class="knopf" id="b-alle">Alle abrufen</button>' : ""}<button class="knopf zweit" id="b-neu">Bank hinzufügen</button></div>`}
     <div class="abschnitt">${offline ? "Konten" : "Selbst geführt"}</div>
     <div class="mehr-liste">${eigene.map((k) => zeile(`data-k="${k.id}"`, k, k.name, k.archiviert ? "archiviert" : "", "", k.archiviert)).join("") || '<div class="leer">Keine weiteren Konten.</div>'}</div>
     <div class="knopfreihe"><button class="knopf zweit" id="k-neu">Konto anlegen</button></div>
@@ -4724,6 +4743,11 @@ async function kontenAnsicht() {
   $$("[data-k]").forEach((x) => (x.onclick = () => kontoBearbeiten(konten.find((k) => k.id === +x.dataset.k))));
   if (offline) return;
   $("#b-neu").onclick = () => bankHinzufuegen();
+  $("#b-alle")?.addEventListener("click", async (ev) => {
+    const b = ev.currentTarget;
+    b.disabled = true; // bis das Fenster offen ist
+    try { await allesAktualisieren(kontenAnsicht); } finally { b.disabled = false; }
+  });
   $("#b-bargeld").onchange = async (ev) => {
     await api("einstellungen", { method: "PUT", body: { bargeld_ignorieren: ev.target.checked } });
     await metaLaden();
@@ -5299,7 +5323,7 @@ function ziehenAktivieren() {
   document.addEventListener("touchcancel", ende);
 }
 const OFFLINE_ABRUF = "Offline – Bankabruf geht nur mit Verbindung";
-async function allesAktualisieren() {
+async function allesAktualisieren(danach = null) {
   aktualisiertGerade = true;
   try {
     // Ohne Netz nicht minutenlang warten: erst kurz prüfen, ob der Server erreichbar ist
@@ -5311,7 +5335,7 @@ async function allesAktualisieren() {
     const banken = d.produkt_id ? d.banken.filter((b) => b.aktiv && b.pin_gespeichert) : [];
     const starten = () => api("aktualisieren", { method: "POST", zeitlimit: 60000 });
     if (!banken.length && !tr.eingerichtet && !bo.eingerichtet) { toast("Keine Bank mit gespeicherter PIN eingerichtet"); await metaLaden(); neuZeichnen(); return; }
-    abrufBlatt({ banken, tr: tr.eingerichtet ? tr : null, bondora: bo.eingerichtet, starten });
+    abrufBlatt({ banken, tr: tr.eingerichtet ? tr : null, bondora: bo.eingerichtet, starten, danach });
   } catch (err) {
     toast(err.offline ? OFFLINE_ABRUF : err.message);
   } finally {

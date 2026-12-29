@@ -78,7 +78,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   `POST /api/eintraege/kategorie` (Filter wie die Liste, Rückgängig per `vorher`)
 - Reihenfolge der Kategorien: `main.kategorien_sortiert()` (Einstellung `kat_auto`: 12m = Standard, alle, aus = eigene `sortierung`);
   `app.js` übernimmt die Reihenfolge aus `/api/meta`, Ziehen schaltet auf „aus“
-- Übersicht: Kategorie antippen klappt `kategorieDetail` auf (Top 5, letzte fünf Zeiträume); offene Kategorie in `S.katOffen`, bleibt beim Blättern offen
+- Übersicht: Kategorie antippen klappt `kategorieDetail` auf (Top 5, letzte fünf Zeiträume); offene Kategorie in `S.katOffen`, bleibt beim Blättern offen.
+  Farbband (`bandWaehlen`, `S.bandAuswahl`): nur diese Kategorie, gleich aufgeklappt; zurück über Band, Zeile oder `#kat-alle`
 - Übersicht: Balken antippen zeigt darunter `balkenTop` (Top 3, „Weitere Ausgaben“ → Einträge); gewählter Balken in `S.balkenOffen`
 - Überschriften: `.abschnitt` über dem Kasten (Textfarbe, rechts `.neben`), im Kasten `.kd-titel`/`.block h2` und bei Tagen `.tag-kopf` in Grau. Nie eine Abschnittsüberschrift in den Kasten
 - Haushaltsbilanz: stehende Zeitraumzeile `.fv-fest`; Teile immer in `fvMitAnker(() => …)` einsetzen (hält Abschnitt bzw. offene Kategorie über
