@@ -79,7 +79,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - Reihenfolge der Kategorien: `main.kategorien_sortiert()` (Einstellung `kat_auto`: 12m = Standard, alle, aus = eigene `sortierung`);
   `app.js` übernimmt die Reihenfolge aus `/api/meta`, Ziehen schaltet auf „aus“
 - Übersicht: Kategorie antippen klappt `kategorieDetail` auf (Top 5, letzte fünf Zeiträume); offene Kategorie in `S.katOffen`, bleibt beim Blättern offen
-- Übersicht: Balken antippen zeigt darunter `balkenTop` (Top 3); gewählter Balken in `S.balkenOffen`
+- Übersicht: Balken antippen zeigt darunter `balkenTop` (Top 3, „Weitere Ausgaben“ → Einträge); gewählter Balken in `S.balkenOffen`
+- Überschriften: `.abschnitt` über dem Kasten (Textfarbe, rechts `.neben`), im Kasten `.kd-titel`/`.block h2` und bei Tagen `.tag-kopf` in Grau. Nie eine Abschnittsüberschrift in den Kasten
 - Haushaltsbilanz: stehende Zeitraumzeile `.fv-fest`; Teile immer in `fvMitAnker(() => …)` einsetzen (hält Abschnitt bzw. offene Kategorie über
   `data-anker` an ihrem Platz), nach jedem `await` `fvNr` prüfen; offene Kategorien in `S.fv.offen`
 - App-Sperre am Ende von `app.js` (`sperre()`, `pinFeld`, `sperreZeigen`): nur iOS, nur im Browser (`ausgaben_sperre`, PBKDF2), reiner Sichtschutz; Face ID über

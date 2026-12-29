@@ -653,14 +653,14 @@ async function einnahmenBlock(z, ausgaben) {
   const el = $("#einnahmen-block");
   if (!el || (!r.gesamt && !d)) return;
   const rest = r.gesamt - ausgaben;
-  const schnitt = d ? `<div class="abschnitt" style="margin:14px 0 6px">Ø pro Monat · ${d.monate.length === 1 ? "1 Monat" : d.monate.length + " Monate"} mit Einnahmen</div>
+  const schnitt = d ? `<div class="kd-titel">Ø pro Monat · ${d.monate.length === 1 ? "1 Monat" : d.monate.length + " Monate"} mit Einnahmen</div>
     ${vergleichZeile(d.einnahmen, d.ausgaben)}
     <div class="leise" style="font-size:12.5px">${Math.round(d.ausgaben / d.einnahmen * 100)} % der Einnahmen gehen im Schnitt für Ausgaben drauf</div>` : "";
   if (!r.gesamt) {
-    el.innerHTML = `<div class="block"><h2>Einnahmen<span class="leise">in diesem Zeitraum noch keine</span></h2>${schnitt}</div>`;
+    el.innerHTML = `<div class="abschnitt">Einnahmen<span class="neben">in diesem Zeitraum noch keine</span></div><div class="block">${schnitt}</div>`;
     return;
   }
-  el.innerHTML = `<div class="block"><h2>Einnahmen<span class="leise">${z.laufend ? "bisher" : ""}</span></h2>
+  el.innerHTML = `<div class="abschnitt">Einnahmen${z.laufend ? '<span class="neben">bisher</span>' : ""}</div><div class="block">
     <div class="ein-vergleich">
       <div><span class="leise">Einnahmen</span><b class="zahl gut-text">+${geld(r.gesamt)}</b></div>
       <div><span class="leise">Ausgaben</span><b class="zahl">−${geld(ausgaben)}</b></div>
@@ -730,7 +730,10 @@ async function uebersicht() {
       }
     }
     const { svg, mittel } = balken(daten, { titel: "Ausgaben im Zeitraum", maxLabels: z.einheit === "monat" ? 8 : 12 });
-    diagramm = `<div class="${ios ? "karten-diagramm" : "block"}"><h2>${z.sub === "tag" ? "Pro Tag" : "Pro Monat"}<span class="leise">Ø ${geld(mittel)}</span></h2>${svg}<div class="diagramm-info" id="dinfo">Tippe auf einen Balken für Details</div><div id="dtop"></div></div>`;
+    const dTitel = z.sub === "tag" ? "Pro Tag" : "Pro Monat", dRest = `${svg}<div class="diagramm-info" id="dinfo">Tippe auf einen Balken für Details</div><div id="dtop"></div></div>`;
+    // iOS: Teil der Karte mit der Gesamtsumme, also Unterüberschrift; klassisch: eigener Kasten mit Überschrift darüber
+    diagramm = ios ? `<div class="karten-diagramm"><div class="kd-titel">${dTitel}<span class="leise">Ø ${geld(mittel)}</span></div>${dRest}`
+      : `<div><div class="abschnitt">${dTitel}<span class="neben">Ø ${geld(mittel)}</span></div><div class="block">${dRest}</div>`;
     S._diagrammDaten = daten;
   }
 
@@ -782,7 +785,7 @@ async function uebersicht() {
     ${ksZeile ? `<div class="mehr-liste">${ksZeile}</div>` : ""}
     <div class="zweispaltig">
       ${diagramm || ""}
-      <div class="block"><h2>Nach Kategorie<span class="leise">${kats.kategorien.length} Kategorien</span></h2>${katInhalt}</div>
+      <div><div class="abschnitt">Kategorien${kats.kategorien.length ? `<span class="neben">${kats.kategorien.length}</span>` : ""}</div><div class="block">${katInhalt}</div></div>
     </div>
     <div id="einnahmen-block"></div>
     <div id="letzte"></div>`;
@@ -836,7 +839,7 @@ async function uebersicht() {
     if (i >= 0) $(`rect.bar[data-i="${i}"]`, platz)?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   }
   const letzte = $("#letzte");
-  letzte.innerHTML = `<div class="abschnitt" style="display:flex;justify-content:space-between"><span>${z.einheit === "tag" ? "Einträge" : "Letzte Einträge"}</span>${liste.anzahl > liste.eintraege.length ? `<button class="knopf zweit klein" id="alle">Alle ${liste.anzahl} zeigen</button>` : ""}</div>` + eintragsListe(liste.eintraege, z.einheit !== "tag");
+  letzte.innerHTML = `<div class="abschnitt"><span>${z.einheit === "tag" ? "Einträge" : "Letzte Einträge"}</span>${liste.anzahl > liste.eintraege.length ? `<button class="knopf zweit klein neben" id="alle">Alle ${liste.anzahl.toLocaleString("de-DE")} zeigen</button>` : ""}</div>` + eintragsListe(liste.eintraege, z.einheit !== "tag");
   listeKlicks(letzte, liste.eintraege);
   wartendeEinbauen(letzte);
   $("#alle")?.addEventListener("click", () => {
@@ -855,15 +858,22 @@ async function balkenTop(box, d, einheit, filter) {
   const bis = einheit === "tag" ? a : new Date(a.getFullYear(), a.getMonth() + 1, 0);
   let html = "", top = [];
   try {
-    top = (await api("eintraege?" + qs({ von: isoTag(a), bis: isoTag(bis), limit: 3, sortierung: "betrag", auswertung: 1, ...filter }))).eintraege.filter((x) => eigen(x) > 0);
+    const r = await api("eintraege?" + qs({ von: isoTag(a), bis: isoTag(bis), limit: 3, sortierung: "betrag", auswertung: 1, ...filter }));
+    top = r.eintraege.filter((x) => eigen(x) > 0);
+    const rest = r.anzahl - top.length;
     const unter = (x) => [einheit === "monat" ? ausIso(x.datum).toLocaleDateString("de-DE", { day: "numeric", month: "short" }) : "", kat(x.kategorie_id)?.name || "Ohne Kategorie"].filter(Boolean).join(" · ");
     html = top.length ? `<div class="kd-titel"><span>${top.length > 1 ? `Top ${top.length}` : "Ausgabe"}</span></div>` + top.map((x) => `<button class="fv-zeile" data-id="${x.id}"><span style="min-width:0;flex:1"><span class="fv-name">${esc(x.bezeichnung || x.haendler_roh || "Ohne Bezeichnung")}</span>
-      <small class="leise">${esc(unter(x))}</small></span><span class="zahl">${geld(eigen(x))}</span></button>`).join("") : "";
+      <small class="leise">${esc(unter(x))}</small></span><span class="zahl">${geld(eigen(x))}</span></button>`).join("")
+      + `<button class="knopf zweit klein kd-knopf" id="dtop-alle">${rest > 0 ? `Weitere Ausgaben (${rest.toLocaleString("de-DE")})` : "In Einträge anzeigen"}</button>` : "";
   } catch (e) { html = `<div class="leise" style="font-size:13px">${esc(e.offline ? "Größte Ausgaben ohne Verbindung nicht verfügbar" : e.message)}</div>`; }
   if (nr !== balkenTopNr || !box.isConnected) return; // inzwischen anderer Balken oder andere Seite
   box.style.opacity = "";
   box.innerHTML = html;
   $$("[data-id]", box).forEach((b) => (b.onclick = () => erfassen(top.find((x) => x.id === +b.dataset.id))));
+  $("#dtop-alle")?.addEventListener("click", () => {
+    Object.assign(S.suche, { q: "", kategorie: String(filter.kategorie ?? ""), konto: "", herkunft: "", pruefen: !!filter.ohne_kategorie, offen: false, von: isoTag(a), bis: isoTag(bis) });
+    tabWechseln("eintraege");
+  });
 }
 
 // Aufgeklappte Kategorie in der Übersicht: Top 5 im Zeitraum und die letzten fünf Zeiträume derselben Länge
@@ -2392,7 +2402,7 @@ async function verlaufAnsicht() {
   const { svg, mittel } = balken(daten, { hoehe: 190, maxLabels: 14, titel: "Verlauf" });
   const summe = daten.reduce((s, d) => s + d.wert, 0);
   const max = daten.reduce((m, d) => (d.wert > m.wert ? d : m), { wert: 0 });
-  $("#vinhalt").innerHTML = `<div class="block"><h2>${v.kategorie ? esc(kat(+v.kategorie)?.name) : "Alle Ausgaben"}<span class="leise">Ø ${geld(mittel)}</span></h2>${svg}
+  $("#vinhalt").innerHTML = `<div class="abschnitt">${v.kategorie ? esc(kat(+v.kategorie)?.name) : "Alle Ausgaben"}<span class="neben">Ø ${geld(mittel)}</span></div><div class="block">${svg}
       <div class="diagramm-info" id="vinfo">Tippe auf einen Balken für Details</div></div>
     <div class="mehr-liste">
       <div class="zeile">Summe im Diagramm<span class="rechts zahl">${geld(summe)}</span></div>
@@ -2963,7 +2973,7 @@ async function fvJahresvergleich(f) {
   // Einnahmen sind Zugabe: ohne sie (z. B. offline) erscheint der Vergleich trotzdem
   const einLaden = api("einnahmen?" + qs({ von: `${jahrEnde - 9}-01-01`, bis: `${jahrEnde}-12-31`, einheit: "jahr" }))
     .then((r) => (einJeJahr = new Map(r.reihe.map((x) => [+x.periode, x.summe])))).catch(() => {});
-  try { [alle] = await Promise.all([zehnJahreLaden(), einLaden]); } catch (err) { if (box) box.innerHTML = `<h2>Jahresvergleich</h2><div class="leer">${esc(err.message)}</div>`; return; }
+  try { [alle] = await Promise.all([zehnJahreLaden(), einLaden]); } catch (err) { if (box) box.innerHTML = `<div class="abschnitt">Jahresvergleich</div><div class="block"><div class="leer">${esc(err.message)}</div></div>`; return; }
   if (nr !== fvNr || !$("#fv-jahre")) return; // inzwischen weitergeblättert
   const ignoriert = wkIgnoriert(), manuell = wkFix(), heute = isoTag(new Date()), diesesJahr = new Date().getFullYear();
   const daten = [];
@@ -2985,8 +2995,8 @@ async function fvJahresvergleich(f) {
   }
   while (daten.length > 1 && daten[0].fx + daten[0].va + daten[0].ein === 0) daten.shift(); // Jahre vor den ersten Daten weglassen
   const ziel = $("#fv-jahre");
-  fvMitAnker(() => { ziel.innerHTML = `<h2>Jahresvergleich${FV_LEGENDE(daten.some((d) => d.ein > 0))}</h2>
-    ${fvDiagramm(daten)}<div class="diagramm-info" id="fv-jinfo">Tippe auf ein Jahr für Details</div>`; });
+  fvMitAnker(() => { ziel.innerHTML = `<div class="abschnitt">Jahresvergleich</div><div class="block">${FV_LEGENDE(daten.some((d) => d.ein > 0))}
+    ${fvDiagramm(daten)}<div class="diagramm-info" id="fv-jinfo">Tippe auf ein Jahr für Details</div></div>`; });
   $$(".fvbar", ziel).forEach((r) => (r.onclick = () => {
     const d = daten[+r.dataset.i];
     $$(".fvbar", ziel).forEach((x) => x.classList.toggle("gewaehlt", x === r));
@@ -3231,15 +3241,15 @@ async function fixVariabelAnsicht() {
       <div class="fv-kachel"><div class="leise">Variable Ausgaben</div><div class="fv-wert zahl">${geld(varSumme)}</div><div class="leise"><span id="fv-anteil-var">${teil(varSumme)} %</span>${jahr ? `<br>Ø ${geld(varSumme / monateImZeitraum)}/Monat` : ""}</div></div>
     </div>
     <div id="fv-ein">${altEin}</div>
-    <div class="block" id="fv-monate" data-anker="monate"><h2>${jahr ? "Pro Monat" : "Letzte 12 Monate"}${FV_LEGENDE(false)}</h2>
-      <div id="fv-diagramm">${fvDiagramm(diagrammMonate)}</div><div class="diagramm-info" id="fv-info">Tippe auf einen Monat für Details</div></div>
-    ${jahr ? `<div class="block" id="fv-jahre" data-anker="jahre">${altJahre || `<h2>Jahresvergleich${FV_LEGENDE(false)}</h2><div class="leer">Lade die letzten Jahre …</div>`}</div>` : ""}
+    <div id="fv-monate" data-anker="monate"><div class="abschnitt">${jahr ? "Pro Monat" : "Letzte 12 Monate"}</div><div class="block">${FV_LEGENDE(false)}
+      <div id="fv-diagramm">${fvDiagramm(diagrammMonate)}</div><div class="diagramm-info" id="fv-info">Tippe auf einen Monat für Details</div></div></div>
+    ${jahr ? `<div id="fv-jahre" data-anker="jahre">${altJahre || `<div class="abschnitt">Jahresvergleich</div><div class="block">${FV_LEGENDE(false)}<div class="leer">Lade die letzten Jahre …</div></div>`}</div>` : ""}
     <p class="leise" style="font-size:13px;margin:6px 4px">Zusammen ${geld(gesamt)}${laufend ? " bis heute" : ""}${jahr ? `, Ø ${geld(gesamt / monateImZeitraum)} pro Monat${laufend ? ` (${monateImZeitraum} ${monateImZeitraum === 1 ? "Monat" : "Monate"})` : ""}` : umlegen ? ", seltene Fixkosten als Monatsanteil" : ""}.</p>
     ${jahr ? "" : `<div class="mehr-liste">${checkZeile("fv-umlegen", f.umlegen, "Vierteljährliche und jährliche Kosten auf die Monate verteilen")}</div>`}
     <div id="fv-ein-liste">${altListe}</div>
-    <div class="abschnitt" data-anker="s-fix">Fixkosten</div>
+    <div class="abschnitt" data-anker="s-fix">Fixkosten<span class="neben">${geld(fixSumme)}</span></div>
     <div class="block fv-block">${fixHtml || `<div class="leer">Keine Fixkosten in diesem ${jahr ? "Jahr" : "Monat"} erkannt.</div>`}</div>
-    <div class="abschnitt" data-anker="s-var">Variable Ausgaben</div>
+    <div class="abschnitt" data-anker="s-var">Variable Ausgaben<span class="neben">${geld(varSumme)}</span></div>
     <div class="block fv-block">${varHtml || `<div class="leer">Keine variablen Ausgaben in diesem ${jahr ? "Jahr" : "Monat"}.</div>`}</div>
     <p class="leise" style="font-size:13px;margin:16px 4px">Einnahmen sind alle Einträge aus Einnahme-Kategorien (Mehr → Kategorien). Fixkosten sind Ausgaben, die regelmäßig mit gleicher Bezeichnung und weitgehend gleichem Betrag kommen (wie unter „Wiederkehrende Ausgaben“), dazu alle Einträge aus Kategorien mit „Immer als Fixkosten zählen“ (Mehr → Kategorien). Tippe auf eine Ausgabe, um sie zu öffnen oder anders zuzuordnen.</p>`; });
   if (!inhalt.dataset.klappt) {
@@ -3273,7 +3283,7 @@ async function fixVariabelAnsicht() {
     if (!liste.length) { fvMitAnker(() => { el.innerHTML = ""; }); return; }
     const zeilen = jahr ? zusammenfassen(liste, wert, (e) => e.kategorie_id) : liste.map((e) => ({ e, kategorie_id: e.kategorie_id, betrag: wert(e) }));
     const gruppen = gruppieren(zeilen, (x) => x.betrag);
-    fvMitAnker(() => { el.innerHTML = `<div class="abschnitt" data-anker="s-ein">Einnahmen<span class="leise" style="float:right;font-weight:600"><span class="gut-text">+${geld(gesamtEin)}</span></span></div>
+    fvMitAnker(() => { el.innerHTML = `<div class="abschnitt" data-anker="s-ein">Einnahmen<span class="neben gut-text">+${geld(gesamtEin)}</span></div>
       <div class="block fv-block fv-einnahmen">${gruppen.map((g) => gruppeHtml(g, gesamtEin, g.liste.sort((a, b) => (jahr ? b.betrag - a.betrag : b.e.datum.localeCompare(a.e.datum))).map((x) => jahr ? `
         <button class="fv-zeile" data-einsumme="${esc(x.schluessel)}">
           <span style="min-width:0;flex:1"><span class="fv-name">${esc(x.name)}</span><small class="leise">${x.anzahl}× · Ø ${geld(x.betrag / x.anzahl)}</small></span>
@@ -3339,7 +3349,7 @@ async function fixVariabelAnsicht() {
       const n = mitEin.length;
       const dEin = mitEin.reduce((x, d) => x + einJeMonat.get(isoTag(d.m).slice(0, 7)), 0) / n;
       const dFx = mitEin.reduce((x, d) => x + d.fx, 0) / n, dVa = mitEin.reduce((x, d) => x + d.va, 0) / n;
-      $("#fv-ein").innerHTML = `<div class="block"><h2>Ø pro Monat<span class="leise">${n === 1 ? "1 Monat" : n + " Monate"} mit Einnahmen</span></h2>${kacheln(dEin, dFx, dVa)}${balken(dEin, dFx, dVa)}
+      $("#fv-ein").innerHTML = `<div class="abschnitt">Ø pro Monat<span class="neben">${n === 1 ? "1 Monat" : n + " Monate"} mit Einnahmen</span></div><div class="block">${kacheln(dEin, dFx, dVa)}${balken(dEin, dFx, dVa)}
         <p style="margin:6px 2px 0;font-size:14px">${restText(dEin - dFx - dVa, dEin, " im Schnitt")}</p></div>`;
     }
     });

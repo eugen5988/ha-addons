@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.80.0
+
+- Übersicht: Unter den drei größten Ausgaben eines angetippten Balkens führt „Weitere Ausgaben“ direkt zu allen Einträgen dieses Tages bzw. Monats, wie bei den Kategorien
+- Überschriften sehen jetzt überall gleich aus: Abschnitte stehen über dem Kasten in Textfarbe, Zwischentitel im Kasten und Tage kleiner in Grau. Betrifft Übersicht, Verlauf, Haushaltsbilanz und die Einstellungen
+- Behoben: Fünfstellige Beträge bei den Einnahmen ragten auf schmalen iPhones über den Kasten
+- Haushaltsbilanz: Neben „Fixkosten“ und „Variable Ausgaben“ steht jetzt auch die Summe, wie schon bei den Einnahmen
+
 ## 1.79.3
 
 - Bankabruf: Bei einem Fehler steht jetzt der wahre Grund da. Bisher zeigte die App manchmal nur harmlose Hinweise der Bank („3060 …“, „3076 Starke Kundenauthentifizierung nicht notwendig“)

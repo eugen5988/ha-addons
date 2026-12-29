@@ -104,9 +104,9 @@ button { cursor: pointer; }
 
 /* ---------- Karten & Listen ---------- */
 .block { background: var(--flaeche); border-radius: var(--radius-gross); padding: 14px 16px; margin: 14px 0; }
-.block h2 { font-size: 15px; font-weight: 600; margin: 0 0 10px; display: flex; justify-content: space-between;
+.block h2 { font-size: 13.5px; font-weight: 600; color: var(--leise); margin: 0 0 10px; display: flex; justify-content: space-between;
   align-items: baseline; }
-.block h2 .leise { font-weight: 400; font-size: 14px; }
+.block h2 .leise { font-weight: 400; }
 
 .katzeile { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center;
   padding: 8px 0; border: 0; background: none; width: 100%; text-align: left; }
@@ -253,7 +253,13 @@ button { cursor: pointer; }
 .konto-logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .kb-logo .ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-size: 16px; background: var(--flaeche-2); }
 .chip-logo { display: inline-block; width: 18px; height: 18px; border-radius: 5px; vertical-align: -4px; margin-right: 2px; }
-.abschnitt { font-size: 13px; color: var(--leise); margin: 22px 4px 6px; }
+/* Überschriften, überall gleich: Abschnitt steht über dem Kasten in Textfarbe (.abschnitt, rechts daneben .neben in Grau);
+   innerhalb eines Kastens (.kd-titel, .block h2) und bei Tagen (.tag-kopf) kleiner und grau */
+.abschnitt { font-size: 15.5px; line-height: 21px; font-weight: 600; color: var(--tinte); margin: 24px 4px 8px; }
+.abschnitt:has(> .neben) { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.abschnitt > .neben { font-weight: 400; font-size: 14px; text-align: right; }
+.abschnitt > .neben:not(.knopf, .gut-text) { color: var(--leise); }
+.abschnitt + .block { margin-top: 0; }
 .status-punkt { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
 
 /* ---------- Anteil aus Home Assistant ---------- */
@@ -366,6 +372,7 @@ pre.klein { font-size: 12px; white-space: pre-wrap; background: var(--flaeche); 
   .gesamt .betrag { font-size: 56px; }
   .zweispaltig { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
   .zweispaltig .block { margin: 0; }
+  .zweispaltig .abschnitt { margin-top: 14px; }
 }
 
 /* ---------- Doppelte Eintraege ---------- */
@@ -597,7 +604,7 @@ html.mit-offline-leiste #ansicht { padding-bottom: calc(130px + var(--unten-leis
 .tag-kopf .gut, #summe .gut, .gut-text { color: var(--gutschrift); }
 .ein-vergleich { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 10px; }
 .ein-vergleich > div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
-.ein-vergleich b { font-size: 17px; }
+.ein-vergleich b { font-size: clamp(13px, 3.8vw, 17px); white-space: nowrap; } /* drei fünfstellige Beträge nebeneinander */
 .ein-balken { height: 8px; border-radius: 4px; background: var(--gutschrift); opacity: .9; overflow: hidden; margin-bottom: 8px; }
 .ein-balken span { display: block; height: 100%; background: var(--tinte); opacity: .55; }
 .ein-kats { display: flex; flex-direction: column; }
@@ -614,8 +621,7 @@ html.mit-offline-leiste #ansicht { padding-bottom: calc(130px + var(--unten-leis
 .fv-diagramm .ein-linie { fill: none; stroke: var(--einnahme-linie); stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
 .fv-diagramm .ein-punkt { fill: var(--einnahme-linie); stroke: var(--flaeche); stroke-width: 1.5; pointer-events: none; }
 .fv-punkt.ein { width: 14px; height: 3px; border-radius: 2px; vertical-align: 3px; background: var(--einnahme-linie); }
-.block h2:has(.fv-legende) { display: block; }
-.block h2 .fv-legende { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 3px; }
+.fv-legende { display: flex; flex-wrap: wrap; gap: 0 12px; margin: 0 0 10px; font-size: 14px; }
 .fv-legende .fv-punkt { margin-left: 0; }
 .fv-legende [hidden] { display: none; }
 .fv-legende > span { white-space: nowrap; }
@@ -659,7 +665,7 @@ button, summary, .tabs, .sheet-kopf { -webkit-user-select: none; user-select: no
 /* Übersicht: aufgeklappte Kategorie */
 .kat-detail { padding: 2px 0 16px; border-bottom: 1px solid var(--linie); }
 .kat-detail:last-child, .kat-detail:has(+ .kat-aufklappen) { border-bottom: 0; }
-.kd-titel { display: flex; justify-content: space-between; gap: 12px; margin: 12px 0 4px; font-size: 13.5px; font-weight: 600; }
+.kd-titel { display: flex; justify-content: space-between; gap: 12px; margin: 12px 0 4px; font-size: 13.5px; font-weight: 600; color: var(--leise); }
 .kd-titel .leise { font-weight: 400; }
 .kd-knopf { display: block; width: 100%; margin: 8px 0 4px; min-height: 44px; }
 
