@@ -26,6 +26,17 @@ const S = {
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const ansicht = $("#ansicht");
+// Was scrollt: normalerweise das Fenster. In der iPhone-/iPad-Web-App (html.rolle, gesetzt in index.html) scrollt body in sich,
+// das Fenster steht still: Nach dem Schließen der Tastatur lässt iOS 26 sonst alles Feste (Leiste unten) mitscrollen (WebKit 297779).
+// Deshalb nie window.scrollY/scrollTo benutzen, immer „rolle“.
+const rolle = {
+  innen: document.documentElement.classList.contains("rolle"),
+  get el() { return this.innen ? document.body : document.scrollingElement; },
+  get y() { return this.innen ? document.body.scrollTop : window.scrollY; },
+  get max() { return this.el.scrollHeight - innerHeight; },
+  zu(y) { this.innen ? document.body.scrollTo(0, y) : window.scrollTo(0, y); },
+  um(y) { (this.innen ? document.body : window).scrollBy(typeof y === "number" ? { top: y } : y); }, // Zahl oder ScrollToOptions
+};
 
 // ---------------------------------------------------------------- Hilfen
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -521,10 +532,10 @@ function designAnsicht() {
     $$("[data-design]").forEach((b) => (b.onclick = () => waehlen({ id: b.dataset.design })));
   };
   const waehlen = async ({ layout = S.design.layout, modus = S.design.modus, id = layoutFarbe(layout) }) => {
-    const y = window.scrollY;
+    const y = rolle.y;
     designAnwenden(id, modus, layout);
     zeichnen();
-    window.scrollTo(0, y);
+    rolle.zu(y);
     try { S.meta = await api("einstellungen", { method: "PUT", body: { layout, design: id, design_modus: modus } }); }
     catch (err) { toast("Nur auf diesem Gerät gespeichert: " + err.message); }
   };
@@ -809,7 +820,7 @@ async function uebersicht() {
   // Kategorie im Band wählen: neu zeichnen, aber an derselben Stelle bleiben (nicht nach oben springen)
   // und die Kategorie gleich aufklappen. id null = wieder alle; "" = ohne Kategorie, dafür gibt es keinen Filter, nur das Aufklappen
   const bandWaehlen = async (id) => {
-    const y = window.scrollY, hoehe = $("#inhalt")?.offsetHeight;
+    const y = rolle.y, hoehe = $("#inhalt")?.offsetHeight;
     S.bandAuswahl = id || null;
     S.katOffen = id;
     S._uebersichtHalten = hoehe; // Platz während des Ladens halten, sonst springt die Seite nach oben
@@ -826,7 +837,7 @@ async function uebersicht() {
     if (zeile && zeile.getBoundingClientRect().top > innerHeight * 0.55) {
       const titel = zeile.closest(".block").previousElementSibling, kopf = $(".kopf");
       const oben = getComputedStyle(kopf).position === "sticky" ? kopf.offsetHeight : 60;
-      window.scrollBy({ top: titel.getBoundingClientRect().top - oben - 12, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      rolle.um({ top: titel.getBoundingClientRect().top - oben - 12, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     }
   };
   $$(".band button").forEach((b) => (b.onclick = () => bandWaehlen((S.bandAuswahl ?? (S.katOffen === "" ? "" : null)) === b.dataset.k ? null : b.dataset.k)));
@@ -2574,6 +2585,8 @@ function diagnoseAnsicht() {
     }
     return { geraet: navigator.userAgent, bildschirm: `${screen.width}×${screen.height}`, web_app: matchMedia("(display-mode: standalone)").matches || !!navigator.standalone,
       adresse: location.protocol + "//" + location.host, service_worker: !!navigator.serviceWorker?.controller, online: navigator.onLine,
+      ansicht: { innen: rolle.innen, scroll: Math.round(rolle.y), fenster: window.scrollY, innen_hoehe: innerHeight, sichtbar: Math.round(visualViewport?.height || 0),
+        versatz: Math.round(visualViewport?.offsetTop || 0), ausgleich: document.documentElement.style.getPropertyValue("--versatz") },
       offline_stand: S.offline || null, version_im_browser: S.meta?.version, speicher: ls };
   };
   const koerper = (extra = {}) => ({ jahre: d.jahre || null, notizen: d.notizen, app: geraet(), ...extra });
@@ -2623,7 +2636,7 @@ async function versionAnsicht() {
     ${updateBox}
     <div class="abschnitt">Änderungen</div>
     ${liste || '<div class="leer">Kein Änderungsprotokoll gefunden.</div>'}`);
-  window.scrollTo(0, 0);
+  rolle.zu(0);
   $("#up-pruefen")?.addEventListener("click", async (ev) => {
     ev.target.disabled = true; ev.target.textContent = "Suche …";
     try {
@@ -2692,18 +2705,18 @@ function seiteVerlassen() {
   const getippt = bild.querySelector(".gedrueckt, .losgelassen");
   bild.querySelectorAll(".gedrueckt, .losgelassen").forEach((x) => x.classList.remove("gedrueckt", "losgelassen"));
   if (getippt) getippt.classList.add("zv-markiert");
-  SEITEN.stapel.push({ schluessel: SEITEN.aktuell, y: window.scrollY, bild });
+  SEITEN.stapel.push({ schluessel: SEITEN.aktuell, y: rolle.y, bild });
   SEITEN.stapel.slice(0, -3).forEach((x) => (x.bild = null));
 }
 function scrollSetzen(y) {
   if (y == null) return;
-  if (!y) { window.scrollTo(0, 0); return; }
+  if (!y) { rolle.zu(0); return; }
   const nr = ansichtNr;
   let versuche = 0;
   const schritt = () => {
     if (nr !== ansichtNr) return; // inzwischen woanders hin
-    const max = document.documentElement.scrollHeight - innerHeight;
-    window.scrollTo(0, Math.min(y, Math.max(0, max)));
+    const max = rolle.max;
+    rolle.zu(Math.min(y, Math.max(0, max)));
     if (max < y && ++versuche < 30) setTimeout(schritt, 50); // Inhalt lädt noch nach
   };
   requestAnimationFrame(schritt);
@@ -2730,7 +2743,7 @@ function titelleisteSetzen(unter = "") {
 let leistenStand = "";
 const TITEL_WEG = 50; // so weit gescrollt ist die große Überschrift verschwunden
 function titelleisteStand(erzwingen = false) {
-  const y = window.scrollY, suche = $(".suche");
+  const y = rolle.y, suche = $(".suche");
   const weg = y > (titelleiste.classList.contains("unterseite") ? 6 : TITEL_WEG);
   const stand = `${weg}${!!suche && y > 40}`;
   if (stand === leistenStand && !erzwingen) return;
@@ -2740,7 +2753,7 @@ function titelleisteStand(erzwingen = false) {
   suche?.classList.toggle("haftet", y > 40);
 }
 new MutationObserver(() => titelleisteSetzen()).observe(ansicht, { childList: true });
-addEventListener("scroll", () => titelleisteStand(), { passive: true });
+addEventListener("scroll", () => titelleisteStand(), { passive: true, capture: true }); // capture: „scroll“ von body steigt nicht auf
 
 function unterseite(titel, html) {
   const y = seitenwechsel(titel);
@@ -3048,7 +3061,7 @@ async function fvJahresvergleich(f) {
     $("#fv-jinfo button")?.addEventListener("click", () => {
       const jetzt = new Date();
       f.monat = d.jahr === jetzt.getFullYear() ? new Date(d.jahr, jetzt.getMonth(), 1) : new Date(d.jahr, 11, 1);
-      fixVariabelAnsicht(); window.scrollTo(0, 0);
+      fixVariabelAnsicht(); rolle.zu(0);
     });
   }));
 }
@@ -3091,12 +3104,12 @@ function fvMitAnker(umbauen, merker = fvAnker()) {
   if (!merker) return;
   for (const { anker, oben } of merker) {
     const el = $(`[data-anker="${anker}"]`);
-    if (el) { window.scrollBy(0, el.getBoundingClientRect().top - oben); return; }
+    if (el) { rolle.um(el.getBoundingClientRect().top - oben); return; }
   }
 }
 function fvAnker() {
   const leiste = $(".fv-fest");
-  if (!leiste || window.scrollY < 40) return null;
+  if (!leiste || rolle.y < 40) return null;
   const rand = leiste.getBoundingClientRect().bottom;
   const alle = $$("[data-anker]").map((el) => ({ el, anker: el.dataset.anker, oben: el.getBoundingClientRect().top, unten: el.getBoundingClientRect().bottom }));
   const offen = alle.filter((x) => x.el.open && x.unten > rand + 40 && x.oben < innerHeight - 160);
@@ -3141,7 +3154,7 @@ async function fixVariabelAnsicht() {
     <div id="fv-inhalt"><div class="leer">Analysiere die Buchungen …</div></div>`);
   if (alt) { $("#fv-inhalt").replaceWith(alt); alt.classList.add("fv-laedt"); }
   $(".fv-fest").style.top = `calc(var(--oben) + var(--versatz, 0px) + ${$(".kopf").offsetHeight - 1}px)`; // direkt unter dem stehenden Kopf
-  if (wechsel) window.scrollTo(0, 0);
+  if (wechsel) rolle.zu(0);
   f.gezeigt = f.einheit;
   S.unterseiteAktiv = fixVariabelAnsicht;
   const navi = (n) => {
@@ -3903,7 +3916,7 @@ async function kontoUmsaetze(kid) {
   };
   const feld = $("#ku-q"), weg = $("#ku-weg");
   let timer;
-  const suchen = () => { clearTimeout(timer); if (feld.value === U.q) return; U.q = feld.value; U.zeigen = KU_SEITE; zeichnen(); window.scrollTo(0, 0); };
+  const suchen = () => { clearTimeout(timer); if (feld.value === U.q) return; U.q = feld.value; U.zeigen = KU_SEITE; zeichnen(); rolle.zu(0); };
   feld.oninput = () => { weg.hidden = !feld.value; clearTimeout(timer); timer = setTimeout(suchen, 200); };
   feld.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { suchen(); feld.blur(); } });
   weg.addEventListener("pointerdown", (ev) => { ev.preventDefault(); feld.value = ""; weg.hidden = true; suchen(); feld.focus(); });
@@ -5137,7 +5150,7 @@ async function nachholenAnsicht(bankId = 0, neuGezeichnet = false) {
 
   const feld = $("#nh-q");
   let timer;
-  const suchen = () => { clearTimeout(timer); if (feld.value === N.q) return; N.q = feld.value; zeichnen(); window.scrollTo(0, 0); };
+  const suchen = () => { clearTimeout(timer); if (feld.value === N.q) return; N.q = feld.value; zeichnen(); rolle.zu(0); };
   feld.oninput = () => { $("#nh-q-weg").hidden = !feld.value; clearTimeout(timer); timer = setTimeout(suchen, 200); };
   feld.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { suchen(); feld.blur(); } });
   // pointerdown statt click, damit die Tastatur offen bleibt (wie unter „Einträge“)
@@ -5180,7 +5193,7 @@ async function nachholenAnsicht(bankId = 0, neuGezeichnet = false) {
         verwerfen: treffer.filter((z) => !N.auswahl.has(z.id)).map((z) => z.id) } });
       for (const z of treffer) { N.bekannt.delete(z.id); N.auswahl.delete(z.id); delete N.aend[z.id]; }
       toast(`${r.uebernommen} übernommen, ${r.verworfen} verworfen${rest ? `, ${rest} noch offen` : ""}`);
-      await metaLaden(); await nachholenAnsicht(bankId); window.scrollTo(0, 0);
+      await metaLaden(); await nachholenAnsicht(bankId); rolle.zu(0);
     } catch (err) { knopf.disabled = false; toast(err.message); }
   };
 }
@@ -5335,7 +5348,7 @@ function ziehenAktivieren() {
     el.classList.toggle("bereit", anteil >= 1);
   };
   document.addEventListener("touchstart", (ev) => {
-    aktiv = erlaubt() && window.scrollY <= 0 && !ev.target.closest(".chips, .wisch.offen");
+    aktiv = erlaubt() && rolle.y <= 0 && !ev.target.closest(".chips, .wisch.offen");
     if (!aktiv) return;
     y0 = ev.touches[0].clientY; x0 = ev.touches[0].clientX; zug = 0; richtung = null; gefuehlt = false;
   }, { passive: true });
@@ -5344,7 +5357,7 @@ function ziehenAktivieren() {
     const dy = ev.touches[0].clientY - y0, dx = ev.touches[0].clientX - x0;
     if (!richtung) {
       if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
-      richtung = dy > 0 && Math.abs(dy) > Math.abs(dx) && window.scrollY <= 0 ? "runter" : "anders";
+      richtung = dy > 0 && Math.abs(dy) > Math.abs(dx) && rolle.y <= 0 ? "runter" : "anders";
       if (richtung !== "runter") { aktiv = false; return; }
     }
     ev.preventDefault();
@@ -5582,14 +5595,14 @@ function tabWechseln(tab, neuBeginnen = false) {
   S.tab = tab;
   const nr = ++ansichtNr;
   $$(".tabs [data-tab]").forEach((b) => b.classList.toggle("aktiv", b.dataset.tab === tab));
-  window.scrollTo(0, 0);
+  rolle.zu(0);
   (S.meta ? Promise.resolve() : metaLaden()).then(() => ANSICHTEN[tab]()).then(() => { if (nr === ansichtNr && y) scrollSetzen(y); }).catch((e) => {
     if (nr !== ansichtNr || S.tab !== tab || e.message === "Nicht angemeldet") return;
     ansicht.innerHTML = `<div class="leer">${esc(!S.meta && e.offline ? OHNE_DATEN : e.message)}</div>`;
   });
 }
 function neuZeichnen() {
-  const y = window.scrollY;
+  const y = rolle.y;
   // Einträge: gleich viele Einträge wieder laden und am obersten sichtbaren Eintrag festhalten,
   // damit man nach einem App-Wechsel exakt an derselben Stelle steht (auch wenn oben Neues dazukam)
   let anker = null;
@@ -5603,8 +5616,8 @@ function neuZeichnen() {
   const p = Promise.resolve((S.tab === "mehr" && S.unterseiteAktiv ? S.unterseiteAktiv : ANSICHTEN[S.tab])());
   p.then(() => {
     const el = anker && $(`#liste .eintrag[data-id="${anker.id}"]`);
-    if (el) window.scrollBy(0, el.getBoundingClientRect().top - anker.top);
-    else window.scrollTo(0, y);
+    if (el) rolle.um(el.getBoundingClientRect().top - anker.top);
+    else rolle.zu(y);
   }).catch(() => {});
 }
 $$(".tabs [data-tab]").forEach((b) => (b.onclick = () => {
@@ -5861,18 +5874,25 @@ druckFeedback();
   const vv = window.visualViewport, w = document.documentElement;
   if (!vv) return;
   const FELD = "textarea, select, [contenteditable], input:not([type=checkbox], [type=radio], [type=button], [type=file], [type=range], [type=color])";
+  // Der Fehler überlebt ein Neuladen der Seite (etwa nach einem Update), deshalb merken, dass getippt wurde
   let getippt = false, stand = 0;
+  try { getippt = !!sessionStorage.getItem("ausgaben_getippt"); } catch (_) { /* egal */ }
   const pruefen = () => {
     if (!getippt) return; // ohne Tastatur kein Fehler
     const tippt = document.activeElement?.matches(FELD);
-    if (!tippt && vv.pageTop + vv.height > w.scrollHeight + 1 && stand) return; // Nachfedern am Seitenende: Stand halten
+    // iOS schiebt das Fenster beim Tippen hoch; scrollt body in sich, holt es danach nichts von selbst zurück
+    if (rolle.innen && !tippt && window.scrollY) window.scrollTo(0, 0);
+    if (!rolle.innen && !tippt && vv.pageTop + vv.height > w.scrollHeight + 1 && stand) return; // Nachfedern am Seitenende: Stand halten
     const v = tippt || Math.abs(vv.scale - 1) > 0.01 || vv.offsetTop < 3 ? 0 : Math.round(vv.offsetTop);
     if (v === stand) return;
     stand = v;
     w.style.setProperty("--versatz", `${v}px`);
     w.classList.toggle("versetzt", v > 0);
   };
-  document.addEventListener("focusin", (ev) => { if (ev.target.matches?.(FELD)) getippt = true; pruefen(); });
+  document.addEventListener("focusin", (ev) => {
+    if (ev.target.matches?.(FELD)) { getippt = true; try { sessionStorage.setItem("ausgaben_getippt", "1"); } catch (_) { /* egal */ } }
+    pruefen();
+  });
   document.addEventListener("focusout", () => [0, 150, 400, 800].forEach((ms) => setTimeout(pruefen, ms)));
   vv.addEventListener("resize", pruefen);
   vv.addEventListener("scroll", pruefen);

@@ -91,6 +91,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   oder wenn das Fenster zu ist. `auftragStarten` fragt nur die PIN ab und öffnet es. Offene Seiten laden nach einem Update selbst neu (`fassungPruefen`,
   vergleicht `?v=` mit `fassung` aus `/api/ping`)
 - Haushaltsbilanz: Kategorie voller Gutschriften ohne `einnahme=1` → Hinweis mit `alsEinnahme()`; „So lassen“ je Gerät in `ausgaben_gutschrift_bleibt`
+- Scrollen: nie `window.scrollY/scrollTo/scrollBy`, immer `rolle.y/zu/um/max` (`app.js`). In der iOS-Web-App (`navigator.standalone` → `html.rolle`)
+  scrollt `body` in sich und das Fenster steht still; sonst das Fenster. `scroll`-Zuhörer am Fenster brauchen `capture: true`. body nie `padding` geben (verschiebt sticky)
 - `versatzAusgleichen()` in `app.js`: iOS-26-Fehler WebKit 297779 (feste Leisten wandern nach dem Schließen der Tastatur); misst `visualViewport.offsetTop`,
   setzt `--versatz` und `html.versetzt`. Neue `position: fixed`/`sticky`-Elemente am Ende von `app.css` eintragen
 - Schalter „Künftig genauso einordnen“ (`#regel`, `regelZeigen` in `app.js`): an = Regel vorhanden, geht bei Änderung (und bei „prüfen“) von selbst an; Stand aus `/api/eintraege/{id}/regel`, abgeschaltet je

@@ -93,4 +93,8 @@ pruef("ios.css: Schließen-Animation hat Vorrang vor der fürs Öffnen", len(abg
 symbole = set(re.findall(r"var\((--i-[a-z0-9-]+)\)", css))
 fehlend = symbole - set(re.findall(r"(--i-[a-z0-9-]+):", css))
 pruef(f"ios.css: alle Symbole vorhanden {fehlend or ''}", symbole and not fehlend)
+js = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../ausgaben/app/static/app.js"), encoding="utf-8").read()
+ausserhalb = js.split("const rolle = {")[1].split("\n};", 1)[1].split("function versatzAusgleichen", 1)
+reste = re.findall(r"window\.scroll(?:To|By)\(|pageYOffset", ausserhalb[0])
+pruef(f"app.js: Scrollen nur über „rolle“ {reste or ''}", not reste)
 print("Alles in Ordnung")

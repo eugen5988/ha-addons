@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.81.2
+
+- Behoben: Auf dem iPhone konnte die Leiste unten beim Scrollen mit dem Inhalt nach oben wandern. In der Web-App auf dem Home-Bildschirm scrollt jetzt nur noch der Inhalt, die Leiste ist davon getrennt
+
 ## 1.81.1
 
 - Eintrag: Die Kontoauswahl zeigt jetzt die Logos der Banken statt der Emojis, ebenso die Auswahl beim Löschen eines Kontos
