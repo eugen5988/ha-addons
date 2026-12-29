@@ -42,6 +42,9 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   TAN-Abfragen sind nummeriert (`Job.tan_nr`); `tan_eingeben` stellt den Zustand sofort um, `auftragStarten` in `app.js` zeigt eine beantwortete
   Nummer nie erneut (Test: `tests/test_tan.py`). Fehlertext: nur 9xxx/3938 sind Fehler der Bank, sonst `_fehlertext`; genau ein zweiter Versuch
   nur bei Netzfehlern (`Job._noch_einmal`, Test: `tests/test_bankfehler.py`)
+- `umbuchung.py` – eigene Konten: `iban_trennen` (MT940 klebt die IBAN vor den Namen; `u["gegen_roh"]` = Text der Bank, nur daraus wird `ref`
+  gebildet, sonst kämen alle Umsätze doppelt), Kontoinhaber aus der Anmeldung (`konto_inhaber`, nicht in die Diagnose), gemerkte Empfänger
+  (`umbuchung_empfaenger`, `POST /api/eintraege/{id}/umbuchung`); gilt in `fints_sync._art` und `tr_sync._an_sich_selbst` (Test: `tests/test_umbuchung.py`)
 - `kontostand.py` – Kontostände (`kontostaende`, je Tag ein Wert in `kontostand_verlauf`): `fints_sync.Job._salden` und
   `tr_sync._guthaben` holen sie in der Sitzung des Umsatzabrufs, Fehler dort nie weiterreichen; verlangt die Bank eine TAN,
   Einstellung `saldo_tan_<bank>`. Alle Konten des Zugangs, auch nicht übernommene; Summe in `/api/meta`. Nicht in die Diagnose-Datei.
@@ -165,6 +168,7 @@ python tests/test_banken.py
 python tests/test_tan.py
 python tests/test_bankfehler.py
 python tests/test_bargeld.py
+python tests/test_umbuchung.py
 python tests/test_ausblenden.py
 python tests/test_einnahmen.py
 python tests/test_diagnose.py

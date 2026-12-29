@@ -505,6 +505,16 @@ def _einnahme(it, typ):
     return kategorisierung.einnahme_kategorie(it.get("title"), it.get("subtitle"))
 
 
+def _an_sich_selbst(it, typ, wert):
+    """Ausgehende Überweisung auf ein eigenes Konto (Kontoinhaber, gemerkter Empfänger, Umbuchungsbegriff)."""
+    if wert >= 0 or not any(w in typ.upper() for w in ("OUTGOING", "OUTBOUND")):
+        return False
+    from . import fints_sync, umbuchung
+    text = f'{it.get("title") or ""} {it.get("subtitle") or ""}'.lower()
+    return umbuchung.ist_eigenes_konto(it.get("title")) or \
+        any(b and b != "trade republic" and b in text for b in fints_sync.umbuchung_begriffe())
+
+
 def _verarbeiten(items, grenze):
     typen, ignorieren = _typen()
     konto = db.konto_id("auto_tr")
@@ -537,6 +547,8 @@ def _verarbeiten(items, grenze):
         menge = it.get("amount") or {}
         wert = menge.get("value")
         if not isinstance(wert, (int, float)) or wert == 0:
+            continue
+        if _an_sich_selbst(it, typ, wert):
             continue
         (einnahmen if einnahme else neue).append({
             **({"kategorie_id": einnahme["id"], "bezeichnung": einnahme["name"], "kategorisiert_durch": "regel",

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.82.0
+
+- Behoben: Manche Banken (z. B. DKB) liefern die IBAN direkt vor dem Namen. Die App trennt beides jetzt, zeigt nur noch den Namen und erkennt Überweisungen auf verbundene Konten an der IBAN; vorhandene Einträge und gelernte Regeln werden einmalig bereinigt
+- Neu: Überweisungen an den Kontoinhaber selbst gelten als Umbuchung und nicht mehr als Ausgabe, auch von Trade Republic aus. Abschaltbar unter Konten & Banken → „Umbuchungen und FinTS-Zugang“
+- Neu: Im Eintrag „Ist eine Umbuchung …“ antippen: Die App merkt sich den Empfänger und entfernt die Einträge an ihn (mit Rückgängig)
+- Einzahlungen bei Bondora gelten als Umbuchung
+
 ## 1.81.2
 
 - Behoben: Auf dem iPhone konnte die Leiste unten beim Scrollen mit dem Inhalt nach oben wandern. In der Web-App auf dem Home-Bildschirm scrollt jetzt nur noch der Inhalt, die Leiste ist davon getrennt

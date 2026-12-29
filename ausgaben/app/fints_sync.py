@@ -24,7 +24,7 @@ import time
 from collections import namedtuple
 from datetime import date, datetime, timedelta
 
-from . import csv_import, db, kategorisierung, kontostand, waehrung
+from . import csv_import, db, kategorisierung, kontostand, umbuchung, waehrung
 
 log = logging.getLogger("ausgaben.fints")
 
@@ -34,7 +34,7 @@ VORLAGEN = {
                   "app": "comdirect photoTAN-App"},
 }
 STANDARD_UMBUCHUNG = ["trade republic", "kreditkartenabrechnung",
-                      "abrechnung kreditkarte", "umbuchung", "uebertrag", "übertrag", "eigenes konto"]
+                      "abrechnung kreditkarte", "umbuchung", "uebertrag", "übertrag", "eigenes konto", "bondora"]
 WIEDERHOLEN_NACH = 4  # Sekunden bis zum zweiten Versuch nach einem Verbindungsabbruch
 TAN_WARTEZEIT = 300  # Sekunden fuer Freigabe in der App bzw. TAN-Eingabe
 DUPLIKAT_TAGE = 2
@@ -98,6 +98,10 @@ def schema_anlegen():
     if "abgleich" not in spalten:  # 'anders' = gleicher Tag/Betrag, aber anderer Kauf; 'unklar' = ungeprüft
         db.x("ALTER TABLE bank_nachholen ADD COLUMN abgleich TEXT")
     _namen_auffrischen()
+    if not db.einstellung("umbuchung_bondora"):  # neuer Standardbegriff (1.82.0) auch in eine schon gesicherte Liste
+        if db.einstellung("umbuchung_begriffe") and "bondora" not in umbuchung_begriffe():
+            db.setze_einstellung("umbuchung_begriffe", json.dumps(umbuchung_begriffe() + ["bondora"]))
+        db.setze_einstellung("umbuchung_bondora", "1")
 
 
 def _client_klasse():
@@ -375,6 +379,7 @@ class Job(threading.Thread):
         with f:
             if getattr(f, "init_tan_response", None):
                 self._freigabe(f, f.init_tan_response)
+            self._inhaber_merken(f)
             if self.art == "einrichten" or not bank["konten"]:
                 self.meldung = "Lade Kontenliste …"
                 self._konten_speichern(self._freigabe(f, f.get_sepa_accounts()))
@@ -388,6 +393,14 @@ class Job(threading.Thread):
             if self.art in ("abruf", "einrichten", "umsaetze"):
                 self._salden(f, bank)
         return f
+
+    @staticmethod
+    def _inhaber_merken(f):
+        """Namen der Kontoinhaber stehen schon in der Antwort auf die Anmeldung, es wird nichts zusätzlich abgefragt."""
+        try:
+            umbuchung.inhaber_merken([n for a in f.get_information()["accounts"] for n in a.get("owner_name") or []])
+        except Exception as e:  # noqa: BLE001
+            log.info("Kontoinhaber nicht lesbar: %s", e.__class__.__name__)
 
     def _noch_einmal(self, e, sammler):
         """Genau ein zweiter Versuch, nur bei Netzfehlern oder Störung der Bank (HTTP 5xx). Nie nach einer Ablehnung (9xxx, gesperrt),
@@ -726,20 +739,21 @@ def _umsatz(t, konto):
     tag = str(tag)[:10]
     zweck = " ".join(str(x) for x in [d.get("purpose"), d.get("additional_purpose")] if x).strip()
     gegen = (_feld(d, "applicant_name", "recipient_name", "creditor_name", "debtor_name") or "").strip()
+    iban, name = umbuchung.iban_trennen(gegen)
     return {
         "konto": konto["schluessel"], "datum": tag, "betrag_konto": wert, "waehrung": wae,
-        "gegenpartei": gegen, "zweck": re.sub(r"\s+", " ", zweck)[:300],
+        "gegenpartei": name, "gegen_roh": gegen, "zweck": re.sub(r"\s+", " ", zweck)[:300],
         "buchungstext": (d.get("posting_text") or "").strip(),
-        "iban_gegen": (d.get("applicant_iban") or "").replace(" ", "").upper(),
+        "iban_gegen": (d.get("applicant_iban") or d.get("gvc_applicant_iban") or iban).replace(" ", "").upper(),
     }
 
 
 def _referenzen(bank, umsaetze, praefix="bank"):
     """praefix „datei“ für CSV-Importe: so lassen sich Datei- und Bankabruf-Einträge desselben Kontos unterscheiden."""
     zaehler = {}
-    for u in umsaetze:
+    for u in umsaetze:  # gegen_roh: Text der Bank samt IBAN, damit die Kennung schon übernommener Umsätze gleich bleibt
         basis = "|".join(str(x) for x in (bank["id"], u["konto"], u["datum"], f"{u['betrag_konto']:.2f}",
-                                           u["gegenpartei"], u["zweck"]))
+                                           u.get("gegen_roh", u["gegenpartei"]), u["zweck"]))
         zaehler[basis] = zaehler.get(basis, 0) + 1
         u["ref"] = f"{praefix}{bank['id']}:" + hashlib.sha1(f"{basis}|{zaehler[basis]}".encode()).hexdigest()[:20]
 
@@ -768,6 +782,8 @@ def _art(u, eigene, begriffe):
             kategorisierung.einnahme_kategorie(u["gegenpartei"], u["zweck"], u["buchungstext"]):
         return "einnahme"
     if any(b and b in text for b in begriffe):
+        return "umbuchung"
+    if u["betrag_konto"] < 0 and umbuchung.ist_eigenes_konto(u["gegenpartei"]):
         return "umbuchung"
     if u["betrag_konto"] < 0 and kategorisierung.bargeld_ignorieren() and \
             kategorisierung.ist_bargeldabhebung("", u["buchungstext"], u["zweck"], u["gegenpartei"]):

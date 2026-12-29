@@ -1884,11 +1884,11 @@ function erfassen(e = null) {
     ? `Aufgeteilt aus <b>${geld(e.betrag_original, e.waehrung)}</b> (ursprünglicher Betrag)` : "";
   const herkunft = e && e.quelle === "manuell" && aufgeteilt ? `<div class="herkunft">${aufgeteilt}</div>`
     : e && e.quelle !== "manuell" ? `<div class="herkunft">
-      ${e.quelle === "tr" ? "Automatisch von Trade Republic" : e.quelle === "next" ? "Aus Next übernommen" : esc(e.quelle)}
+      ${e.quelle === "tr" ? "Automatisch von Trade Republic" : e.quelle === "next" ? "Aus Next übernommen" : e.quelle === "bank" ? `${(e.quelle_ref || "").startsWith("datei") ? "Aus Datei übernommen" : "Automatisch von der Bank"}` : esc(e.quelle)}
       ${aufgeteilt ? `<br>${aufgeteilt}` : ""}
       ${e.haendler_roh ? `<br>Händler laut Bank: <b>${esc(e.haendler_roh)}</b>` : ""}
       ${e.kategorisiert_durch ? `<br>Kategorie per ${{ ki: "KI", regel: "gelernter Regel", verlauf: "Verlauf", nutzer: "Hand", next: "Next" }[e.kategorisiert_durch] || e.kategorisiert_durch}${e.ki_sicherheit != null && e.kategorisiert_durch !== "nutzer" ? ` (${Math.round(e.ki_sicherheit * 100)} % sicher)` : ""}` : ""}
-    </div>` : "";
+    </div>${["tr", "bank"].includes(e.quelle) && e.haendler_roh && e.betrag > 0 ? '<button type="button" class="textknopf" id="ist-umbuchung" style="font-size:14px;margin:0 4px 10px;text-align:left">Ist eine Umbuchung …</button>' : ""}` : "";
   sheetOeffnen(`<div class="griff"></div>
     <div class="sheet-kopf"><button data-zu>Abbrechen</button><h3 id="erf-titel">${neu ? (modusStart === "einnahme" ? "Neue Einnahme" : "Neue Ausgabe") : "Eintrag"}</h3><button class="fett" id="speichern">Sichern</button></div>
     ${neu ? `<div class="erf-knoepfe"><button class="beleg-knopf" id="beleg"><span aria-hidden="true">📷</span>Kassenbon</button><button class="beleg-knopf" id="sprechen" type="button"><span aria-hidden="true">🎤</span><span id="sprechen-text">Sprechen</span></button></div><input type="file" id="beleg-datei" accept="image/*" hidden><div id="beleg-info"></div>` : ""}
@@ -2354,7 +2354,27 @@ function erfassen(e = null) {
     await api(`eintraege/${e.id}`, { method: "DELETE" });
     sheetSchliessen(); toast("Eintrag gelöscht"); await metaLaden(); neuZeichnen();
   });
+  $("#ist-umbuchung")?.addEventListener("click", () => alsUmbuchung(e));
   $("#aufteilen")?.addEventListener("click", () => aufteilen(e));
+}
+
+// Überweisung an ein eigenes Konto: Empfänger merken, vorhandene Einträge an ihn entfernen (mit Rückgängig)
+async function alsUmbuchung(e) {
+  try {
+    const v = await api(`eintraege/${e.id}/umbuchung`);
+    const was = v.anzahl === 1 ? "Dieser Eintrag wird" : `${v.anzahl} Einträge an diesen Empfänger (zusammen ${geld(v.summe)}) werden`;
+    if (!confirm(`„${v.empfaenger}“ als eigenes Konto merken?\n\n${was} entfernt, künftige Überweisungen dorthin zählen nicht mehr als Ausgabe.`)) return;
+    const r = await api(`eintraege/${e.id}/umbuchung`, { method: "POST", body: { alle: true }, zeitlimit: 60000 });
+    sheetSchliessen(); await metaLaden(); neuZeichnen();
+    toast(`${r.anzahl === 1 ? "Eintrag" : `${r.anzahl} Einträge`} entfernt`, { label: "Rückgängig", fn: async () => {
+      try {
+        const b = await api("banken");
+        await api("banken/einstellungen", { method: "PUT", body: { umbuchung_empfaenger: b.umbuchung_empfaenger.filter((x) => x !== r.empfaenger) } });
+        await api("eintraege/wiederherstellen", { method: "POST", body: { eintraege: r.papierkorb }, zeitlimit: 60000 });
+        await metaLaden(); neuZeichnen(); toast("Wiederhergestellt");
+      } catch (err) { toast(err.message); }
+    } });
+  } catch (err) { toast(err.message); }
 }
 
 async function bildVerkleinern(datei, maxKante = 1568, qualitaet = 0.85) {
@@ -4772,8 +4792,10 @@ async function kontenAnsicht() {
     ${offline ? "" : `<div class="abschnitt">Einstellungen</div>
     ${checkZeile("b-bargeld", S.meta.einstellungen.bargeld_ignorieren !== false, "<b>Bargeldabhebungen ignorieren</b> – Abhebungen am Automaten werden nicht als Ausgabe übernommen (Trade Republic und Banken); das Bargeld erfasst du beim Ausgeben.")}
     ${fints.length || d.produkt_id ? `<details class="erweitert" ${pidFehlt ? "open" : ""}><summary>Umbuchungen und FinTS-Zugang</summary>
-      <label class="feld"><span>Umbuchungen erkennen an (Komma-getrennt, z. B. Empfänger eigener Konten)</span><textarea id="b-umb">${esc(d.umbuchung_begriffe.join(", "))}</textarea></label>
-      <p class="leise" style="font-size:13px;margin:8px 4px 12px">Überweisungen an eigene Konten (gleiche IBAN wie ein verbundenes Konto) und Buchungen mit diesen Begriffen gelten als Umbuchung und zählen nicht als Ausgabe.</p>
+      <label class="feld"><span>Umbuchungen erkennen an (Wörter im Text der Buchung, mit Komma getrennt)</span><textarea id="b-umb">${esc(d.umbuchung_begriffe.join(", "))}</textarea></label>
+      <label class="feld"><span>Eigene Konten (Namen der Empfänger, mit Komma getrennt)</span><textarea id="b-empf">${esc(d.umbuchung_empfaenger.join(", "))}</textarea></label>
+      ${checkZeile("b-eigen", d.umbuchung_eigener_name, `<b>Überweisungen an den Kontoinhaber auslassen</b> – auch wenn das Zielkonto nicht verbunden ist${d.konto_inhaber.length ? `. Erkannt: ${d.konto_inhaber.join(", ")}` : ". Den Namen meldet die Bank beim nächsten Abruf"}.`)}
+      <p class="leise" style="font-size:13px;margin:8px 4px 12px">Überweisungen an verbundene Konten (gleiche IBAN), an diese Empfänger und Buchungen mit diesen Begriffen gelten als Umbuchung und zählen nicht als Ausgabe.</p>
       <label class="feld"><span>FinTS-Produkt-ID (aus der Registrierungs-E-Mail)</span><input id="b-pid" value="${esc(d.produkt_id)}" autocomplete="off" autocapitalize="characters"></label>
       ${checkZeile("b-protokoll", d.protokoll, "Fehlersuche: Bank-Kommunikation ins Add-on-Protokoll schreiben (PIN wird ausgeblendet)")}
       <div class="knopfreihe"><button class="knopf zweit" id="b-speichern">Einstellungen sichern</button></div></details>` : ""}
@@ -4796,7 +4818,8 @@ async function kontenAnsicht() {
   $("#b-tr")?.addEventListener("click", trAnsicht);
   $("#b-bondora")?.addEventListener("click", () => bondoraAnsicht(kontenAnsicht));
   $("#b-speichern")?.addEventListener("click", async () => {
-    await api("banken/einstellungen", { method: "PUT", body: { produkt_id: $("#b-pid").value, umbuchung_begriffe: $("#b-umb").value.split(","), protokoll: $("#b-protokoll").checked } });
+    await api("banken/einstellungen", { method: "PUT", body: { produkt_id: $("#b-pid").value, umbuchung_begriffe: $("#b-umb").value.split(","),
+      umbuchung_empfaenger: $("#b-empf").value.split(","), umbuchung_eigener_name: $("#b-eigen").checked, protokoll: $("#b-protokoll").checked } });
     toast("Gesichert"); kontenAnsicht();
   });
   $$("[data-b]").forEach((x) => (x.onclick = () => bankDetail(+x.dataset.b)));

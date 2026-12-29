@@ -21,6 +21,7 @@ jobs:
       - run: python tests/test_tan.py
       - run: python tests/test_bankfehler.py
       - run: python tests/test_bargeld.py
+      - run: python tests/test_umbuchung.py
       - run: python tests/test_ausblenden.py
       - run: python tests/test_einnahmen.py
       - run: python tests/test_diagnose.py

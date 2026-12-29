@@ -31,8 +31,11 @@ Alle Zugangsdaten werden in der App eingerichtet (Mehr → Konten & Banken):
   Abruf eine Freigabe in der App.
 - Die PIN kann gespeichert werden. Sie liegt dann unverschlüsselt in der Datenbank und damit auch
   in Backups.
-- Überweisungen an eigene Konten erkennt die App an der IBAN und an den Umbuchungsbegriffen
-  (Mehr → Konten & Banken). Den eigenen Namen dort eintragen, damit Überträge nicht als Ausgabe zählen.
+- Überweisungen an eigene Konten zählen nicht als Ausgabe. Die App erkennt sie an der IBAN verbundener Konten, am Namen des
+  Kontoinhabers (meldet die Bank bei der Anmeldung), an gemerkten Empfängern und an Umbuchungsbegriffen
+  (Mehr → Konten & Banken → „Umbuchungen und FinTS-Zugang“). Rutscht eine durch: im Eintrag
+  „Ist eine Umbuchung …“ antippen. Wer Überweisungen an sich selbst als Ausgabe sehen will
+  (z. B. auf ein nicht verbundenes Gemeinschaftskonto), schaltet die Erkennung des Kontoinhabers dort ab.
 
 ## Vermögen
 

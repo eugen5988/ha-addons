@@ -13,7 +13,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import aktualisierung, anteile, auswertung, beleg, bondora, db, diagnose, tls, export, fints_sync, kategorisierung, ki_nutzung, kontostand, logos, monatsbericht, next_import, sprache, tr_sync, waehrung
+from . import aktualisierung, anteile, auswertung, beleg, bondora, db, diagnose, tls, export, fints_sync, kategorisierung, ki_nutzung, kontostand, logos, monatsbericht, next_import, sprache, tr_sync, umbuchung, waehrung
 from .einstellungen import optionen
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -114,6 +114,7 @@ async def lebenszyklus(_app):
     kontostand.schema_anlegen()
     ki_nutzung.schema_anlegen()
     logos.schema_anlegen()
+    umbuchung.bestand_bereinigen()
     logos.im_hintergrund()
     fints_sync.nach_abruf = _nach_bankabruf
     tr_sync.nach_abruf = _nach_bankabruf
@@ -726,6 +727,28 @@ def eintraege_loeschen(d: dict = Body(...)):
     return {"anzahl": len(zeilen), "papierkorb": zeilen}
 
 
+def _umbuchung_gleiche(eid):
+    e = _eintrag_laden(eid)
+    if e["quelle"] not in ("tr", "bank") or not (e["haendler_roh"] or "").strip() or e["betrag"] <= 0:
+        raise HTTPException(422, "Das geht nur bei abgehenden Umsätzen von einer Bank")
+    zeilen = db.q("SELECT id, haendler_roh, betrag_eur FROM eintraege WHERE quelle IN ('tr','bank') AND betrag>0")
+    return e, [z for z in zeilen if z["id"] == eid or umbuchung.gleicher_empfaenger(z["haendler_roh"], e["haendler_roh"])]
+
+
+@app.get("/api/eintraege/{eid}/umbuchung")
+def umbuchung_vorschau(eid: int):
+    e, gleiche = _umbuchung_gleiche(eid)
+    return {"empfaenger": e["haendler_roh"], "anzahl": len(gleiche), "summe": round(sum(z["betrag_eur"] or 0 for z in gleiche), 2)}
+
+
+@app.post("/api/eintraege/{eid}/umbuchung")
+def umbuchung_merken(eid: int, d: dict = Body({})):
+    """Empfänger als eigenes Konto merken und den Eintrag (mit alle=true auch die übrigen an ihn) entfernen."""
+    e, gleiche = _umbuchung_gleiche(eid)
+    umbuchung.empfaenger_setzen(umbuchung.empfaenger() + [e["haendler_roh"]])
+    return {**eintraege_loeschen({"ids": [z["id"] for z in gleiche] if d.get("alle") else [eid]}), "empfaenger": e["haendler_roh"]}
+
+
 @app.post("/api/eintraege/wiederherstellen")
 def eintraege_wiederherstellen(d: dict = Body(...)):
     """Rückgängig für /api/eintraege/loeschen: dieselben Zeilen mit denselben IDs wieder einfügen."""
@@ -1299,7 +1322,8 @@ async def bank_csv(bank_id: int, datei: UploadFile = File(...), konto: str = For
 def banken():
     return {"banken": fints_sync.alle_banken(), "vorlagen": fints_sync.VORLAGEN,
             "produkt_id": fints_sync.produkt_id(), "umbuchung_begriffe": fints_sync.umbuchung_begriffe(),
-            "protokoll": db.einstellung("fints_protokoll") == "1"}
+            "umbuchung_empfaenger": umbuchung.empfaenger(), "umbuchung_eigener_name": umbuchung.eigener_name_aktiv(),
+            "konto_inhaber": umbuchung.inhaber(), "protokoll": db.einstellung("fints_protokoll") == "1"}
 
 
 @app.put("/api/banken/einstellungen")
@@ -1311,6 +1335,10 @@ def banken_einstellungen(d: dict = Body(...)):
     if "umbuchung_begriffe" in d:
         db.setze_einstellung("umbuchung_begriffe",
                              json.dumps([s.strip().lower() for s in d["umbuchung_begriffe"] if s.strip()]))
+    if "umbuchung_empfaenger" in d:
+        umbuchung.empfaenger_setzen(d["umbuchung_empfaenger"])
+    if "umbuchung_eigener_name" in d:
+        db.setze_einstellung("umbuchung_eigener_name", "1" if d["umbuchung_eigener_name"] else "0")
     return banken()
 
 
