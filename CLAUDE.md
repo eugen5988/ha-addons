@@ -66,7 +66,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   (`fints_sync._inhalt_abgleichen`: Namen → gelernte Kategorie → `kategorisierung.gleich_pruefen`, sonst Durchsicht; `bank_nachholen.abgleich`). Testdaten nur erfunden, nie echte Exporte ins Repo
 - `logos.py` – Konto-Logos: Symbol der Bank-Webseite (`konten.webseite`, sonst Trade Republic bzw. FinTS-Server-Domain),
   nur https, kein SVG, mit Pillow auf 64×64 PNG, als data-URL in `konten.logo` (kommt mit `/api/meta`, auch offline);
-  `kontoSymbol(k)` in `app.js` zeigt Logo oder Emoji
+  `kontoSymbol(k)` in `app.js` zeigt Logo oder Emoji. Kontoauswahl in Formularen immer mit `kontoFeld(select)` (Systemmenüs können keine
+  Bilder zeigen); Liste über einem offenen Blatt: `zweitesBlatt(html, knopf)`
 - Mehr → oberste Zeile „Ausgaben“ (`#m-app`, einziger Weg zu Version und Updates) öffnet „Version & Änderungen“; liest `config.yaml` und `CHANGELOG.md` (im Image per Dockerfile kopiert); Changelog-Punkte als `- ` unter `## Version`.
 - `aktualisierung.py` – Updates aus der App über Core (`homeassistant.update_entity` = Store-Reload, `update.install`); der Supervisor verbietet Selbst-Updates direkt
 - `diagnose.py` – Diagnose-Datei (`POST /api/diagnose`, Mehr → Verwaltung): Einträge, Einstellungen, Protokoll (Ringpuffer);

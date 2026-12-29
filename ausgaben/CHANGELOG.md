@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.81.1
+
+- Eintrag: Die Kontoauswahl zeigt jetzt die Logos der Banken statt der Emojis, ebenso die Auswahl beim Löschen eines Kontos
+
 ## 1.81.0
 
 - Übersicht: Ein Tipp auf einen Abschnitt im Farbband zeigt nur noch diese Kategorie und klappt sie gleich auf, mit den größten Ausgaben und dem Verlauf der letzten Zeiträume. Noch ein Tipp oder „Alle Kategorien anzeigen“ bringt die übrigen zurück

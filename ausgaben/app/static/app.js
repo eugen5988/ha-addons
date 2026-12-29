@@ -1215,6 +1215,31 @@ function sortierungWaehlen() {
 function kontoSymbol(k, klasse = "ic") {
   return k.logo ? `<span class="${klasse} konto-logo"><img src="${k.logo}" alt=""></span>` : `<span class="${klasse}">${esc(k.icon || "💳")}</span>`;
 }
+// Konto-Auswahl mit Logos: Das <select> bleibt verborgen als Wertspeicher (value, onchange), denn das System zeigt darin nur
+// Text. Davor steht ein Knopf, der die Liste öffnet. Wird der Wert im Code gesetzt, danach „change“ auslösen.
+const kontoOptionen = (konten, gewaehlt) => konten.map((k) => `<option value="${k.id}" ${k.id === gewaehlt ? "selected" : ""}>${esc(k.name)}</option>`).join("");
+function kontoFeld(sel) {
+  const knopf = document.createElement("button");
+  knopf.type = "button"; knopf.className = "konto-wahl"; knopf.setAttribute("aria-haspopup", "dialog");
+  sel.hidden = true; sel.before(knopf);
+  const konto = (id) => S.meta.konten.find((k) => String(k.id) === id);
+  const zeigen = () => {
+    const k = konto(sel.value);
+    knopf.innerHTML = `${k ? kontoSymbol(k, "chip-logo") : ""}<span>${esc(sel.selectedOptions[0]?.text || "")}</span>`;
+  };
+  sel.addEventListener("change", zeigen); zeigen();
+  knopf.onclick = () => {
+    const tippt = document.activeElement?.matches("input, textarea");
+    if (tippt) document.activeElement.blur(); // erst die Tastatur einklappen, sonst sitzt das Menü falsch
+    setTimeout(() => {
+      if (!knopf.isConnected || $(".blatt.wahl-blatt:not(.abgang)")) return;
+      const zeilen = [...sel.options].filter((o) => o.value).map((o) => `<button type="button" data-w="${esc(o.value)}" class="${o.selected ? "gewaehlt" : ""}">${kontoSymbol(konto(o.value) || {})}<span style="flex:1;min-width:0">${esc(o.text)}</span><span class="rechts haken">${o.selected ? "✓" : ""}</span></button>`);
+      const blatt = zweitesBlatt(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Konto</h3><span style="width:60px"></span></div>
+        <div class="mehr-liste">${zeilen.join("")}</div>`, knopf);
+      $$("[data-w]", blatt).forEach((b) => (b.onclick = () => { sel.value = b.dataset.w; zweitesBlattZu(); sel.dispatchEvent(new Event("change")); }));
+    }, tippt && matchMedia("(pointer: coarse)").matches ? 320 : 0);
+  };
+}
 // Woher Einträge stammen – gleiche Schlüssel wie auswertung.HERKUNFT
 const HERKUNFT = [["", "Alle Herkünfte", "🗂️"], ["hand", "Von Hand", "✍️"], ["csv", "CSV-Import", "📄"], ["bank", "Bankabruf", "🏦"],
   ["tr", "Trade Republic", "📈"], ["next", "Altdaten (Next)", "🗄️"]];
@@ -1871,7 +1896,7 @@ function erfassen(e = null) {
     </div>
     <div class="gruppe">
     <div class="zwei"><label class="feld"><span>Datum<i class="nur-klassisch"> und Uhrzeit</i></span><input id="datum" type="datetime-local" value="${esc(d.datum.slice(0, 16))}"></label>
-      <label class="feld"><span>Konto</span><select id="konto">${S.meta.konten.filter((k) => !k.archiviert || k.id === d.konto_id).map((k) => `<option value="${k.id}" ${k.id === d.konto_id ? "selected" : ""}>${esc(k.icon)} ${esc(k.name)}</option>`).join("")}</select></label></div>
+      <label class="feld"><span>Konto</span><select id="konto">${kontoOptionen(S.meta.konten.filter((k) => !k.archiviert || k.id === d.konto_id), d.konto_id)}</select></label></div>
     <label class="feld" id="fix-feld" ${modusStart === "einnahme" ? "hidden" : ""}><span>Zählt als</span><select id="fix">${FIX_ARTEN.map(([w, t]) => `<option value="${w}" ${w === String(e?.fix ?? "") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <label class="feld"><span>Notiz</span><input id="notiz" value="${esc(d.notiz || "")}" placeholder="optional"></label>
     ${checkZeile("offen", !!(e && e.offen), "<b>Noch offen</b> – Betrag kann sich noch ändern oder der Eintrag entfällt evtl.")}
@@ -1897,6 +1922,7 @@ function erfassen(e = null) {
 
   let katId = d.kategorie_id;
   let vorzeichen = erstattung ? -1 : 1;
+  kontoFeld($("#konto"));
   const betragFeld = $("#betrag");
   if (neu) setTimeout(() => betragFeld.focus(), 280);
   const katWaehlen = (b) => {
@@ -1978,7 +2004,7 @@ function erfassen(e = null) {
     if (r.datum) $("#datum").value = `${r.datum}T${r.uhrzeit || "12:00"}`;
     if (r.bezeichnung) $("#bezeichnung").value = r.bezeichnung;
     if (r.kategorie_id && kat(r.kategorie_id)) katSetzen(r.kategorie_id);
-    if (r.konto_id && $(`#konto option[value="${r.konto_id}"]`)) $("#konto").value = r.konto_id;
+    if (r.konto_id && $(`#konto option[value="${r.konto_id}"]`)) { $("#konto").value = r.konto_id; $("#konto").dispatchEvent(new Event("change")); }
     umrechnungZeigen();
     const teile = [
       r.haendler ? `<b>${esc(r.haendler)}</b>` : "",
@@ -4158,8 +4184,9 @@ function kontoBearbeiten(k, danach = kontenAnsicht, verbunden = false) {
     try { p = await api(`konten/${k.id}/loeschen`); } catch (e) { toast(e.message); return; }
     if (p.sperre) { $("#kb-loeschen").innerHTML = `<div class="hinweis"><span>${esc(p.sperre)}</span></div>`; return; }
     if (!p.eintraege) { if (confirm(`„${k.name}“ löschen?`)) loeschen(); return; }
-    $("#kb-loeschen").innerHTML = `<label class="feld"><span>${p.eintraege === 1 ? "1 Eintrag verschieben" : `${p.eintraege.toLocaleString("de-DE")} Einträge verschieben`} nach …</span><select id="kb-ziel"><option value="">Konto wählen</option>${p.ziele.map((z) => `<option value="${z.id}">${esc(z.icon)} ${esc(z.name)}</option>`).join("")}</select></label>
+    $("#kb-loeschen").innerHTML = `<label class="feld"><span>${p.eintraege === 1 ? "1 Eintrag verschieben" : `${p.eintraege.toLocaleString("de-DE")} Einträge verschieben`} nach …</span><select id="kb-ziel"><option value="">Konto wählen</option>${kontoOptionen(p.ziele)}</select></label>
       <div class="knopfreihe"><button class="knopf gefahr" id="kb-weg2" disabled>Verschieben und löschen</button></div>`;
+    kontoFeld($("#kb-ziel"));
     $("#kb-ziel").onchange = (ev) => { $("#kb-weg2").disabled = !ev.target.value; };
     $("#kb-weg2").onclick = () => {
       const z = p.ziele.find((x) => x.id === +$("#kb-ziel").value);
@@ -5180,10 +5207,29 @@ function sheetOeffnen(html, opt = {}) {
   if (istIos()) iosBlatt(s, hg, opt.menue);
 }
 function sheetSchliessen() {
+  zweitesBlattZu();
   const s = $("#sheet"), hg = $("#sheet-hintergrund");
   if (istIos() && !s.hidden) iosBlattAbgang(s, hg);
   s.hidden = true; hg.hidden = true; s.innerHTML = "";
   document.body.style.overflow = "";
+}
+// Auswahlliste über einem offenen Blatt (#sheet bleibt darunter stehen), im iOS-Layout als Menü am Knopf
+function zweitesBlatt(html, anker) {
+  zweitesBlattZu();
+  const hg = document.createElement("div"), s = document.createElement("div");
+  hg.className = "blatt-hintergrund"; s.className = "blatt wahl-blatt"; s.innerHTML = html;
+  document.body.append(hg, s);
+  hg.onclick = zweitesBlattZu;
+  $$("[data-zu]", s).forEach((b) => (b.onclick = zweitesBlattZu));
+  if (istIos()) iosBlatt(s, hg, anker);
+  return s;
+}
+function zweitesBlattZu() {
+  const s = $(".blatt.wahl-blatt:not(.abgang)");
+  if (!s) return;
+  const hg = s.previousElementSibling;
+  if (istIos()) iosBlattAbgang(s, hg);
+  s.remove(); hg.remove();
 }
 // iOS-Layout: ✕ und ✓ statt „Abbrechen“ und „Sichern“ (der Text bleibt für Bedienungshilfen), niedrige Blätter schweben
 // mit Abstand zum Rand, Auswahllisten klappen als Menü am angetippten Knopf auf
@@ -5258,7 +5304,7 @@ $("#sheet-hintergrund").onclick = sheetSchliessen;
   s.addEventListener("touchend", ende);
   s.addEventListener("touchcancel", ende);
 })();
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#sheet").hidden) sheetSchliessen(); });
+document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; if ($(".blatt.wahl-blatt:not(.abgang)")) zweitesBlattZu(); else if (!$("#sheet").hidden) sheetSchliessen(); });
 
 // ---------------------------------------------------------------- Ziehen zum Aktualisieren
 // Wie in iOS-Apps: oben ganz nach unten ziehen, loslassen ruft Trade Republic und die Banken ab.
