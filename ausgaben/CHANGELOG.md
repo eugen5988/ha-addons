@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.83.1
+
+- Behoben: Umbuchungen und Überweisungen bei comdirect scheiterten mit „9110 Technischer Fehler“. comdirect verlangt dafür ein anderes SEPA-Format als andere Banken; die App nimmt jetzt das, das die Bank für den Auftrag nennt
+- Empfängerprüfung für weitere Banken: Ergebnis im Prüfbericht (z. B. Commerzbank), erst auf Nachfrage (z. B. Volksbanken) oder ohne nötige Bestätigung (comdirect)
+- Konten, die nur Umbuchungen auf eigene Konten derselben Bank erlauben (manches Tagesgeld), gehen jetzt auch als „Von“
+
 ## 1.83.0
 
 - Neu: Umbuchen von Konto zu Konto unter Mehr → Vermögen und auf der Seite jedes Bankkontos. Von verbundenen FinTS-Banken (DKB, comdirect …) auf eigene Konten, auch auf Trade Republic oder ein Tagesgeld anderswo

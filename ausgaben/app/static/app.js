@@ -3782,8 +3782,9 @@ async function ueberweisen(art, ksId = null) {
   try { d = await api("ueberweisen"); } catch (e) { toast(e.message); return; }
   if (!d.quellen.length) { toast("Keine deiner Banken erlaubt Überweisungen über diese App"); return; }
   if (!d.aktiv) { ueberweisenErlauben(() => ueberweisen(art, ksId)); return; }
+  if (ksId && art === "ueberweisung" && d.quellen.find((k) => k.ks_id === ksId)?.sepa === false) { toast("Von diesem Konto erlaubt die Bank nur Umbuchungen auf eigene Konten"); return; }
   const zuletzt = d.letzte.find((l) => l.art === "umbuchung" && l.status === "ok");
-  const quelle = d.quellen.find((k) => k.ks_id === ksId) || d.quellen.find((k) => k.name === zuletzt?.von) || d.quellen[0];
+  const quelle = d.quellen.find((k) => k.ks_id === ksId) || d.quellen.find((k) => k.name === zuletzt?.von && k.sepa) || d.quellen.find((k) => k.sepa) || d.quellen[0];
   const ziel = d.ziele.find((k) => k.iban === zuletzt?.iban && k.iban !== quelle.iban) || d.ziele.find((k) => k.iban !== quelle.iban);
   ueberweisenForm(d, { art, von: quelle.iban, nach: ziel?.iban || "", betrag: "", zweck: "", name: "", iban: "", inhaber: null, echtzeit: false });
 }
@@ -3850,8 +3851,16 @@ function ueberweisenForm(d, a) {
   zeigen();
   if (um) feld.name.value = a.inhaber ?? nach()?.inhaber ?? d.inhaber;
   if (!a.betrag) setTimeout(() => feld.betrag.isConnected && feld.betrag.focus(), 280);
-  $$("#uw-art button").forEach((b) => (b.onclick = () => { if (b.dataset.a !== a.art) { merken(); a.art = b.dataset.a; ueberweisenForm(d, a); } }));
-  $("#uw-von").onclick = (ev) => uwKontoWahl(ev.currentTarget, "Von", d.quellen, a.von, (i) => {
+  $$("#uw-art button").forEach((b) => (b.onclick = () => { 
+    if (b.dataset.a === a.art) return;
+    if (b.dataset.a === "ueberweisung" && !von().sepa) { // Konto darf nur intern umbuchen (z. B. Tagesgeld)
+      const k = d.quellen.find((x) => x.sepa);
+      if (!k) { toast("Von deinen Konten erlaubt die Bank nur Umbuchungen auf eigene Konten"); return; }
+      merken(); a.von = k.iban;
+    } else merken();
+    a.art = b.dataset.a; ueberweisenForm(d, a);
+  }));
+  $("#uw-von").onclick = (ev) => uwKontoWahl(ev.currentTarget, "Von", d.quellen.filter((k) => um || k.sepa), a.von, (i) => {
     if (i === a.nach) a.nach = d.quellen.some((k) => k.iban === a.von) ? a.von : ""; // dasselbe Konto gewählt: tauschen
     a.von = i; zeigen();
   });

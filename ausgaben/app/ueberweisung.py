@@ -79,6 +79,7 @@ def koennen_merken(bank_id, f, konten):
     """Aus der Antwort auf die Anmeldung: Kontoinhaber und ob das Konto überweisen darf. Keine zusätzliche Abfrage."""
     echtzeit = f.bpd.find_segment_highest_version("HIIPZS", [1]) is not None
     sepa_bank = f.bpd.find_segment_first("HICCSS") is not None
+    intern_bank = f.bpd.find_segment_highest_version("HICUMS", [1]) is not None
     erg = {}
     for upd in f.upd.find_segments("HIUPD"):
         nummer = str(getattr(getattr(upd, "account_information", None), "account_number", "") or "")
@@ -89,6 +90,7 @@ def koennen_merken(bank_id, f, konten):
         erlaubt = {str(a.transaction) for a in upd.allowed_transactions or [] if getattr(a, "transaction", None)}
         erg[k["schluessel"]] = {  # leere Liste = die Bank sagt nichts dazu
             "sepa": sepa_bank and (not erlaubt or "HKCCS" in erlaubt),
+            "intern": intern_bank and "HKCUM" in erlaubt,  # Umbuchung auf eigene Konten derselben Bank, z. B. vom Tagesgeld
             "echtzeit": echtzeit and (not erlaubt or "HKIPZ" in erlaubt),
             "inhaber": [n for n in (upd.name_account_owner_1, upd.name_account_owner_2) if n]}
     if erg:
@@ -136,7 +138,7 @@ def _bankkonten():
             yield {"iban": k["iban"].upper(), "name": s.get("eigener_name") or b["name"], "bank": b["name"],
                    "bank_id": b["id"], "schluessel": k["schluessel"], "bic": k.get("bic") or "", "konto_id": b["konto_id"], "ks_id": s.get("id"),
                    "betrag": s.get("betrag"), "waehrung": s.get("waehrung") or "EUR", "pin_gespeichert": bool(b["pin"]),
-                   "sepa": kk.get("sepa", True), "echtzeit": bool(kk.get("echtzeit")), "inhaber": inhaber[0] if inhaber else ""}
+                   "sepa": kk.get("sepa", True), "intern": bool(kk.get("intern")), "echtzeit": bool(kk.get("echtzeit")), "inhaber": inhaber[0] if inhaber else ""}
 
 
 def _umsatz_empfaenger():
@@ -177,7 +179,7 @@ def daten():
     empfaenger.sort(key=lambda e: e["tag"], reverse=True)
     namen = {k["iban"]: k["name"] for k in ziele}
     von = {(k["bank_id"], k["schluessel"]): k["name"] for k in konten}
-    return {"aktiv": aktiv(), "quellen": [k for k in konten if k["sepa"]], "ziele": ziele, "empfaenger": empfaenger[:300],
+    return {"aktiv": aktiv(), "quellen": [k for k in konten if k["sepa"] or k["intern"]], "ziele": ziele, "empfaenger": empfaenger[:300],
             "inhaber": ich, "tr_fehlt": bool(tr) and not any(z.get("tr") for z in ziele),
             "letzte": [{**{f: r[f] for f in ("id", "art", "iban", "name", "zweck", "echtzeit", "status", "meldung", "erstellt")},
                         "betrag": float(r["betrag"]), "von": von.get((r["bank_id"], r["von"]), ""),
@@ -200,9 +202,11 @@ def pruefen(d):
     quelle = next((k for k in _bankkonten() if k["bank_id"] == d.get("bank_id") and k["schluessel"] == d.get("von")), None)
     if not quelle:
         raise ValueError("Bitte wählen, von welchem Konto das Geld kommt")
-    if not quelle["sepa"]:
-        raise ValueError("Von diesem Konto erlaubt die Bank keine Überweisungen über FinTS")
     iban = _iban(d.get("iban"))
+    if not quelle["sepa"] and not quelle["intern"]:
+        raise ValueError("Von diesem Konto erlaubt die Bank keine Überweisungen über FinTS")
+    if not quelle["sepa"] and iban not in {k["iban"] for k in _bankkonten() if k["bank_id"] == quelle["bank_id"]}:
+        raise ValueError(f"Von diesem Konto erlaubt die Bank nur Umbuchungen auf deine anderen Konten bei {quelle['bank']}")
     if not umbuchung.iban_gueltig(iban):
         raise ValueError("Die IBAN stimmt nicht – bitte noch einmal vergleichen")
     if iban == quelle["iban"]:
@@ -268,14 +272,8 @@ def doppelt(auftrag):
                  "AND erstellt>=? ORDER BY id DESC LIMIT 1", (auftrag["iban"], auftrag["betrag"], auftrag["kennung"], seit))
 
 
-def auswerten(codes, pruefung_offen=False):
-    """Antwort der Bank -> (status, text). codes: [(code, text)] zum Auftrag."""
-    fehler = [f"{c} {t}".strip() for c, t in codes if c.startswith("9")]
-    if fehler:
-        return "abgelehnt", "Die Bank hat den Auftrag nicht ausgeführt: " + "; ".join(dict.fromkeys(fehler))[:300]
-    if pruefung_offen:
-        return "unklar", "Die Bank hat die Prüfung des Empfängers noch nicht abgeschlossen. " + UNKLAR
-    if any(c.startswith("0") for c, _ in codes):
-        return "ok", "Die Bank hat den Auftrag angenommen."
-    text = "; ".join(dict.fromkeys(f"{c} {t}".strip() for c, t in codes))[:200]
-    return "unklar", (f"Antwort der Bank: {text}. " if text else "") + UNKLAR
+def auftragsart(a, kann):
+    """FinTS-Auftrag: Echtzeit, Überweisung oder – wenn das Konto nur das darf – Umbuchung innerhalb der Bank."""
+    if a["echtzeit"]:
+        return "HKIPZ"
+    return "HKCUM" if not kann.get("sepa", True) and kann.get("intern") else "HKCCS"

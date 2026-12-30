@@ -48,6 +48,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - `ueberweisung.py` – Umbuchen/Überweisen über FinTS (`Job` mit `art: ueberweisung`, Tabelle `ueberweisungen`), ab Werk aus (`ueberweisen_aktiv`).
   Nie automatisch wiederholen: `kennung` aus der App, `Job.gesendet`; Ergebnis steht in `Job.ergebnis` (ok nur bei 0xxx, abgelehnt bei 9xxx,
   sonst „unklar“) und gilt auch bei Fehlern danach. Empfängerprüfung = `tan_art: empfaenger`. Nie Empfänger, IBAN oder Betrag protokollieren.
+  Einreichen in `fints_zahlung.py` (`Einreichung`), nicht mit `simple_sepa_transfer`: Format je Auftrag aus HICCSS vor HISPAS (comdirect nur
+  pain.001.003.03, sonst 9110), Empfängerprüfung nach Codes (3945/3090/3091, Nachfragen, Prüfbericht), HKCUM für Konten, die nur intern umbuchen.
   Kein Eintrag beim Überweisen (kommt mit dem Abruf). Trade Republic/Bondora nur als Ziel. Rechte je Konto in `fints_koennen_<bank>`.
   `app.js`: `ueberweisen(art, ksId)`, `zahlungLesen` (GiroCode), `qrScannen` (`static/jsqr.js`, unverändert von npm `jsqr` 1.4.0).
   Tests: `tests/test_ueberweisung.py` (echte python-fints-Nachrichten, nachgestellte Bank), `tests/test_zahlung.js`

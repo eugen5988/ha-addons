@@ -14,10 +14,10 @@ os.environ.update(AUSGABEN_DB=T + "/t.db", AUSGABEN_OPTIONEN=T + "/opt.json", AU
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ausgaben"))
 
 from fastapi.testclient import TestClient  # noqa: E402
-from fints.client import FinTS3PinTanClient, NeedTANResponse, NeedVOPResponse  # noqa: E402
+from fints.client import FinTS3PinTanClient, NeedTANResponse  # noqa: E402
 from fints.message import FinTSCustomerMessage, FinTSInstituteMessage  # noqa: E402
 from fints.types import SegmentSequence  # noqa: E402
-from app import db, diagnose, fints_sync, kontostand, ueberweisung  # noqa: E402
+from app import db, diagnose, fints_sync, fints_zahlung, kontostand, ueberweisung  # noqa: E402
 from app.main import app  # noqa: E402
 
 
@@ -67,12 +67,12 @@ class Dialog:
 
 
 class Klient(FinTS3PinTanClient):
-    NeedTANResponse, NeedVOPResponse = NeedTANResponse, NeedVOPResponse
-    gesendet, drehbuch, vop, abmelden, anmeldungen = [], [], False, None, 0
+    NeedTANResponse = NeedTANResponse
+    gesendet, drehbuch, vop, abmelden, anmeldungen, bpd_bytes = [], [], False, None, 0, BPD
 
     def __init__(self, *a, **k):  # ohne Verbindung
         Klient.anmeldungen += 1
-        self.bpd, self.upd = SegmentSequence(BPD + (VOPS if Klient.vop else b"")), SegmentSequence(b"")
+        self.bpd, self.upd = SegmentSequence(Klient.bpd_bytes + (VOPS if Klient.vop else b"")), SegmentSequence(b"")
         self.selected_security_function, self.selected_tan_medium, self.init_tan_response = "902", "", None
         self.pin, self.bank_identifier, self._bootstrap_mode, self.response_callbacks = N(block=lambda: None), None, False, []
 
@@ -111,8 +111,14 @@ FERTIG = "HIRMS:3:2:{HKTAN}+0020::Auftrag ausgeführt'HITAN:4:7:{HKTAN}+S++ref1'
 CODE = "HIRMS:3:2:{HKTAN}+0030::Auftrag empfangen'HITAN:4:7:{HKTAN}+4++ref1+TAN eingeben'"
 
 
-def vop(ergebnis, name=""):
-    return "HIRMS:3:2:{HKTAN}+3945::Freigabe ohne VOP-Bestätigung nicht möglich'HIVPP:5:1:{HKVPP}+@4@vop1+++++:::".replace(":::", f"{FREMD}::{name}::{ergebnis}") + "'"
+def hivpp(ergebnis="", name="", vop_id="vop1", nachfrage="", bericht=""):
+    """HIVPP: VOP-ID, gültig bis, Polling-ID, Berichtsformat, Bericht, Ergebnis, Hinweis, Wartezeit"""
+    b = lambda t: f"@{len(t)}@{t}" if t else ""  # noqa: E731
+    return f"HIVPP:5:1:{{HKVPP}}+{b(vop_id)}++{b(nachfrage)}++{b(bericht)}+{FREMD if ergebnis else ''}::{name}::{ergebnis}++{'1' if nachfrage else ''}'"
+
+
+def vop(ergebnis, name="", **k):
+    return "HIRMS:3:2:{HKVPP}+3090::Ergebnis des Namensabgleichs prüfen'HIRMS:4:2:{HKTAN}+3945::Freigabe ohne VOP-Bestätigung nicht möglich'" + hivpp(ergebnis, name, **k)
 
 
 with TestClient(app) as c:
@@ -241,9 +247,76 @@ with TestClient(app) as c:
     c.post(f"/api/banken/{bid}/tan", headers=H, json={"empfaenger": False})
     j.join(10)
     pruef("Nicht überwiesen", stand(j)["status"] == "abgebrochen" and not Klient.drehbuch)
-    Klient.drehbuch[:] = [vop("PDNG").replace("3945", "0010")]
-    pruef("Prüfung noch nicht fertig: nie als ausgeführt melden", stand(senden(auftrag()))["status"] == "unklar")
+    typen = lambda ab: [[s.header.type for s in m.segments] for m in Klient.gesendet[ab:]]  # noqa: E731
+    fints_zahlung.time = N(monotonic=time.monotonic, sleep=lambda s: None)  # nicht wirklich warten
+
+    Klient.drehbuch[:] = ["HIRMS:3:2:{HKVPP}+0020::Namensabgleich ausgeführt'HIRMS:4:2:{HKTAN}+3945::Freigabe ohne VOP-Bestätigung nicht möglich'" + hivpp("RCVC"), APP, FERTIG]
+    vorher = len(Klient.gesendet)
+    pruef("Name passt, Bank will Bestätigung: ohne Rückfrage bestätigt", stand(senden(auftrag()))["status"] == "ok" and
+          typen(vorher) == [["HKVPP", "HKCCS", "HKTAN"], ["HKVPA", "HKCCS", "HKTAN"], ["HKTAN"]])
+    # wie comdirect: kein Ergebnis in HIVPP, nur Codes; Umbuchung ohne Freigabe
+    Klient.drehbuch[:] = ["HIRMS:3:2:{HKVPP}+0020::Ausgeführt+3091::VOP-Ausführungsauftrag nicht benötigt'HIRMS:4:2:{HKTAN}+3076::Keine starke Authentifizierung nötig'" + hivpp(vop_id="")]
+    vorher = len(Klient.gesendet)
+    pruef("comdirect: passt, keine Freigabe nötig, einmal gesendet", stand(senden(auftrag()))["status"] == "ok" and typen(vorher) == [["HKVPP", "HKCCS", "HKTAN"]])
+    Klient.drehbuch[:] = ["HIRMS:3:2:{HKVPP}+3091::VOP-Ausführungsauftrag nicht benötigt'HIRMS:4:2:{HKTAN}+0030::Auftrag empfangen'HITAN:6:7:{HKTAN}+4++ref1+TAN eingeben'" + hivpp("RCVC"), "HIRMS:3:2:3+0020::Ausgeführt'"]
+    vorher = len(Klient.gesendet)
+    j = senden(auftrag(), False)
+    bis(j, "code")
+    j.tan_eingeben("1")
+    j.join(10)
+    pruef("comdirect: passt, mit TAN, keine Bestätigung dabei", stand(j)["status"] == "ok" and typen(vorher) == [["HKVPP", "HKCCS", "HKTAN"], ["HKTAN"]])
+    # wie Commerzbank: Ergebnis nur im Prüfbericht
+    bericht = ("<Document><CstmrPmtStsRpt><OrgnlPmtInfAndSts><TxInfAndSts><TxSts>RVMC</TxSts><OrgnlTxRef><Cdtr><Pty><Nm>Joerg Maier &amp; Co</Nm></Pty></Cdtr>"
+               "</OrgnlTxRef></TxInfAndSts></OrgnlPmtInfAndSts></CstmrPmtStsRpt></Document>")
+    Klient.drehbuch[:] = [vop("", bericht=bericht), CODE, "HIRMS:3:2:{HKTAN}+0020::Ausgeführt'"]
+    j = senden(auftrag(), False)
+    bis(j, "empfaenger")
+    pruef("Ergebnis nur im Prüfbericht: Name daraus", "Joerg Maier & Co" in j.tan_text)
+    j.empfaenger_antwort(True)
+    bis(j, "code")
+    j.tan_eingeben("1")
+    j.join(10)
+    pruef("… bestätigt und ausgeführt", stand(j)["status"] == "ok")
+    # wie Volksbanken: Ergebnis erst auf Nachfrage
+    laeuft = "HIRMS:3:2:{HKVPP}+3040::Es liegen weitere Informationen vor:punkt1'HIRMS:4:2:{HKTAN}+3905::Keine Challenge'" + hivpp(vop_id="", nachfrage="poll1")
+    Klient.drehbuch[:] = [laeuft, "HIRMS:3:2:{HKVPP}+3040::Weitere Informationen:punkt2'" + hivpp(vop_id="", nachfrage="poll1"), "HIRMS:3:2:{HKVPP}+0025::Keine Abweichung'" + hivpp("RCVC"), APP, FERTIG]
+    vorher = len(Klient.gesendet)
+    pruef("Nachfragen, bis das Ergebnis da ist", stand(senden(auftrag()))["status"] == "ok" and
+          typen(vorher) == [["HKVPP", "HKCCS", "HKTAN"], ["HKVPP"], ["HKVPP"], ["HKVPA", "HKCCS", "HKTAN"], ["HKTAN"]])
+    n = Klient.gesendet[vorher + 2].segments[0]
+    pruef("… mit Kennung und Aufsetzpunkt", (n.polling_id, n.aufsetzpunkt) == (b"poll1", "punkt2"))
+    fints_zahlung.PRUEFDAUER = 0
+    Klient.drehbuch[:] = [laeuft]
+    pruef("Prüfung wird nicht fertig: nichts überwiesen", stand(senden(auftrag()))["status"] == "abgelehnt" and "nicht fertig" in fints_sync.job(bid).meldung)
+    fints_zahlung.PRUEFDAUER = 60
+    Klient.drehbuch[:] = ["HIRMS:3:2:{HKVPP}+0020::Namensabgleich ausgeführt'" + hivpp("RCVC")]
+    pruef("Code nur zur Prüfung ist keine Bestätigung des Auftrags", stand(senden(auftrag()))["status"] == "unklar")
+    Klient.drehbuch[:] = ["HIRMG:2:2+9050::Die Nachricht enthaelt Fehler.'HIRMS:3:2:{HKCCS}+9110::Technischer Fehler'"]
+    pruef("Ganze Nachricht abgelehnt", stand(senden(auftrag()))["status"] == "abgelehnt" and "9110 Technischer Fehler" in fints_sync.job(bid).meldung)
     Klient.vop = False
+    Klient.drehbuch[:] = [APP, "HIRMG:2:2+9800::Dialog abgebrochen'HIRMS:3:2:{HKTAN}+9010::Fehler'HITAN:4:7:{HKTAN}+S++ref1'"]
+    pruef("Allgemeiner Fehler nach der Freigabe: unklar", stand(senden(auftrag()))["status"] == "unklar" and "9800" in fints_sync.job(bid).meldung)
+
+    # ---- SEPA-Format: was die Bank für den Auftrag nennt, geht der allgemeinen Liste vor
+    def sende_mit(bpd, **k):
+        Klient.bpd_bytes, vorher = bpd, len(Klient.gesendet)
+        Klient.drehbuch[:] = ["HIRMS:3:2:3+0020::Ausgeführt'"]
+        j = senden(auftrag(**k))
+        Klient.bpd_bytes = BPD
+        return j, Klient.gesendet[vorher:]
+    DE = PAIN.replace("001.001.09", "001.003.03")
+    j, m = sende_mit(BPD.replace(b"HICCSS:10:1:4+1+1+1'", f"HICCSS:10:1:4+1+1+1+{DE}'".encode()))
+    s = next(x for x in m[0].segments if x.header.type == "HKCCS")
+    xml = s.sepa_pain_message.decode()
+    pruef("comdirect: deutsches Format pain.001.003.03", stand(j)["status"] == "ok" and s.sepa_descriptor.endswith("xsd:pain.001.003.03") and
+          'xmlns="urn:iso:std:iso:20022:tech:xsd:pain.001.003.03"' in xml and "<BIC>TESTDEFFXXX</BIC>" in xml and "<ReqdExctnDt>1999-01-01</ReqdExctnDt>" in xml and "001.001" not in xml)
+    j, m = sende_mit(BPD)
+    s = next(x for x in m[0].segments if x.header.type == "HKCCS")
+    pruef("Sonst das aktuelle Format der Liste", s.sepa_descriptor.endswith("pain.001.001.09") and "<BICFI>" in s.sepa_pain_message.decode())
+    j, m = sende_mit(BPD.replace(b"HICCSS:10:1:4+1+1+1'", f"HICCSS:10:1:4+1+1+1+{DE.replace('003.03', '002.02')}'".encode()))
+    pruef("Unbekanntes Format: nichts gesendet", stand(j)["status"] == "abgebrochen" and not m)
+    j, m = sende_mit(BPD.replace(b"HICCSS", b"HICDBS"))
+    pruef("Bank ohne Überweisungen: nichts gesendet", stand(j)["status"] == "abgebrochen" and not m)
 
     # ---- Echtzeit nur, wenn die Bank sie anbietet
     pruef("Echtzeit unbekannt: abgelehnt", c.post("/api/ueberweisen", headers=H, json=auftrag(echtzeit=True)).status_code == 422)
@@ -251,10 +324,11 @@ with TestClient(app) as c:
     upd = SegmentSequence((HIUPD.format(1, GIRO, "HKCCS:1+HKIPZ:1") + HIUPD.format(2, TAGESGELD, "HKSAL:1")).encode())
     ueberweisung.koennen_merken(bid, N(bpd=SegmentSequence(BPD), upd=upd), fints_sync.bank_laden(bid)["konten"])
     kann = ueberweisung.koennen(bid)
-    pruef("Rechte je Konto gelesen", kann[GIRO] == {"sepa": True, "echtzeit": True, "inhaber": ["MUSTER, MAX"]} and not kann[TAGESGELD]["sepa"])
+    pruef("Rechte je Konto gelesen", kann[GIRO] == {"sepa": True, "intern": False, "echtzeit": True, "inhaber": ["MUSTER, MAX"]} and not kann[TAGESGELD]["sepa"])
     Klient.gesendet.clear()
     Klient.drehbuch[:] = ["HIRMS:3:2:{HKIPZ}+0020::Ausgeführt'"]
     pruef("Echtzeit als eigener Auftrag", stand(senden(auftrag(echtzeit=True)))["status"] == "ok" and Klient.gesendet[0].segments[0].header.type == "HKIPZ")
+    pruef("Echtzeit gekennzeichnet", "<LclInstrm><Cd>INST</Cd></LclInstrm>" in Klient.gesendet[0].segments[0].sepa_pain_message.decode())
     pruef("Absender lesbar", "<Nm>MAX MUSTER</Nm>" in Klient.gesendet[0].segments[0].sepa_pain_message.decode())
 
     # ---- Umbuchen
@@ -275,6 +349,15 @@ with TestClient(app) as c:
     pruef("Eigenes Konto mit falscher IBAN abgelehnt", c.post("/api/ueberweisen/konten", headers=H, json={"iban": "DE1", "name": "x"}).status_code == 422)
     c.delete(f"/api/ueberweisen/konten/{DEPOT}", headers=H)
     pruef("Eigenes Konto entfernt", not ueberweisung.eigene_konten())
+
+    # Tagesgeld, das nur Umbuchungen auf eigene Konten derselben Bank darf
+    cum = BPD + b"HICUMS:15:1:4+1+1+1'"
+    upd = SegmentSequence((HIUPD.format(1, GIRO, "HKCCS:1") + HIUPD.format(2, TAGESGELD, "HKCUM:1+HKSAL:1")).encode())
+    ueberweisung.koennen_merken(bid, N(bpd=SegmentSequence(cum), upd=upd), fints_sync.bank_laden(bid)["konten"])
+    r = c.post("/api/ueberweisen", headers=H, json=auftrag(von=TAGESGELD))
+    pruef("Tagesgeld: nicht an Fremde", r.status_code == 422 and "nur Umbuchungen" in r.json()["detail"])
+    j, m = sende_mit(cum, art="umbuchung", von=TAGESGELD, iban=GIRO, name="Max Muster")
+    pruef("Tagesgeld aufs Girokonto als interne Umbuchung", stand(j)["status"] == "ok" and m[0].segments[0].header.type == "HKCUM")
 
     # ---- Protokoll und Diagnose
     db.setze_einstellung("eigene_konten", json.dumps([{"iban": DEPOT, "name": "Geheimkonto", "inhaber": "Max Muster"}]))
