@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.84.0
+
+- Die Haushaltsbilanz hat jetzt einen eigenen Tab („Bilanz“) in der unteren Leiste, dort wo bisher der Verlauf war. Ein zweiter Tipp auf den Tab führt zum aktuellen Monat
+- Der Verlauf steht jetzt unter Mehr → Verlauf und ist weiter über „Weitere Monate“ einer Kategorie erreichbar
+- Startseite: Auch die Haushaltsbilanz ist wählbar
+
 ## 1.83.4
 
 - Runterziehen zum Aktualisieren geht jetzt auch auf der Seite eines Kontos (ruft nur diese Bank ab), im Depot und unter Vermögen (ruft alles ab)

@@ -153,7 +153,7 @@ tap_action:
 ```
 
 Mit `?ansicht=…` öffnet die Kachel direkt eine Seite: `pruefen`, `neu` (Eintrag erfassen), `uebersicht`, `eintraege`,
-`verlauf`, `vermoegen`, `banken`, `wiederkehrend`. Ohne Angabe kommt die Startseite aus Mehr → Startseite.
+`bilanz`, `verlauf`, `vermoegen`, `banken`, `wiederkehrend`. Ohne Angabe kommt die Startseite aus Mehr → Startseite.
 
 ```yaml
 type: tile

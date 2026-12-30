@@ -1056,7 +1056,7 @@ def einstellungen_speichern(d: dict = Body(...)):
         db.setze_einstellung(schluessel, re.sub(r"[^a-z0-9_-]", "", str(d["design"]).lower())[:30] or standard)
     if d.get("design_modus") in ("auto", "hell", "dunkel"):
         db.setze_einstellung("design_modus", d["design_modus"])
-    if d.get("startseite") in ("uebersicht", "eintraege", "verlauf"):
+    if d.get("startseite") in ("uebersicht", "eintraege", "bilanz", "verlauf"):
         db.setze_einstellung("startseite", d["startseite"])
     if "wohnort" in d:
         db.setze_einstellung("ki_wohnort", str(d["wohnort"] or "").strip()[:60])

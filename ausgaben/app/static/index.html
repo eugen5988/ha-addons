@@ -15,8 +15,8 @@
 <script>if (window.self !== window.top) document.documentElement.classList.add("eingebettet");</script>
 <script>if (navigator.standalone === true && window.self === window.top) document.documentElement.classList.add("rolle"); /* iPhone-/iPad-Web-App, siehe „rolle“ in app.js */</script>
 <script>(function(){try{var d=JSON.parse(localStorage.getItem("ausgaben_design")||"null");if(!d||!d.hell)return;var dk=d.modus==="dunkel"||(d.modus!=="hell"&&matchMedia("(prefers-color-scheme: dark)").matches);var v=dk?d.dunkel:d.hell,st=document.documentElement.style;for(var k in v)st.setProperty("--"+k,v[k]);st.colorScheme=dk?"dark":"light";var c=document.documentElement.classList;if(d.layout==="ios")c.add("ios");if(dk)c.add("dunkel");}catch(e){}})();</script>
-<link rel="stylesheet" href="static/app.css?v=164">
-<link rel="stylesheet" href="static/ios.css?v=164">
+<link rel="stylesheet" href="static/app.css?v=165">
+<link rel="stylesheet" href="static/ios.css?v=165">
 <title>Ausgaben</title>
 </head>
 <body>
@@ -26,7 +26,7 @@
   <button data-tab="uebersicht" class="aktiv"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Übersicht</button>
   <button data-tab="eintraege"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Einträge</button>
   <button class="plus" id="plus" aria-label="Ausgabe erfassen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-  <button data-tab="verlauf"><svg viewBox="0 0 24 24"><path d="M5 20V12M10 20V6M15 20v-9M20 20V4"/></svg>Verlauf</button>
+  <button data-tab="bilanz" aria-label="Haushaltsbilanz"><svg viewBox="0 0 24 24"><path d="M12 4v16M8 20h8M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></svg>Bilanz</button>
   <button data-tab="mehr"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>Mehr</button>
 </nav>
 
@@ -34,6 +34,6 @@
 <section id="sheet" role="dialog" aria-modal="true" hidden></section>
 <div id="toast" role="status" hidden></div>
 
-<script src="static/app.js?v=164"></script>
+<script src="static/app.js?v=165"></script>
 </body>
 </html>

@@ -490,7 +490,7 @@ async function offlineAnsicht() {
   };
 }
 
-const STARTSEITEN = { uebersicht: "Übersicht", eintraege: "Einträge", verlauf: "Verlauf" };
+const STARTSEITEN = { uebersicht: "Übersicht", eintraege: "Einträge", bilanz: "Haushaltsbilanz", verlauf: "Verlauf" };
 function startseiteSheet() {
   const aktuell = S.meta.darstellung.startseite || "uebersicht";
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><span style="width:60px"></span><h3>Startseite</h3><button data-zu>Fertig</button></div>
@@ -2455,19 +2455,30 @@ function aufteilen(e) {
 }
 
 // ---------------------------------------------------------------- Verlauf
+// Aus „Mehr“ oder über „Weitere Monate“ einer Kategorie in der Übersicht (S.tab = „verlauf“); „‹“ führt dorthin zurück
 async function verlaufAnsicht() {
+  const ausMehr = S.tab === "mehr", neu = !$("#vinhalt"), y = ausMehr ? seitenwechsel("Verlauf") : null;
+  if (ausMehr) ansichtNr++;
   const v = S.verlauf, heute = new Date();
   const von = { tag: isoTag(tagPlus(heute, -29)), woche: isoTag(tagPlus(heute, -7 * 15 - ((heute.getDay() + 6) % 7))), monat: isoTag(new Date(heute.getFullYear() - 1, heute.getMonth() - 11, 1)), jahr: "2000-01-01" }[v.einheit];
   const vKat = v.kategorie ? kat(+v.kategorie) : null;
-  ansicht.innerHTML = `<div class="kopf"><h1>Verlauf</h1></div>
+  ansicht.innerHTML = `<div class="kopf"><button class="rund" id="zurueck" aria-label="Zurück">‹</button><h1>Verlauf</h1></div>
     <div class="segment">${["tag", "woche", "monat", "jahr"].map((e) => `<button data-e="${e}" class="${v.einheit === e ? "aktiv" : ""}">${{ tag: "Tage", woche: "Wochen", monat: "Monate", jahr: "Jahre" }[e]}</button>`).join("")}</div>
     <div class="chips"><button class="chip ${vKat ? "aktiv" : ""}" id="v-kat">${vKat ? `${esc(vKat.icon)} ${esc(vKat.name)}` : "Alle Kategorien"} ▾</button>${vKat ? '<button class="chip" id="v-kat-weg">✕ Alle</button>' : ""}</div>
     <div id="vinhalt"><div class="leer">Lade …</div></div>`;
+  $("#zurueck").onclick = ausMehr ? mehrAnsicht : () => tabWechseln("uebersicht");
+  $(".kopf").ziehen = () => allesAktualisieren();
+  if (ausMehr) S.unterseiteAktiv = verlaufAnsicht;
+  else $$(".tabs [data-tab]").forEach((b) => b.classList.toggle("aktiv", b.dataset.tab === "uebersicht"));
+  scrollSetzen(y);
+  if (neu && SEITEN.stapel.length) hereinschieben();
+  const nr = ansichtNr, einheit = v.einheit, kategorie = v.kategorie;
   $$(".segment button").forEach((b) => (b.onclick = () => { v.einheit = b.dataset.e; verlaufAnsicht(); }));
   $("#v-kat").onclick = () => kategorieAuswahl(v.kategorie, (k) => { v.kategorie = k; verlaufAnsicht(); }, true);
   $("#v-kat-weg")?.addEventListener("click", () => { v.kategorie = ""; verlaufAnsicht(); });
 
   const reihe = await api("auswertung/zeitreihe?" + qs({ von, bis: isoTag(heute), einheit: v.einheit, kategorie: v.kategorie }));
+  if (nr !== ansichtNr || v.einheit !== einheit || v.kategorie !== kategorie || !$("#vinhalt")) return; // inzwischen woanders hin
   const map = Object.fromEntries(reihe.map((r) => [r.periode, r]));
   const daten = [];
   if (v.einheit === "tag") for (let d = ausIso(von); d <= heute; d = tagPlus(d, 1)) { const k = isoTag(d); daten.push({ schluessel: k, label: tagLabel(k), kurz: String(d.getDate()), wert: map[k]?.summe || 0, n: map[k]?.anzahl || 0 }); }
@@ -2516,7 +2527,7 @@ async function mehrAnsicht() {
       <button id="m-dup"><span class="ic">👯</span>Doppelte Einträge finden</button>
       <button id="m-einnahmen"><span class="ic">💶</span>Einnahmen<span class="rechts">${m.einstellungen.einnahmen_erfassen ? "werden erfasst" : "aus"}</span></button>
       <button id="m-kontostand"><span class="ic">💰</span>Vermögen<span class="rechts zahl">${m.kontostand?.anzahl ? geld(m.kontostand.gesamt) : "Konten, Werte, Schulden"}</span></button>
-      <button id="m-fv"><span class="ic">⚖️</span>Haushaltsbilanz<span class="rechts">Fix, variabel, Einnahmen</span></button>
+      <button id="m-verlauf"><span class="ic">📊</span>Verlauf<span class="rechts">Tage, Wochen, Monate, Jahre</span></button>
       <button id="m-wk"><span class="ic">🔁</span>Wiederkehrende Ausgaben<span class="rechts">Abos, Lastschriften</span></button>
       <button id="m-regeln"><span class="ic">🧠</span>Gelernte Zuordnungen</button>
       <button id="m-anteile"><span class="ic">➗</span>Eigenanteile</button>
@@ -2555,7 +2566,7 @@ async function mehrAnsicht() {
   $("#m-bericht").onclick = monatsberichtAnsicht;
   $("#m-wk").onclick = wiederkehrendAnsicht;
   $("#m-kontostand").onclick = kontostandAnsicht;
-  $("#m-fv").onclick = () => { S.fv?.offen?.clear(); fixVariabelAnsicht(); };
+  $("#m-verlauf").onclick = verlaufAnsicht;
   $("#m-einnahmen").onclick = einnahmenEinstellungen;
   $("#m-dup").onclick = doppelteAnsicht;
   $("#m-reset").onclick = zuruecksetzenSheet;
@@ -3143,7 +3154,7 @@ async function alsEinnahme(k, knopf) {
   const setzen = async (werte) => {
     await api(`kategorien/${k.id}`, { method: "PUT", body: werte });
     await metaLaden(); S._zweiJahre = S._zehnJahre = null;
-    if (SEITEN.aktuell === "Haushaltsbilanz") await fixVariabelAnsicht();
+    if (SEITEN.aktuell === FV_SEITE) await fixVariabelAnsicht();
   };
   knopf.disabled = true;
   try {
@@ -3151,6 +3162,7 @@ async function alsEinnahme(k, knopf) {
     toast(`„${k.name}“ zählt jetzt als Einnahme`, { label: "Rückgängig", fn: () => setzen({ einnahme: 0, fix: k.fix || 0 }).catch((err) => toast(err.message)) });
   } catch (err) { knopf.disabled = false; toast(err.offline ? "Das geht nur mit Verbindung" : err.message); }
 }
+const FV_SEITE = "tab:bilanz";
 async function fixVariabelAnsicht() {
   const nr = ++fvNr;
   S.fv = S.fv || { monat: new Date(new Date().getFullYear(), new Date().getMonth(), 1), umlegen: true, einheit: "monat" };
@@ -3164,19 +3176,17 @@ async function fixVariabelAnsicht() {
   const monateImZeitraum = jahr ? (laufend ? new Date().getMonth() + 1 : 12) : 1;
   f.offen = f.offen || new Set(); // aufgeklappte Kategorien, bleiben beim Blättern offen
   // Dieselbe Seite, anderer Zeitraum: der alte Inhalt bleibt blass stehen, bis der neue da ist
-  const alt = SEITEN.aktuell === "Haushaltsbilanz" && f.gezeigt === f.einheit ? $("#fv-inhalt") : null;
-  const wechsel = SEITEN.aktuell === "Haushaltsbilanz" && !!f.gezeigt && f.gezeigt !== f.einheit;
-  unterseite("Haushaltsbilanz", `<div class="segment" role="tablist">${["monat", "jahr"].map((e) =>
+  const alt = SEITEN.aktuell === FV_SEITE && f.gezeigt === f.einheit ? $("#fv-inhalt") : null;
+  const wechsel = SEITEN.aktuell === FV_SEITE && !!f.gezeigt && f.gezeigt !== f.einheit;
+  ansicht.innerHTML = `<div class="kopf"><h1>Haushaltsbilanz</h1></div><div class="segment" role="tablist">${["monat", "jahr"].map((e) =>
       `<button data-fe="${e}" class="${f.einheit === e ? "aktiv" : ""}">${e === "monat" ? "Monat" : "Jahr"}</button>`).join("")}</div>
     <div class="zeitraum fv-fest"><button class="rund" id="fv-zurueck" aria-label="Zurück">‹</button>
       ${zeitLabel(jahr ? f.monat.getFullYear() : `${MONATE[f.monat.getMonth()]} ${f.monat.getFullYear()}`, laufend, HEUTE_NAME[f.einheit])}
       <button class="rund" id="fv-vor" aria-label="Weiter" ${laufend ? "disabled" : ""}>›</button></div>
-    <div id="fv-inhalt"><div class="leer">Analysiere die Buchungen …</div></div>`);
+    <div id="fv-inhalt"><div class="leer">Analysiere die Buchungen …</div></div>`;
   if (alt) { $("#fv-inhalt").replaceWith(alt); alt.classList.add("fv-laedt"); }
-  $(".fv-fest").style.top = `calc(var(--oben) + var(--versatz, 0px) + ${$(".kopf").offsetHeight - 1}px)`; // direkt unter dem stehenden Kopf
   if (wechsel) rolle.zu(0);
   f.gezeigt = f.einheit;
-  S.unterseiteAktiv = fixVariabelAnsicht;
   const navi = (n) => {
     const jetzt = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
     const neu = jahr ? new Date(f.monat.getFullYear() + n, f.monat.getMonth(), 1) : new Date(f.monat.getFullYear(), f.monat.getMonth() + n, 1);
@@ -3441,7 +3451,7 @@ async function fixVariabelAnsicht() {
   diagrammKlicks();
   $("#fv-umlegen")?.addEventListener("change", (ev) => { f.umlegen = ev.target.checked; fixVariabelAnsicht(); });
   const alleBuchungen = (name) => { sheetSchliessen(); Object.assign(S.suche, { q: name, kategorie: "", konto: "", pruefen: false, offen: false, von: jahr ? von : "", bis: jahr ? bis : "", sortierung: "" }); tabWechseln("eintraege"); };
-  const einzelnFix = (id, wert) => fixAendern({ ids: [id] }, wert, async () => { sheetSchliessen(); if (S.unterseiteAktiv === fixVariabelAnsicht) await fixVariabelAnsicht(); }).catch((err) => toast(err.message));
+  const einzelnFix = (id, wert) => fixAendern({ ids: [id] }, wert, async () => { sheetSchliessen(); if (SEITEN.aktuell === FV_SEITE) await fixVariabelAnsicht(); }).catch((err) => toast(err.message));
   const eintragOeffnen = (id) => { const e = alle.find((x) => x.id === id); if (e) { sheetSchliessen(); erfassen(e); } };
   $$("[data-fix]").forEach((b) => (b.onclick = () => {
     const s = b.dataset.fix, x = fixZeilen.find((y) => y.schluessel === s && (!b.dataset.id || String(y.e?.id) === b.dataset.id));
@@ -5694,7 +5704,7 @@ function ziehenAktivieren() {
   let y0 = 0, x0 = 0, zug = 0, richtung = null, aktiv = false, gefuehlt = false;
   // Unterseiten hängen ihren Abruf an die Kopfzeile (`$(".kopf").ziehen`), dann gilt er nur, solange die Seite steht
   const eigener = () => $(".kopf", ansicht)?.ziehen;
-  const erlaubt = () => (["uebersicht", "eintraege", "verlauf", "pruefen"].includes(S.tab) || eigener()) && $("#sheet").hidden && !aktualisiertGerade;
+  const erlaubt = () => (["uebersicht", "eintraege", "bilanz", "pruefen"].includes(S.tab) || eigener()) && $("#sheet").hidden && !aktualisiertGerade;
   const setzen = (px, mitUebergang) => {
     const el = ziehenAnzeige();
     const anteil = Math.min(1, px / ZIEH_SCHWELLE);
@@ -5978,7 +5988,7 @@ ziehenAktivieren();
 ["gesturestart", "gesturechange", "gestureend"].forEach((t) => document.addEventListener(t, (ev) => ev.preventDefault(), { passive: false }));
 document.addEventListener("touchmove", (ev) => { if (ev.touches.length > 1) ev.preventDefault(); }, { passive: false });
 
-const ANSICHTEN = { uebersicht, eintraege: eintraegeAnsicht, verlauf: verlaufAnsicht, mehr: mehrAnsicht, pruefen: pruefenAnsicht, kontostand: () => (S.unterseiteAktiv || kontostandAnsicht)() };
+const ANSICHTEN = { uebersicht, eintraege: eintraegeAnsicht, bilanz: fixVariabelAnsicht, verlauf: verlaufAnsicht, mehr: mehrAnsicht, pruefen: pruefenAnsicht, kontostand: () => (S.unterseiteAktiv || kontostandAnsicht)() };
 const OHNE_DATEN = "Offline und noch keine gespeicherten Daten auf diesem Gerät. Öffne die App einmal mit Verbindung.";
 let ansichtNr = 0; // jede neue Ansicht zaehlt hoch; Fehler veralteter Ansichten werden nicht mehr angezeigt
 function tabWechseln(tab, neuBeginnen = false) {
@@ -6017,6 +6027,7 @@ function neuZeichnen() {
 $$(".tabs [data-tab]").forEach((b) => (b.onclick = () => {
   if (b.dataset.tab === "eintraege" && S.tab !== "eintraege") Object.assign(S.suche, { q: "", kategorie: "", konto: "", pruefen: false, offen: false, von: "", bis: "" });
   if (b.dataset.tab === "uebersicht" && S.tab === "uebersicht") { S.zeitraum.anker = new Date(); S.bandAuswahl = null; }
+  if (b.dataset.tab === "bilanz" && S.fv) { S.fv.offen?.clear(); if (S.tab === "bilanz") S.fv.monat = new Date(new Date().getFullYear(), new Date().getMonth(), 1); }
   tabWechseln(b.dataset.tab, true);
 }));
 $("#plus").onclick = () => erfassen();

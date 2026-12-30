@@ -55,6 +55,7 @@ html.ios .kopf h1 { font-size: 34px; line-height: 41px; letter-spacing: 0; }
 /* Deckend und ohne backdrop-filter: Bei einer durchsichtigen festen Leiste am oberen Rand macht iOS 26 auch die Statusleiste
    durchsichtig, dann scheint der Inhalt verschwommen hinter der Uhr durch. Weicher Rand nur als Verlauf darunter. */
 html.ios #titelleiste { --lh: calc(var(--oben) + 46px); display: block; position: fixed; inset: 0 0 auto; z-index: 19; height: var(--lh); pointer-events: none; transition: background-color .18s; }
+html.ios .zeitraum.fv-fest { top: calc(var(--oben) + var(--versatz, 0px) + 45px); }
 html.ios #titelleiste.unterseite { --lh: calc(var(--oben) + 58px); }
 html.ios #titelleiste.an { background-color: var(--grund); }
 html.ios #titelleiste::before { content: ""; position: absolute; inset: 0 0 auto; height: var(--oben); background: var(--grund); }
@@ -101,14 +102,14 @@ html.ios .tabs::before { content: ""; position: absolute; z-index: -1; inset: 0 
 html.ios .tabs::after { content: ""; position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 80px) / 4); border-radius: 27px;
   background: var(--fuell-zart); transform: translateX(calc(var(--tab, 0) * 100%)); transition: transform .42s var(--feder); }
 html.ios .tabs:has([data-tab="eintraege"].aktiv) { --tab: 1; }
-html.ios .tabs:has([data-tab="verlauf"].aktiv) { --tab: 2; }
+html.ios .tabs:has([data-tab="bilanz"].aktiv) { --tab: 2; }
 html.ios .tabs:has([data-tab="mehr"].aktiv) { --tab: 3; }
 html.ios .tabs [data-tab] { --ig: 27px; max-width: none; justify-content: center; gap: 1px; padding: 1px 0 0; font-size: 10.5px; line-height: 13px; font-weight: 600; color: var(--tinte); }
 html.ios .tabs [data-tab].aktiv { color: var(--akzent); }
 html.ios .tabs [data-tab] svg { display: none; }
 html.ios .tabs [data-tab="uebersicht"] { --i: var(--i-t-uebersicht); }
 html.ios .tabs [data-tab="eintraege"] { --i: var(--i-t-eintraege); }
-html.ios .tabs [data-tab="verlauf"] { --i: var(--i-t-verlauf); }
+html.ios .tabs [data-tab="bilanz"] { --i: var(--i-waage); }
 html.ios .tabs [data-tab="mehr"] { --i: var(--i-t-mehr); }
 html.ios .tabs button.punkt::after { top: 6px; left: calc(50% + 10px); background: var(--rot); box-shadow: none; }
 html.ios .tabs .plus { position: absolute; right: 0; top: 0; width: 62px; height: 62px; margin: 0; background: color-mix(in srgb, var(--akzent) 94%, transparent);
@@ -498,15 +499,15 @@ html.ios #m-app { min-height: 84px; gap: 14px; }
 html.ios #m-app img { flex: none; width: 60px; height: 60px; border-radius: 14px; }
 html.ios #m-app b { display: block; font-size: 22px; line-height: 28px; font-weight: 600; }
 html.ios #m-app > span:not(.marke) { flex: 1; }
-html.ios :is(#m-wk, #m-fv, #m-bericht, #m-diagnose) .rechts { display: none; }
-html.ios :is(#m-wk, #m-fv, #m-bericht, #m-diagnose, #m-dup, #m-regeln, #m-anteile, #m-export, #m-import)::after { margin-left: auto; }
+html.ios :is(#m-wk, #m-verlauf, #m-bericht, #m-diagnose) .rechts { display: none; }
+html.ios :is(#m-wk, #m-verlauf, #m-bericht, #m-diagnose, #m-dup, #m-regeln, #m-anteile, #m-export, #m-import)::after { margin-left: auto; }
 html.ios #m-kat { --i: var(--i-kat); --if: #FF2D55; }
 html.ios #m-konten { --i: var(--i-konten); --if: #0088FF; }
 html.ios #m-nach { --i: var(--i-nach); --if: #00C3D0; }
 html.ios #m-dup { --i: var(--i-dup); --if: #8E8E93; }
 html.ios #m-einnahmen { --i: var(--i-euro); --if: #34C759; }
 html.ios :is(#m-kontostand, #zum-kontostand) { --i: var(--i-bank); --if: #34C759; }
-html.ios #m-fv { --i: var(--i-waage); --if: #00C0E8; }
+html.ios #m-verlauf { --i: var(--i-t-verlauf); --if: #00C0E8; }
 html.ios #m-wk { --i: var(--i-kreis); --if: #CB30E0; }
 html.ios #m-regeln { --i: var(--i-lampe); --if: #FFB800; }
 html.ios #m-anteile { --i: var(--i-anteil); --if: #AC7F5E; }
