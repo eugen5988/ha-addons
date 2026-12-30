@@ -377,6 +377,9 @@ body.markieren .tabs { visibility: hidden; }
 .teil { display: grid; grid-template-columns: 1fr 110px 34px; gap: 6px; align-items: end; margin: 8px 0; }
 .teil select, .teil input { width: 100%; border: 1px solid var(--linie); background: var(--flaeche);
   border-radius: 10px; padding: 9px 8px; font-size: 15px; }
+.teil-info { display: block; min-height: 18px; margin: 0 0 6px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.teil-chips { display: flex; gap: 6px; margin: 0 0 16px; }
+.teil-chips .chip { flex: 1; padding-left: 0; padding-right: 0; text-align: center; justify-content: center; }
 .teil button { border: 0; background: none; color: var(--pruefen); font-size: 20px; height: 40px; }
 
 .farbwahl { display: flex; gap: 6px; flex-wrap: wrap; }

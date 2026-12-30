@@ -154,6 +154,15 @@ function zahlLesen(s) {
   if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
   return parseFloat(s);
 }
+// Teilbetrag beim Aufteilen: „50 %“, „1/3“ und „0,5“ (genau eine Stelle nach „0,“) sind ein Anteil vom Ganzen, alles andere Beträge –
+// „0,50“ sind also 50 Cent. Ergebnis: { betrag, anteil: wurde als Anteil eingegeben }
+function teilLesen(s, gesamt) {
+  const t = String(s ?? "").replace(/\s/g, "");
+  const bruch = typeof s === "number" ? null : t.match(/^(\d+)\/(\d+)$/), prozent = t.endsWith("%");
+  const faktor = bruch ? bruch[1] / bruch[2] : prozent ? zahlLesen(t.slice(0, -1)) / 100 : typeof s !== "number" && /^0?[.,]\d$/.test(t) ? zahlLesen(t.replace(".", ",")) : null;
+  if (faktor === null) return { betrag: zahlLesen(s) || 0, anteil: false };
+  return { betrag: Number.isFinite(faktor) ? Math.round(gesamt * faktor * 100) / 100 : 0, anteil: true };
+}
 
 function toast(text, aktion) {
   const t = $("#toast");
@@ -2415,54 +2424,76 @@ async function bildVerkleinern(datei, maxKante = 1568, qualitaet = 0.85) {
 function aufteilen(e) {
   const kats = S.meta.kategorien.filter((k) => !k.archiviert);
   const teile = [{ betrag: e.betrag, kategorie_id: e.kategorie_id, bezeichnung: e.bezeichnung }, { betrag: 0, kategorie_id: null, bezeichnung: "" }];
+  const wert = (t) => teilLesen(t.betrag, e.betrag).betrag;
+  const restJetzt = () => Math.round((e.betrag - teile.reduce((s, t) => s + wert(t), 0)) * 100) / 100 + 0; // + 0: aus -0 wird 0
+  const alsText = (b) => (b ? b.toFixed(2).replace(".", ",") : "");
+  // Neben dem Betrag: sein Anteil am Ganzen, bei „50 %“ oder „0,5“ umgekehrt der Betrag
+  const infoText = (t) => {
+    const w = teilLesen(t.betrag, e.betrag);
+    if (w.anteil) return "= " + geld(w.betrag, e.waehrung);
+    return w.betrag && e.betrag ? `${(w.betrag / e.betrag * 100).toLocaleString("de-DE", { maximumFractionDigits: 1 })} %` : "";
+  };
   const zeichnen = () => {
-    const rest = Math.round((e.betrag - teile.reduce((s, t) => s + (zahlLesen(t.betrag) || 0), 0)) * 100) / 100;
+    const rest = restJetzt();
     sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Aufteilen</h3><button class="fett" id="ok" ${Math.abs(rest) > 0.004 ? "disabled" : ""}>Sichern</button></div>
-      <p class="leise" style="font-size:14px;margin:4px 2px">${esc(e.bezeichnung || e.haendler_roh)} über ${geld(e.betrag, e.waehrung)} auf mehrere Kategorien verteilen, z. B. PayPal-Zahlung für Essen und Geschenk.</p>
+      <p class="leise" style="font-size:14px;margin:4px 2px">${esc(e.bezeichnung || e.haendler_roh)} über ${geld(e.betrag, e.waehrung)} auf mehrere Kategorien verteilen, als Betrag oder als Anteil (50 %, 1/3 oder 0,5).</p>
       ${teile.map((t, i) => `<div class="teil" data-i="${i}">
         <div><input placeholder="Bezeichnung" data-f="bezeichnung" value="${esc(t.bezeichnung || "")}" style="margin-bottom:6px">
           <select data-f="kategorie_id"><option value="">Kategorie …</option>${kats.map((k) => `<option value="${k.id}" ${k.id === t.kategorie_id ? "selected" : ""}>${esc(k.icon)} ${esc(k.name)}</option>`).join("")}</select></div>
-        <input inputmode="decimal" data-f="betrag" value="${t.betrag ? String(t.betrag).replace(".", ",") : ""}" placeholder="0,00">
-        <button data-weg="${i}" aria-label="Teil entfernen" ${teile.length <= 2 ? "disabled" : ""}>×</button></div>`).join("")}
+        <div><small class="teil-info leise">${infoText(t)}</small><input inputmode="decimal" data-f="betrag" value="${alsText(wert(t))}" placeholder="0,00" autocomplete="off" aria-label="Betrag oder Anteil"></div>
+        <button data-weg="${i}" aria-label="Teil entfernen" ${teile.length <= 2 ? "disabled" : ""}>×</button></div>
+        <div class="teil-chips" data-i="${i}">${[["25%", "25 %"], ["1/3", "1/3"], ["50%", "50 %"], ["75%", "75 %"], ["", "%"]].map(([w, text]) => `<button type="button" class="chip" data-anteil="${w}" ${w ? "" : 'aria-label="Eingegebene Zahl als Prozent"'}>${text}</button>`).join("")}</div>`).join("")}
       <div class="summenzeile"><span>Rest</span><span class="zahl" style="color:${Math.abs(rest) > 0.004 ? "var(--pruefen)" : "var(--gutschrift)"}">${geld(rest, e.waehrung)}</span></div>
       <div class="knopfreihe"><button class="knopf zweit" id="plusteil">Teil hinzufügen</button><button class="knopf zweit" id="rest" ${Math.abs(rest) > 0.004 ? "" : "hidden"}>Rest in letzten Teil</button></div>`);
     const restZeigen = () => {
-      const r = Math.round((e.betrag - teile.reduce((s, t) => s + (zahlLesen(t.betrag) || 0), 0)) * 100) / 100;
+      const r = restJetzt();
+      $$("#sheet .teil").forEach((z) => ($(".teil-info", z).textContent = infoText(teile[+z.dataset.i])));
       const el = $("#sheet .summenzeile .zahl");
       el.textContent = geld(r, e.waehrung); el.style.color = Math.abs(r) > 0.004 ? "var(--pruefen)" : "var(--gutschrift)";
       $("#ok").disabled = Math.abs(r) > 0.004;
       $("#rest")?.toggleAttribute("hidden", Math.abs(r) <= 0.004);
     };
+    const feldVon = (i) => $(`#sheet .teil[data-i="${i}"] [data-f="betrag"]`);
+    // Ein Teil ändert sich: der erste bekommt den Rest, bei nur zwei Teilen immer der andere
+    const setzen = (i, text) => {
+      teile[i].betrag = text;
+      const j = i > 0 ? 0 : teile.length === 2 ? 1 : -1;
+      if (j >= 0) {
+        teile[j].betrag = 0; teile[j].betrag = restJetzt();
+        feldVon(j).value = teile[j].betrag.toFixed(2).replace(".", ",");
+      }
+      restZeigen();
+    };
+    const ausrechnen = (i) => { // aus „50 %“ wird im Feld der Betrag
+      const w = teilLesen(teile[i].betrag, e.betrag);
+      if (w.anteil) { teile[i].betrag = w.betrag; feldVon(i).value = alsText(w.betrag); restZeigen(); }
+    };
+    $$("#sheet [data-anteil]").forEach((b) => (b.onclick = () => {
+      const i = +b.parentElement.dataset.i, feld = feldVon(i), zahl = zahlLesen(feld.value.replace("%", ""));
+      if (!b.dataset.anteil && !(zahl > 0 && zahl <= 100)) { feld.focus(); feld.select(); toast("Erst die Zahl eintippen, z. B. 35, dann auf % tippen"); return; }
+      setzen(i, b.dataset.anteil || `${feld.value.replace("%", "")}%`);
+      ausrechnen(i);
+    }));
     $$("#sheet .teil").forEach((z) => $$("[data-f]", z).forEach((f) => {
       f.onchange = () => {
+        if (f.dataset.f === "betrag") { ausrechnen(+z.dataset.i); return; }
         const t = teile[+z.dataset.i];
         t[f.dataset.f] = f.dataset.f === "kategorie_id" ? (+f.value || null) : f.value;
       };
       if (f.dataset.f !== "betrag") return;
-      // Betrag eines weiteren Teils ändert sich: der erste Teil bekommt automatisch den Rest
-      f.oninput = () => {
-        const i = +z.dataset.i;
-        teile[i].betrag = f.value;
-        if (i > 0) {
-          const andere = teile.slice(1).reduce((s, t) => s + (zahlLesen(t.betrag) || 0), 0);
-          const erster = Math.round((e.betrag - andere) * 100) / 100;
-          teile[0].betrag = erster;
-          const feld = $('#sheet .teil[data-i="0"] [data-f="betrag"]');
-          if (feld) feld.value = String(erster.toFixed(2)).replace(".", ",");
-        }
-        restZeigen();
-      };
+      f.oninput = () => setzen(+z.dataset.i, f.value);
     }));
     $$("#sheet [data-weg]").forEach((b) => (b.onclick = () => { teile.splice(+b.dataset.weg, 1); zeichnen(); }));
     $("#plusteil").onclick = () => { teile.push({ betrag: 0, kategorie_id: null, bezeichnung: "" }); zeichnen(); };
     $("#rest").addEventListener("click", () => {
-      const r = e.betrag - teile.reduce((s, t) => s + (zahlLesen(t.betrag) || 0), 0);
-      const t = teile.at(-1); t.betrag = Math.round(((zahlLesen(t.betrag) || 0) + r) * 100) / 100; zeichnen();
+      const r = restJetzt(), t = teile.at(-1);
+      t.betrag = Math.round((wert(t) + r) * 100) / 100; zeichnen();
     });
     $("#ok").onclick = async () => {
       if (teile.some((t) => !t.kategorie_id)) { toast("Jeder Teil braucht eine Kategorie"); return; }
+      if (teile.some((t) => wert(t) * e.betrag < 0)) { toast("Die Teile sind zusammen größer als der Betrag"); return; }
       try {
-        await api(`eintraege/${e.id}/aufteilen`, { method: "POST", body: { teile: teile.map((t) => ({ ...t, betrag: zahlLesen(t.betrag) })) } });
+        await api(`eintraege/${e.id}/aufteilen`, { method: "POST", body: { teile: teile.map((t) => ({ ...t, betrag: wert(t) })) } });
         sheetSchliessen(); toast(`In ${teile.length} Teile aufgeteilt`); await metaLaden(); neuZeichnen();
       } catch (err) { toast(err.message); }
     };

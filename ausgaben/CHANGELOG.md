@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.84.2
+
+- Aufteilen: Neben festen Beträgen gehen jetzt auch Anteile. Unter jedem Teil stehen 25 %, 1/3, 50 % und 75 % zum Antippen, und „%“ macht aus einer eingetippten Zahl Prozent (35 → 35 %)
+- Aufteilen: „0,5“ zählt als die Hälfte, „0,50“ weiter als 50 Cent. Über dem Betrag steht, was herauskommt
+- Aufteilen: Bei zwei Teilen bekommt immer der andere Teil den Rest
+
 ## 1.84.1
 
 - Eintrag öffnen: Es ist nur noch die gewählte Kategorie zu sehen. „Ändern“ klappt die übrigen auf, nach der Wahl klappen sie wieder zu. Bei Einträgen, die noch zu prüfen sind, ist die Auswahl gleich offen
