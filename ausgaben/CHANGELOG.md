@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.85.0
+
+- Haushaltsbilanz neu: Oben stehen Einnahmen und Ausgaben direkt gegenüber, mit der Summe aus Fixkosten und variablen Ausgaben und dem, was übrig bleibt
+- Zum Ausprobieren gibt es zwei Ansichten, „Balken“ und „Säulen“. Umschalten direkt unter der Karte, jedes Gerät merkt sich seine Wahl
+- „Ø pro Monat“ zeigt ebenfalls beide Balken und die Summe der Ausgaben
+- Ausgaben sind auf dieser Seite jetzt orange, Einnahmen grün, auch in den Diagrammen
+
 ## 1.84.3
 
 - Aufteilen: Die Bezeichnung zeigt jetzt wie beim Erfassen Vorschläge aus früheren Einträgen und übernimmt deren Kategorie

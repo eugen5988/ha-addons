@@ -14,7 +14,8 @@
   --pruefen: #A3461F;
   --pruefen-zart: #F6E4DA;
   --gutschrift: #2E7D5B;
-  --einnahme-linie: #C98200;
+  --einnahme-linie: var(--gutschrift);
+  --fix: #DB7440; --variabel: #F2BE92; /* Ausgaben in der Haushaltsbilanz */
   --auf-akzent: #FFFFFF;
   --radius-gross: 22px;
   --radius: 14px;
@@ -38,7 +39,8 @@
     --pruefen: #F08A5D;
     --pruefen-zart: #3A2519;
     --gutschrift: #6FD0A4;
-    --einnahme-linie: #F2B33D;
+    --einnahme-linie: var(--gutschrift);
+    --fix: #E58F5A; --variabel: #F3C79B;
     --auf-akzent: #08130F;
     color-scheme: dark;
   }
@@ -563,10 +565,46 @@ details.version li { margin: 4px 0; overflow-wrap: anywhere; }
 .fv-kachel .leise { font-size: 13px; }
 .fv-wert { font-family: var(--anzeige); font-size: 24px; font-weight: 700; letter-spacing: -0.02em; margin: 2px 0; }
 /* Einnahmen: große Karte über Fix und Variabel */
-.fv-einkarte { grid-column: 1 / -1; min-height: 112px; }
-.fv-einkarte .fv-wert { font-size: 32px; line-height: 1.2; }
-.fv-einkarte .fv-ein-balken { height: 10px; border-radius: 5px; margin: 8px 0; }
-.fv-rest { font-size: 15px; }
+/* Haushaltsbilanz oben: Einnahmen gegen Ausgaben, als Balken oder Säulen (fvKopf in app.js) */
+.fv-kopf { background: var(--flaeche); border-radius: var(--radius); padding: 16px; margin: 14px 0 10px; }
+.bk-gross { font-family: var(--anzeige); font-size: 34px; line-height: 42px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
+.bk-gross small { font-family: system-ui, -apple-system, sans-serif; font-size: 16px; font-weight: 400; letter-spacing: 0; margin-left: 8px; color: var(--leise); }
+.bk-minus { color: var(--pruefen); }
+.bk-zeile { display: flex; justify-content: space-between; gap: 10px; margin: 14px 0 6px; font-size: 16px; }
+.bk-balken { display: flex; gap: 2px; height: 26px; border-radius: 9px; overflow: hidden; position: relative; }
+.bk-balken.duenn { height: 12px; border-radius: 5px; }
+.bk-balken i, .bk-saeule i { display: block; }
+.bk-balken i:empty { min-width: 0; }
+.bk-luecke { flex: 1; border: 1.5px dashed color-mix(in srgb, var(--gutschrift) 65%, transparent); border-radius: 3px 9px 9px 3px; box-sizing: border-box; }
+.duenn .bk-luecke { visibility: hidden; }
+.bk-ein { background: var(--gutschrift); }
+.bk-fix { background: var(--fix); }
+.bk-var { background: var(--variabel); }
+.bk-posten { display: flex; align-items: center; gap: 9px; min-height: 42px; border-top: 1px solid var(--linie); font-size: 16px; }
+.bk-posten:first-child { border-top: 0; }
+.bk-liste { margin: 16px 0 -8px; border-top: 1px solid var(--linie); }
+.bk-posten > i { width: 11px; height: 11px; border-radius: 3px; flex: none; }
+.bk-posten > .leise { margin-left: auto; font-size: 14px; white-space: nowrap; }
+.bk-posten > b { min-width: 86px; text-align: right; }
+.bk-zwei { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.bk-zwei .bk-summe { font-family: var(--anzeige); font-size: min(24px, 5.7vw); line-height: 32px; font-weight: 700; white-space: nowrap; }
+.bk-saeulen { height: 264px; margin-top: 12px; }
+.bk-saeule { display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; min-width: 0; border-radius: 14px; overflow: hidden; }
+.bk-saeule > div { box-sizing: border-box; min-height: 0; flex: 0 1 auto; border-radius: 4px; padding: 0 12px; overflow: hidden; display: flex; flex-direction: column; justify-content: center; font-size: 14px; line-height: 19px; white-space: nowrap; }
+.bk-saeule > div b { font-size: min(17px, 4.4vw); }
+.bk-saeule :is(.bk-fix, .bk-var) { color: #24130A; }
+.bk-saeule .bk-offen { border: 1.5px dashed var(--gutschrift); border-radius: 14px 14px 4px 4px; color: var(--gutschrift); }
+.bk-saeule .bk-offen.fehlt { border-color: var(--pruefen); color: var(--pruefen); }
+.bk-fuss { margin: 14px 0 0; font-size: 14px; }
+@media (max-width: 350px) {
+  .bk-gross { font-size: 29px; }
+  .bk-posten { font-size: 14.5px; }
+  .bk-posten > b { min-width: 78px; }
+  .bk-saeule > div { padding: 0 7px; font-size: 12.5px; }
+}
+.bk-wahl { margin: 0 auto 14px; max-width: 230px; }
+.bk-schnitt { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 10px; font-size: 15px; }
+.bk-schnitt b { text-align: right; }
 /* Kontostand */
 .ku-kopf { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; margin: 10px 4px 4px; font-size: 18px; }
 .ku-kopf b { min-width: 0; overflow-wrap: anywhere; }
@@ -623,14 +661,14 @@ details.fv-gruppe summary.katzeile { border: 0; }
 .fv-zeile small { display: block; font-size: 12.5px; }
 .fv-zeile .zahl { font-weight: 600; font-size: 14.5px; }
 .fv-diagramm .fvbar { cursor: pointer; }
-.fv-diagramm .fix { fill: var(--akzent); }
-.fv-diagramm .var { fill: var(--akzent); opacity: .38; }
+.fv-diagramm .fix { fill: var(--fix); }
+.fv-diagramm .var { fill: var(--variabel); }
 .fv-diagramm .leer { fill: var(--flaeche-2); }
 .fv-diagramm:has(.fvbar.gewaehlt) .fvbar:not(.gewaehlt) .fix, .fv-diagramm:has(.fvbar.gewaehlt) .fvbar:not(.gewaehlt) .var { opacity: .3; }
-.fv-diagramm:has(.fvbar.gewaehlt) .fvbar:not(.gewaehlt) .var { opacity: .15; }
+.fv-diagramm:has(.fvbar.gewaehlt) .fvbar:not(.gewaehlt) .var { opacity: .25; }
 .fv-punkt { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 4px 0 10px; vertical-align: 0; }
-.fv-punkt.fix { background: var(--akzent); }
-.fv-punkt.var { background: var(--akzent); opacity: .38; }
+.fv-punkt.fix { background: var(--fix); }
+.fv-punkt.var { background: var(--variabel); }
 html.mit-offline-leiste #toast { bottom: calc(134px + var(--unten-leiste)); }
 html.mit-offline-leiste #ansicht { padding-bottom: calc(130px + var(--unten-leiste)); }
 .offline-hinweis { font-size: 13px; color: var(--pruefen); margin: -2px 4px 8px; }

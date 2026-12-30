@@ -464,8 +464,10 @@ html.ios .fv-kacheln { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12
 html.ios :is(.fv-kachel, .ki-kachel) { border-radius: 26px; padding: 14px 16px; }
 html.ios .fv-kachel .leise { font-size: 15px; line-height: 20px; }
 html.ios .fv-wert { font-family: var(--zahlenschrift); font-size: 26px; line-height: 32px; letter-spacing: 0; margin: 0; }
-html.ios .fv-kachel:not(.fv-einkarte) .fv-wert { font-size: min(26px, 5.4vw); white-space: nowrap; } /* sechsstellig mit € passt in die halbe Breite */
-html.ios .fv-einkarte .fv-wert { font-size: 34px; line-height: 41px; }
+html.ios .fv-kachel .fv-wert { font-size: min(26px, 5.4vw); white-space: nowrap; } /* sechsstellig mit € passt in die halbe Breite */
+html.ios .fv-kopf { border-radius: 26px; padding: 18px; margin: 12px 0 14px; }
+html.ios :is(.bk-gross, .bk-zwei .bk-summe) { font-family: var(--zahlenschrift); letter-spacing: 0; }
+html.ios :is(.bk-posten, .bk-liste) { border-top-width: var(--haar); }
 html.ios .fv-block { padding: 4px 16px; }
 html.ios details.fv-gruppe[open] > summary::after { transform: rotate(90deg); }
 html.ios .katzeile::after { transition: transform .2s; }

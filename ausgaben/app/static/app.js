@@ -3241,6 +3241,46 @@ async function alsEinnahme(k, knopf) {
   } catch (err) { knopf.disabled = false; toast(err.offline ? "Das geht nur mit Verbindung" : err.message); }
 }
 const FV_SEITE = "tab:bilanz";
+// Oben auf der Seite zwei Ansichten zur Wahl (je Gerät gemerkt): „balken“ oder „saeulen“
+const fvArt = () => { try { return localStorage.getItem("ausgaben_bilanz_art") === "saeulen" ? "saeulen" : "balken"; } catch (_) { return "balken"; } };
+// d = { ein, fix, va, laufend, jahr, monate }; ein: undefined = lädt noch, null = keine Einnahmen erfasst (dann nur die Ausgaben)
+function fvKopf(d, art = fvArt()) {
+  const aus = d.fix + d.va, laedt = d.ein === undefined, ohne = d.ein === null, ein = d.ein || 0, rest = ein - aus;
+  const fx = Math.max(0, d.fix), va = Math.max(0, d.va), max = Math.max(ein, fx + va, 0.01), heute = d.laufend ? " bis heute" : "";
+  const bezug = ein > 0 ? ein : ohne && aus > 0 ? aus : 0; // Anteile an den Einnahmen, ohne Einnahmen an den Ausgaben
+  const pz = (n) => (bezug && n >= 0 && n / bezug <= 9.99 ? `${Math.round(n / bezug * 100)} %` : "");
+  const breit = (n) => `${(n / max * 100).toFixed(2)}%`;
+  const minus = !laedt && !ohne && rest < 0;
+  const posten = (name, farbe, n) => `<div class="bk-posten"><i class="bk-${farbe}"></i><span>${name}</span><span class="leise">${pz(n)}</span><b class="zahl">${geld(n)}</b></div>`;
+  const liste = `<div class="bk-liste">${posten("Fixkosten", "fix", d.fix)}${posten("Variable Ausgaben", "var", d.va)}</div>`;
+  const einText = laedt ? "…" : geld(ein);
+  const fuss = `${!laedt && !ohne && !ein ? `<p class="leise bk-fuss">${d.laufend ? "Noch keine" : "Keine"} Einnahmen in diesem ${d.jahr ? "Jahr" : "Monat"}</p>` : ""}${d.jahr
+    ? `<p class="leise bk-fuss">Ø pro Monat: ${ein ? `Einnahmen ${geld(ein / d.monate)}, ` : ""}Fixkosten ${geld(d.fix / d.monate)}, variabel ${geld(d.va / d.monate)}</p>` : ""}`;
+  if (art === "saeulen" && !ohne && max > 0.01) {
+    const H = 264, hoch = (n) => n / max * H;
+    let klein = false; // zu flach für die Beschriftung: dann stehen die Beträge darunter
+    const stueck = (klasse, name, n) => {
+      const h = hoch(n);
+      if (h < 1) { if (klasse.startsWith("bk-fix") || klasse.startsWith("bk-var")) klein = true; return ""; }
+      if (h < 44) klein = klein || !klasse.startsWith("bk-offen");
+      return `<div class="${klasse}" style="height:${h.toFixed(1)}px">${h < 44 ? (h < 24 ? "" : `<span>${name}</span>`) : `<span>${name}${pz(n) ? `, ${pz(n)}` : ""}</span><b class="zahl">${geld(n)}</b>`}</div>`;
+    };
+    const rechts = `${!laedt && rest > 0 ? stueck("bk-offen", "Übrig", rest) : ""}${stueck("bk-var", "Variabel", va)}${stueck("bk-fix", "Fixkosten", fx)}`;
+    const links = laedt ? "" : `${minus ? stueck("bk-offen fehlt", "Fehlt", -rest) : ""}${ein > 0 ? `<div class="bk-ein" style="height:${hoch(ein).toFixed(1)}px"></div>` : ""}`;
+    return `<div class="bk-zwei"><div><div class="leise">Einnahmen</div><div class="bk-summe zahl gut-text">${einText}</div></div>
+        <div><div class="leise">Ausgaben</div><div class="bk-summe zahl">${geld(aus)}</div></div></div>
+      <div class="bk-zwei bk-saeulen"><div class="bk-saeule">${links}</div><div class="bk-saeule">${rechts}</div></div>
+      ${klein ? liste : ""}${!laedt && Math.abs(rest) > 0.004 && hoch(Math.abs(rest)) < 44 ? `<p class="bk-fuss">${minus ? "Mehr ausgegeben als eingenommen" : "Bleibt übrig"}: <b class="zahl ${minus ? "bk-minus" : "gut-text"}">${geld(Math.abs(rest))}</b></p>` : ""}${fuss}`;
+  }
+  const oben = ohne ? ["Ausgaben" + heute, geld(aus), "", ""] : laedt ? ["Bleibt übrig" + heute, "…", "", ""]
+    : minus ? ["Mehr ausgegeben als eingenommen", `−${geld(-rest)}`, "bk-minus", ""] : ["Bleibt übrig" + heute, `+${geld(rest)}`, "gut-text", pz(rest)];
+  const ausBalken = `<div class="bk-balken" aria-hidden="true"><i class="bk-fix" style="width:${breit(fx)}"></i><i class="bk-var" style="width:${breit(va)}"></i>${!laedt && !ohne && rest > 0.004 ? '<i class="bk-luecke"></i>' : ""}</div>`;
+  return `<div class="leise">${oben[0]}</div><div class="bk-gross zahl ${oben[2]}">${oben[1]}${oben[3] ? `<small>${oben[3]}</small>` : ""}</div>
+    ${ohne ? `<div style="margin-top:12px">${ausBalken}</div>` : `<div class="bk-zeile"><span>Einnahmen</span><b class="zahl gut-text">${einText}</b></div>
+    <div class="bk-balken" aria-hidden="true"><i class="bk-ein" style="width:${laedt ? 0 : breit(ein)}"></i></div>
+    <div class="bk-zeile"><span>Ausgaben</span><b class="zahl">${geld(aus)}</b></div>${ausBalken}`}
+    ${liste}${fuss}`;
+}
 async function fixVariabelAnsicht() {
   const nr = ++fvNr;
   S.fv = S.fv || { monat: new Date(new Date().getFullYear(), new Date().getMonth(), 1), umlegen: true, einheit: "monat" };
@@ -3392,19 +3432,17 @@ async function fixVariabelAnsicht() {
     return l.length >= 3 && l.filter((e) => e.betrag_eur < 0).length >= l.length * 0.9 && !gutschriftBleibt().includes(k.id);
   }).map((k) => ({ k, betrag: -summe([...fixGruppen, ...varGruppen].filter((g) => g.id === k.id), (g) => g.summe) }));
   const gesamt = fixSumme + varSumme;
-  const teil = (n) => (gesamt > 0 ? Math.round(n / gesamt * 100) : 0);
+  const kopfDaten = { ein: einnahmeIds() ? undefined : null, fix: fixSumme, va: varSumme, laufend, jahr, monate: monateImZeitraum };
+  const kopfZeichnen = () => { const k = $("#fv-kopf"); if (k) k.innerHTML = fvKopf(kopfDaten); };
   // nachgeladene Teile zeigen bis dahin blass den alten Stand, sonst springt die Seite
   const bisher = (id) => { const el = alt && $(id, alt); return el?.innerHTML ? `<div class="fv-laedt">${el.innerHTML}</div>` : ""; };
-  const altEin = bisher("#fv-ein"), altListe = bisher("#fv-ein-liste"), altKarte = bisher("#fv-einkarte"), altJahre = bisher("#fv-jahre");
+  const altEin = bisher("#fv-ein"), altListe = bisher("#fv-ein-liste"), altKarte = bisher("#fv-kopf"), altJahre = bisher("#fv-jahre");
   const inhalt = $("#fv-inhalt");
   fvMitAnker(() => { inhalt.classList.remove("fv-laedt"); inhalt.innerHTML = `
     ${gutschriftKats.map(({ k, betrag }) => `<div class="hinweis" style="display:block"><b>Sind das Einnahmen?</b> In „${esc(k.name)}“ stecken fast nur Gutschriften. Sie zählt bisher als Ausgaben-Kategorie und zieht deine Ausgaben hier um ${geld(betrag)} herunter.
       <div class="knopfreihe" style="margin-top:10px"><button class="knopf klein" data-gk-ein="${k.id}">Ja, Einnahmen</button><button class="knopf zweit klein" data-gk-lassen="${k.id}">So lassen</button></div></div>`).join("")}
-    <div class="fv-kacheln" data-anker="kacheln">
-      ${einnahmeIds() ? '<div class="fv-kachel fv-einkarte" id="fv-einkarte">' + (altKarte || '<div class="leise">Einnahmen</div><div class="fv-wert zahl">…</div>') + "</div>" : ""}
-      <div class="fv-kachel"><div class="leise">Fixkosten</div><div class="fv-wert zahl">${geld(fixSumme)}</div><div class="leise"><span id="fv-anteil-fix">${teil(fixSumme)} %</span>${jahr ? `<br>Ø ${geld(fixSumme / monateImZeitraum)}/Monat` : ""}</div></div>
-      <div class="fv-kachel"><div class="leise">Variable Ausgaben</div><div class="fv-wert zahl">${geld(varSumme)}</div><div class="leise"><span id="fv-anteil-var">${teil(varSumme)} %</span>${jahr ? `<br>Ø ${geld(varSumme / monateImZeitraum)}/Monat` : ""}</div></div>
-    </div>
+    <div class="fv-kopf" id="fv-kopf" data-anker="kacheln">${(einnahmeIds() && altKarte) || fvKopf(kopfDaten)}</div>
+    ${einnahmeIds() ? `<div class="segment bk-wahl" role="tablist" aria-label="Darstellung">${[["balken", "Balken"], ["saeulen", "Säulen"]].map(([id, name]) => `<button data-fart="${id}" class="${fvArt() === id ? "aktiv" : ""}">${name}</button>`).join("")}</div>` : ""}
     <div id="fv-ein">${altEin}</div>
     <div id="fv-monate" data-anker="monate"><div class="abschnitt">${jahr ? "Pro Monat" : "Letzte 12 Monate"}</div><div class="block">${FV_LEGENDE(false)}
       <div id="fv-diagramm">${fvDiagramm(diagrammMonate)}</div><div class="diagramm-info" id="fv-info">Tippe auf einen Monat für Details</div></div></div>
@@ -3425,6 +3463,11 @@ async function fixVariabelAnsicht() {
   $$("[data-gk-lassen]", inhalt).forEach((b) => (b.onclick = () => {
     try { localStorage.setItem("ausgaben_gutschrift_bleibt", JSON.stringify([...gutschriftBleibt(), +b.dataset.gkLassen])); } catch (_) { /* egal */ }
     b.closest(".hinweis").remove();
+  }));
+  $$("[data-fart]", inhalt).forEach((b) => (b.onclick = () => {
+    try { localStorage.setItem("ausgaben_bilanz_art", b.dataset.fart); } catch (_) { /* egal */ }
+    $$("[data-fart]", inhalt).forEach((x) => x.classList.toggle("aktiv", x === b));
+    fvMitAnker(kopfZeichnen);
   }));
   if (jahr) fvJahresvergleich(f);
   // Einnahmen als eigener Abschnitt (gruppiert nach Kategorie, wie Fix und Variabel)
@@ -3468,7 +3511,7 @@ async function fixVariabelAnsicht() {
   (async () => {
     let ein;
     const dVon = isoTag(diagrammMonate[0].m), dBis = isoTag(new Date(diagrammMonate[11].m.getFullYear(), diagrammMonate[11].m.getMonth() + 1, 0));
-    try { [ein] = await Promise.all([api("einnahmen?" + qs({ von: dVon < von ? dVon : von, bis: dBis > bis ? dBis : bis }))]); } catch (_) { if (nr === fvNr) fvMitAnker(() => { $("#fv-einkarte")?.remove(); if ($("#fv-ein")) $("#fv-ein").innerHTML = ""; }); return; }
+    try { [ein] = await Promise.all([api("einnahmen?" + qs({ von: dVon < von ? dVon : von, bis: dBis > bis ? dBis : bis }))]); } catch (_) { if (nr === fvNr) fvMitAnker(() => { kopfDaten.ein = null; kopfZeichnen(); $(".bk-wahl")?.remove(); if ($("#fv-ein")) $("#fv-ein").innerHTML = ""; }); return; }
     if (nr !== fvNr) return;
     for (const r of ein.reihe) einJeMonat.set(r.periode, r.summe);
     // Einnahmen-Linie ins Diagramm (nur wenn es in den 12 Monaten Einnahmen gab)
@@ -3484,38 +3527,28 @@ async function fixVariabelAnsicht() {
     // Ø der letzten 12 Monate: nur volle Monate mit Einnahmen, Fix/Variabel aus denselben Monaten
     const jetztM = isoTag(new Date()).slice(0, 7);
     const mitEin = diagrammMonate.filter((d) => { const k = isoTag(d.m).slice(0, 7); return k < jetztM && einJeMonat.get(k) > 0; });
-    const balken = (ein, fx, va) => {
-      const pf = Math.min(100, fx / ein * 100), pv = Math.max(0, Math.min(100 - pf, va / ein * 100));
-      return `<div class="ein-balken fv-ein-balken" aria-hidden="true"><span class="fx" style="width:${pf.toFixed(1)}%"></span><span class="va" style="width:${pv.toFixed(1)}%"></span></div>`;
-    };
-    const prozent = (n, ein) => (n / ein > 9.99 ? "" : `${Math.round(n / ein * 100)} %`); // bei fast keinen Einnahmen sagt der Anteil nichts
-    const kacheln = (ein, fx, va) => `<div class="ein-vergleich">
-        <div><span class="leise">Einnahmen</span><b class="zahl gut-text">+${geld(ein)}</b></div>
-        <div><span class="leise">Fixkosten</span><b class="zahl">${geld(fx)}</b><small class="leise">${prozent(fx, ein)}</small></div>
-        <div><span class="leise">Variable Ausgaben</span><b class="zahl">${geld(va)}</b><small class="leise">${prozent(va, ein)}</small></div>
-      </div>`;
+    const prozent = (n, ein) => (n / ein > 9.99 ? "" : ` (${Math.round(n / ein * 100)} %)`); // bei fast keinen Einnahmen sagt der Anteil nichts
     const restText = (rest, ein, zusatz = "") => rest >= 0
       ? `Bleibt übrig: <b class="zahl gut-text">${geld(rest)}</b> (${Math.round(rest / ein * 100)} %)${zusatz}`
       : `Mehr ausgegeben als eingenommen: <b class="zahl" style="color:var(--pruefen)">${geld(-rest)}</b>${zusatz}`;
-    // Ganz oben: Einnahmen des Zeitraums, wie viel davon weg ist und was bleibt
-    const karte = $("#fv-einkarte");
-    if (!karte) return;
+    // Ganz oben: Einnahmen gegen Ausgaben; ohne jede Einnahme im letzten Jahr nur die Ausgaben
+    if (!$("#fv-kopf")) return;
     fvMitAnker(() => {
     if (!mitEin.length) $("#fv-ein").innerHTML = "";
-    if (!imZeitraum && !mitEin.length) { karte.remove(); return; }
-    if (imZeitraum > 0) {
-      karte.innerHTML = `<div class="leise">Einnahmen${laufend ? " bis heute" : ""}</div><div class="fv-wert zahl gut-text">+${geld(imZeitraum)}</div>
-        ${balken(imZeitraum, fixSumme, varSumme)}<div class="fv-rest">${restText(imZeitraum - fixSumme - varSumme, imZeitraum)}</div>
-        ${jahr ? `<div class="leise">Ø ${geld(imZeitraum / monateImZeitraum)}/Monat</div>` : ""}`;
-      $("#fv-anteil-fix").textContent = prozent(fixSumme, imZeitraum) ? `${prozent(fixSumme, imZeitraum)} der Einnahmen` : "mehr als die Einnahmen";
-      $("#fv-anteil-var").textContent = prozent(varSumme, imZeitraum) ? `${prozent(varSumme, imZeitraum)} der Einnahmen` : "mehr als die Einnahmen";
-    } else karte.innerHTML = `<div class="leise">Einnahmen</div><div class="fv-wert zahl">${geld(0)}</div><div class="leise">${laufend ? "Noch keine" : "Keine"} Einnahmen in diesem ${jahr ? "Jahr" : "Monat"}</div>`;
+    kopfDaten.ein = !imZeitraum && !mitEin.length ? null : Math.max(0, imZeitraum);
+    if (kopfDaten.ein === null) $(".bk-wahl")?.remove();
+    kopfZeichnen();
     if (mitEin.length) {
       const n = mitEin.length;
       const dEin = mitEin.reduce((x, d) => x + einJeMonat.get(isoTag(d.m).slice(0, 7)), 0) / n;
       const dFx = mitEin.reduce((x, d) => x + d.fx, 0) / n, dVa = mitEin.reduce((x, d) => x + d.va, 0) / n;
-      $("#fv-ein").innerHTML = `<div class="abschnitt">Ø pro Monat<span class="neben">${n === 1 ? "1 Monat" : n + " Monate"} mit Einnahmen</span></div><div class="block">${kacheln(dEin, dFx, dVa)}${balken(dEin, dFx, dVa)}
-        <p style="margin:6px 2px 0;font-size:14px">${restText(dEin - dFx - dVa, dEin, " im Schnitt")}</p></div>`;
+      $("#fv-ein").innerHTML = `<div class="abschnitt">Ø pro Monat<span class="neben">${n === 1 ? "1 Monat" : n + " Monate"} mit Einnahmen</span></div><div class="block">${(() => {
+        const m = Math.max(dEin, dFx + dVa), w = (x) => `${(Math.max(0, x) / m * 100).toFixed(1)}%`;
+        return `<div class="bk-schnitt"><span>Einnahmen</span><div class="bk-balken duenn"><i class="bk-ein" style="width:${w(dEin)}"></i></div><b class="zahl gut-text">${geld(dEin)}</b>
+          <span>Ausgaben</span><div class="bk-balken duenn"><i class="bk-fix" style="width:${w(dFx)}"></i><i class="bk-var" style="width:${w(dVa)}"></i></div><b class="zahl">${geld(dFx + dVa)}</b></div>`;
+      })()}
+        <p style="margin:10px 0 0;font-size:15px">${restText(dEin - dFx - dVa, dEin, " im Schnitt")}</p>
+        <p class="leise" style="margin:4px 0 0;font-size:14px">Fixkosten ${geld(dFx)}${prozent(dFx, dEin)}, variabel ${geld(dVa)}${prozent(dVa, dEin)}</p></div>`;
     }
     });
   })();
