@@ -21,10 +21,12 @@ import queue
 import re
 import threading
 import time
+import types
 from collections import namedtuple
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 
-from . import csv_import, db, kategorisierung, kontostand, umbuchung, waehrung
+from . import csv_import, db, kategorisierung, kontostand, ueberweisung, umbuchung, waehrung
 
 log = logging.getLogger("ausgaben.fints")
 
@@ -147,6 +149,35 @@ def _verbindung_erweitern():
     connection.FinTSHTTPSConnection._ausgaben_erweitert = True
 
 
+def _pruefung_beobachten(f):
+    """Liest bei Überweisungen die Antworten mit: `offen` = Empfängerprüfung noch nicht fertig (PDNG; python-fints fragt nicht nach),
+    `fehler` = 9xxx-Codes, falls die Bibliothek mit einer Ausnahme abbricht."""
+    stand = {"offen": False, "fehler": []}
+    weiter, antwort = getattr(f, "_continue_sepa_transfer", None), getattr(f, "_process_response", None)
+    if weiter:
+        def _continue_sepa_transfer(self, command_seg, response):
+            vop = response.find_segment_first("HIVPP")
+            if getattr(getattr(vop, "vop_single_result", None), "result", None) == "PDNG":
+                stand["offen"] = True
+            return weiter(command_seg, response)
+        f._continue_sepa_transfer = types.MethodType(_continue_sepa_transfer, f)  # die Bibliothek merkt sich den Namen
+    if antwort:
+        def mitlesen(dialog, segment, response):
+            code = str(getattr(response, "code", "") or "")
+            if code.startswith("9"):
+                stand["fehler"].append((code, str(getattr(response, "text", "") or "")))
+            return antwort(dialog, segment, response)
+        f._process_response = mitlesen
+    return stand
+
+
+def _need_vop_klasse():
+    if ClientKlasse is not None:
+        return getattr(ClientKlasse, "NeedVOPResponse", ())
+    from fints.client import NeedVOPResponse
+    return NeedVOPResponse
+
+
 def _need_tan_klasse():
     if ClientKlasse is not None and hasattr(ClientKlasse, "NeedTANResponse"):
         return ClientKlasse.NeedTANResponse
@@ -243,6 +274,7 @@ def bank_loeschen(bank_id):
     db.x("DELETE FROM banken WHERE id=?", (bank_id,))
     kontostand.entfernen(bank_id)
     db.setze_einstellung(f"saldo_tan_{bank_id}", None)
+    db.setze_einstellung(f"fints_koennen_{bank_id}", None)
 
 
 # ---------------------------------------------------------------- Job
@@ -252,8 +284,10 @@ class Abbruch(Exception):
 
 
 class Job(threading.Thread):
-    def __init__(self, bank_id, art, pin=None, von=None, bis=None, nur_einnahmen=False):
+    def __init__(self, bank_id, art, pin=None, von=None, bis=None, nur_einnahmen=False, auftrag=None):
         super().__init__(daemon=True)
+        self.auftrag = auftrag  # nur bei art „ueberweisung“: geprüfter Auftrag aus ueberweisung.py mit „id“
+        self.gesendet = False   # Auftrag ist an die Bank gegangen: ab hier kein zweiter Versuch
         self.bank_id, self.art, self.pin_einmal, self.von, self.bis = bank_id, art, pin, von, bis
         self.nur_einnahmen = bool(nur_einnahmen)
         self.zustand = "laeuft"
@@ -281,6 +315,14 @@ class Job(threading.Thread):
         self.zustand, self.tan_art, self.tan_text, self.tan_bild = "laeuft", None, "", None
         self.meldung = "TAN gesendet, warte auf die Bank …"
         self._tan_queue.put(tan)
+
+    def empfaenger_antwort(self, ja):
+        """Antwort auf die Empfängerprüfung („Name passt nicht“): trotzdem überweisen oder nicht."""
+        if self.zustand != "tan_noetig" or self.tan_art != "empfaenger":
+            return
+        self.zustand, self.tan_art, self.tan_text = "laeuft", None, ""
+        self.meldung = "Auftrag wird an die Bank übergeben …" if ja else "Wird abgebrochen …"
+        self._tan_queue.put("ja" if ja else None)
 
     def abbrechen(self):
         self._abbrechen.set()
@@ -344,7 +386,7 @@ class Job(threading.Thread):
             try:
                 f = self._sitzung(bank, pin, sammler)
             except Exception as e:  # noqa: BLE001
-                if not self._noch_einmal(e, sammler):
+                if self.gesendet or not self._noch_einmal(e, sammler):
                     raise
                 log.warning("FinTS-Abruf %s: Verbindung abgebrochen, zweiter Versuch (%s)", bank["name"], str(e)[:200])
                 self.meldung = "Verbindung abgebrochen, versuche es noch einmal …"
@@ -365,9 +407,24 @@ class Job(threading.Thread):
         finally:
             logging.getLogger("fints.client").removeHandler(sammler)
             self.tan_art, self.tan_bild = None, None
+            if self.auftrag:
+                self._auftrag_abschliessen()
             self.beendet = db.jetzt_iso()
-            db.x("UPDATE banken SET meldung=? WHERE id=?",
-                 (self.meldung if self.zustand == "fehler" else "", self.bank_id))
+            if not self.auftrag:  # eine abgelehnte Überweisung ist kein Fehler des Zugangs
+                db.x("UPDATE banken SET meldung=? WHERE id=?",
+                     (self.meldung if self.zustand == "fehler" else "", self.bank_id))
+
+    def _auftrag_abschliessen(self):
+        """Das Ergebnis aus _ueberweisen gilt, auch wenn danach noch etwas schiefging (z. B. beim Abmelden)."""
+        if not self.ergebnis.get("status"):
+            if self.gesendet:
+                self.ergebnis = {"status": "unklar", "text": ueberweisung.UNKLAR}
+            else:
+                self.ergebnis = {"status": "abgebrochen", "text": f"Nichts überwiesen. {self.meldung}"}
+        self.zustand = "fertig" if self.ergebnis["status"] == "ok" else "fehler"
+        self.meldung = self.ergebnis["text"]
+        ueberweisung.abschliessen(self.auftrag["id"], self.ergebnis["status"], self.meldung)
+        log.info("Auftrag %s bei Bank %s: %s", self.auftrag["id"], self.bank_id, self.ergebnis["status"])  # nie Empfänger oder Betrag
 
     def _sitzung(self, bank, pin, sammler):
         """Eine Anmeldung bei der Bank mit allem, was der Auftrag braucht."""
@@ -379,11 +436,15 @@ class Job(threading.Thread):
         with f:
             if getattr(f, "init_tan_response", None):
                 self._freigabe(f, f.init_tan_response)
-            self._inhaber_merken(f)
+            self._inhaber_merken(f, bank)
             if self.art == "einrichten" or not bank["konten"]:
                 self.meldung = "Lade Kontenliste …"
                 self._konten_speichern(self._freigabe(f, f.get_sepa_accounts()))
                 bank = bank_laden(self.bank_id)
+            if self.art == "ueberweisung":
+                self._ueberweisen(f, bank)
+                if self.ergebnis["status"] == "ok":
+                    self._salden(f, bank)
             if self.art in ("abruf", "nachholen"):
                 self._umsaetze(f, bank)
             if self.art == "umsaetze":
@@ -394,13 +455,86 @@ class Job(threading.Thread):
                 self._salden(f, bank)
         return f
 
-    @staticmethod
-    def _inhaber_merken(f):
+    def _ueberweisen(self, f, bank):
+        """Auftrag einreichen und jeden Ausgang als self.ergebnis festhalten (status, text). Nach dem Absenden wird nichts
+        weitergereicht: Ein Fehler beim Warten oder Abmelden darf nie wie „nicht ausgeführt“ aussehen, wenn das nicht sicher ist."""
+        a, NeedTAN, NeedVOP = self.auftrag, _need_tan_klasse(), _need_vop_klasse()
+        konto = next((k for k in bank["konten"] if k["schluessel"] == a["von"]), None)
+        if not konto:
+            raise Abbruch("Das Konto gibt es bei dieser Bank nicht mehr")
+        pruefung = _pruefung_beobachten(f)
+        inhaber = (ueberweisung.koennen(self.bank_id).get(a["von"]) or {}).get("inhaber") or umbuchung.inhaber() or [a["name"]]
+        self.meldung = "Auftrag wird an die Bank übergeben …"
+        if self._abbrechen.is_set():
+            raise Abbruch("Abgebrochen")
+        in_der_app = False
+        try:
+            self.gesendet = True
+            r = f.simple_sepa_transfer(_sepa(konto), a["iban"], None, a["name"], Decimal(a["betrag"]),
+                                       ueberweisung.sepa_text(ueberweisung.lesbarer_name(inhaber[0])), a["zweck"],
+                                       instant_payment=bool(a["echtzeit"]))
+            while True:
+                if NeedVOP and isinstance(r, NeedVOP):
+                    self._empfaenger_pruefen(r, a)
+                    r = f.approve_vop_response(r)
+                elif isinstance(r, NeedTAN):
+                    in_der_app = bool(getattr(r, "decoupled", False))
+                    r = self._freigabe(f, r)
+                else:
+                    break
+            codes = [(str(x.code), str(getattr(x, "text", "") or "")) for x in getattr(r, "responses", None) or []]
+            status, text = ueberweisung.auswerten(codes, pruefung.get("offen"))
+        except Abbruch as e:
+            status, text = "abgebrochen", f"{e}. Der Auftrag wurde nicht freigegeben."
+            if in_der_app:  # die Anfrage kann in der Banking-App noch offen sein
+                status, text = "unklar", (f"{e}. Falls die Anfrage in der App der Bank noch offen ist, lehne sie dort ab. "
+                                          "Sieh dort nach, bevor du es noch einmal versuchst.")
+        except Exception as e:  # noqa: BLE001
+            # Nur die Art des Fehlers protokollieren: Der Text der Bibliothek enthält die ganze Nachricht samt Empfänger
+            log.warning("Auftrag %s nach dem Absenden gescheitert: %s", a["id"], e.__class__.__name__)
+            if e.__class__.__name__ == "FinTSUnsupportedOperation":  # noch vor dem Senden geprüft
+                status, text = "abgelehnt", "Diese Bank bietet das über FinTS nicht an. Es wurde nichts überwiesen."
+            elif pruefung["fehler"]:
+                status, text = ueberweisung.auswerten(pruefung["fehler"])
+            else:
+                status, text = "unklar", ueberweisung.UNKLAR
+        self.zustand, self.tan_art, self.tan_text, self.tan_bild = "laeuft", None, "", None
+        self.ergebnis = {"status": status, "text": text}
+        self.meldung = text
+
+    def _empfaenger_pruefen(self, r, a):
+        """Empfängerprüfung (Verification of Payee): Passt der Name nicht genau, entscheidet der Nutzer."""
+        erg = getattr(getattr(r, "vop_result", None), "vop_single_result", None)
+        ergebnis, aehnlich = getattr(erg, "result", None), _text(getattr(erg, "close_match_name", None))
+        if ergebnis == "RCVC":
+            return
+        if ergebnis == "RVMC":
+            text = f"Der Name stimmt nicht ganz. Das Konto gehört laut Empfängerbank: {aehnlich or 'jemandem mit ähnlichem Namen'}. Du hast „{a['name']}“ angegeben."
+        elif ergebnis == "RVNM":
+            text = f"Der Name passt nicht zur IBAN: Das Konto gehört laut Empfängerbank nicht „{a['name']}“. Das kann ein Tippfehler oder Betrug sein."
+        else:
+            text = "Die Empfängerbank konnte den Namen nicht prüfen."
+        self.tan_text = text + " Wenn du trotzdem überweist, geht das Geld an diese IBAN, auch wenn sie jemand anderem gehört."
+        self.meldung = "Warte auf deine Entscheidung …"
+        self.tan_art, self.zustand = "empfaenger", "tan_noetig"
+        try:
+            antwort = self._tan_queue.get(timeout=TAN_WARTEZEIT)
+        except queue.Empty:
+            antwort = None
+        if antwort != "ja":
+            raise Abbruch("Abgebrochen")
+
+    def _inhaber_merken(self, f, bank=None):
         """Namen der Kontoinhaber stehen schon in der Antwort auf die Anmeldung, es wird nichts zusätzlich abgefragt."""
         try:
             umbuchung.inhaber_merken([n for a in f.get_information()["accounts"] for n in a.get("owner_name") or []])
         except Exception as e:  # noqa: BLE001
             log.info("Kontoinhaber nicht lesbar: %s", e.__class__.__name__)
+        try:
+            if bank:
+                ueberweisung.koennen_merken(self.bank_id, f, bank["konten"])
+        except Exception as e:  # noqa: BLE001
+            log.info("Angaben zu Überweisungen nicht lesbar: %s", e.__class__.__name__)
 
     def _noch_einmal(self, e, sammler):
         """Genau ein zweiter Versuch, nur bei Netzfehlern oder Störung der Bank (HTTP 5xx). Nie nach einer Ablehnung (9xxx, gesperrt),
@@ -580,6 +714,30 @@ def _speicherzeitraum(f):
     except Exception:  # noqa: BLE001
         log.debug("Speicherzeitraum nicht lesbar", exc_info=True)
     return min(max(tage), 3650) if tage and max(tage) > 0 else 365
+
+
+def ueberweisung_starten(d):
+    """Auftrag aus der App: prüfen, einmalig anlegen, bei der Bank einreichen."""
+    auftrag = ueberweisung.pruefen(d)
+    bank = bank_laden(auftrag["bank_id"])
+    pin = d.get("pin") or bank["pin"]
+    if not pin:
+        raise ValueError("PIN fehlt")
+    if not produkt_id():
+        raise ValueError("Zuerst die FinTS-Produkt-ID eintragen")
+    with _jobs_lock:
+        alt = _jobs.get(bank["id"])
+        if alt and alt.auftrag and alt.auftrag["kennung"] == auftrag["kennung"]:
+            return alt  # doppelter Tipp oder Zeitüberschreitung in der App
+        if alt and alt.is_alive():
+            raise ValueError(f"Bei {bank['name']} läuft gerade ein Abruf. Bitte kurz warten und noch einmal tippen.")
+        nr = ueberweisung.anlegen(auftrag)
+        if nr is None:
+            raise ValueError("Diesen Auftrag gibt es schon – sieh unter „Letzte Aufträge“ nach")
+        job = Job(bank["id"], "ueberweisung", pin, auftrag={**auftrag, "id": nr})
+        _jobs[bank["id"]] = job
+        job.start()
+        return job
 
 
 def job_starten(bank_id, art, pin=None, von=None, bis=None, nur_einnahmen=False):
@@ -764,7 +922,7 @@ def _eigene_ibans():
         for k in json.loads(b["konten"] or "[]"):
             if k.get("iban"):
                 ibans.add(k["iban"].upper())
-    return ibans
+    return ibans | ueberweisung.eigene_ibans()
 
 
 # Allgemeine Buchungstexte, die nichts über eigene Konten aussagen (comdirect schreibt bei jeder

@@ -3611,6 +3611,7 @@ async function kontostandAnsicht() {
       <div class="fv-wert zahl${d.gesamt < 0 ? " ks-minus" : ""}" id="vm-wert">${d.anzahl ? geld(d.gesamt) : "–"}</div>
       <div id="vm-delta" class="leise"></div><div id="vm-kurve"></div>
       ${d.anzahl && fehlen ? '<div class="leise">noch nicht alle Konten abgerufen</div>' : ""}</div>
+    ${d.konten.some((k) => k.fints) ? '<div class="knopfreihe uw-knoepfe"><button class="knopf" id="vm-umbuchen">Umbuchen</button><button class="knopf zweit" id="vm-ueberweisen">Überweisen</button></div>' : ""}
     ${besitz.length > 1 ? `<div class="band" role="img" aria-label="Aufteilung: ${besitz.map((c) => `${KLASSEN[c].name} ${Math.round(wert(c) / summeBesitz * 100)} %`).join(", ")}">${besitz.map((c) => `<i style="flex-grow:${wert(c)};background:${KLASSEN[c].farbe}"></i>`).join("")}</div>` : ""}
     ${da.length > 1 ? `<div class="fv-kacheln">${da.map(kachel).join("")}</div>` : ""}
     ${monate ? `<div class="block vm-reicht"><span aria-hidden="true">🛟</span><span><b>Reicht für ${monate >= 1 ? "etwa " : ""}${reicht}</b><br><small class="leise">Verfügbares Geld bei <span class="zahl">${geld(d.ausgaben_monat, "EUR", 0)}</span> Ausgaben im Monat (Schnitt der letzten vollen Monate, höchstens 12)</small></span></div>` : ""}
@@ -3629,6 +3630,8 @@ async function kontostandAnsicht() {
   $("#vm-neu").onclick = () => postenBearbeiten(null, "sachwert");
   $("#vm-schuld").onclick = () => postenBearbeiten(null, "schuld");
   $("#vm-bondora")?.addEventListener("click", () => { bondoraVon = kontostandAnsicht; bondoraAnmelden(); });
+  $("#vm-umbuchen")?.addEventListener("click", () => ueberweisen("umbuchung"));
+  $("#vm-ueberweisen")?.addEventListener("click", () => ueberweisen("ueberweisung"));
   if (!d.konten.length) return;
   const auge = $("#vm-auge");
   const augeZeigen = () => {
@@ -3658,6 +3661,315 @@ async function kontostandAnsicht() {
     S.ku = null; kontoUmsaetze(k.id);
   }));
 }
+// ---------------------------------------------------------------- Umbuchen und Überweisen
+// Zahlungsdaten aus Text lesen (Test: tests/test_zahlung.js). Prüfsumme und Länge der IBAN wie in umbuchung.py – beide gleich halten.
+const IBAN_LAENGE = { DE: 22, AT: 20, CH: 21, LI: 21, LU: 20, NL: 18, BE: 16, FR: 27, IT: 27, ES: 24, PT: 25, IE: 22, GB: 22, DK: 18, SE: 24, NO: 15,
+  FI: 18, EE: 20, LV: 21, LT: 20, PL: 28, CZ: 24, SK: 24, HU: 28, SI: 19, HR: 21, RO: 24, BG: 22, GR: 27, CY: 28, MT: 31, MC: 27, SM: 27 };
+const ibanRein = (t) => String(t || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+const ibanSchoen = (t) => ibanRein(t).replace(/(.{4})(?=.)/g, "$1 ");
+function ibanGueltig(t) {
+  const i = ibanRein(t);
+  if (IBAN_LAENGE[i.slice(0, 2)] !== i.length || !/^[A-Z]{2}\d{2}/.test(i)) return false;
+  let rest = 0;
+  for (const z of i.slice(4) + i.slice(0, 4)) for (const c of String(parseInt(z, 36))) rest = (rest * 10 + +c) % 97;
+  return rest === 1;
+}
+// Erste gültige IBAN in einem beliebigen Text, auch mit Leerzeichen
+function ibanFinden(text) {
+  for (const m of String(text || "").toUpperCase().matchAll(/\b([A-Z]{2})\d{2}/g)) {
+    const rest = ibanRein(String(text).slice(m.index, m.index + 60).split(/[\r\n]/)[0]).slice(0, IBAN_LAENGE[m[1]] || 0);
+    if (rest && ibanGueltig(rest)) return rest;
+  }
+  return "";
+}
+// GiroCode (EPC069-12), BezahlCode (bank://…) oder Text mit einer IBAN → { iban, name, betrag, zweck }; sonst null
+function zahlungLesen(text) {
+  text = String(text || "").trim();
+  const zeilen = text.split(/\r?\n/).map((z) => z.trim());
+  if (zeilen[0] === "BCD" && zeilen[3] === "SCT") {
+    const b = /^EUR(\d+(?:\.\d{1,2})?)$/.exec(zeilen[7] || "");
+    return ibanGueltig(zeilen[6]) ? { iban: ibanRein(zeilen[6]), name: zeilen[5] || "", betrag: b ? +b[1] : null, zweck: zeilen[9] || zeilen[10] || "" } : null;
+  }
+  if (/^bank:\/\/(singlepayment|instantpayment)/i.test(text)) {
+    const p = new URLSearchParams(text.split("?")[1] || ""), iban = p.get("iban") || "";
+    const b = parseFloat((p.get("amount") || "").replace(",", "."));
+    return ibanGueltig(iban) ? { iban: ibanRein(iban), name: p.get("name") || "", betrag: Number.isFinite(b) ? b : null, zweck: p.get("reason") || p.get("reason1") || "" } : null;
+  }
+  const iban = ibanFinden(text);
+  return iban ? { iban, name: "", betrag: null, zweck: "" } : null;
+}
+// „2.500“ meint bei Beträgen 2500, nicht 2,50
+function euroLesen(text) {
+  const t = String(text || "").replace(/[\s€]/g, "");
+  return !t ? 0 : /^-?\d{1,3}(\.\d{3})+$/.test(t) ? +t.replace(/\./g, "") : zahlLesen(t);
+}
+// ---- Ende Zahlungsdaten
+
+// QR-Code mit der Kamera oder aus einem Bild lesen; Ergebnis ist der Text oder null
+let qrBibliothek = null;
+const qrLaden = () => (qrBibliothek ??= new Promise((ok, nein) => {
+  const s = document.createElement("script");
+  s.src = `static/jsqr.js?v=${$('script[src*="app.js"]').src.split("v=")[1] || ""}`;
+  s.onload = ok; s.onerror = () => { qrBibliothek = null; nein(new Error("Der QR-Leser konnte nicht geladen werden")); };
+  document.head.append(s);
+}));
+function qrAusBild(quelle, b, h, kante) {
+  const f = Math.min(1, kante / Math.max(b, h)), c = document.createElement("canvas");
+  c.width = Math.round(b * f); c.height = Math.round(h * f);
+  const x = c.getContext("2d", { willReadFrequently: true });
+  x.drawImage(quelle, 0, 0, c.width, c.height);
+  const r = jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+  if (!r) return null;
+  const roh = new Uint8Array(r.binaryData); // GiroCodes sind mal UTF-8, mal Latin-1
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(roh); } catch (_) { return new TextDecoder("iso-8859-1").decode(roh); }
+}
+function qrScannen() {
+  return new Promise((fertig) => {
+    const box = document.createElement("div");
+    box.className = "qr-scan";
+    box.innerHTML = `<video playsinline muted autoplay></video><div class="qr-rahmen" hidden></div>
+      <p class="qr-text">Kamera wird geöffnet …</p>
+      <div class="qr-knoepfe"><label class="knopf zweit">Bild auswählen<input type="file" accept="image/*" hidden></label><button type="button" class="knopf zweit" data-weg>Abbrechen</button></div>`;
+    document.body.append(box);
+    const video = $("video", box), text = $(".qr-text", box);
+    let strom = null, zu = false;
+    const ende = (wert) => { if (zu) return; zu = true; strom?.getTracks().forEach((t) => t.stop()); box.remove(); fertig(wert); };
+    $("[data-weg]", box).onclick = () => ende(null);
+    $("input", box).onchange = async (ev) => {
+      const datei = ev.target.files[0];
+      if (!datei) return;
+      const url = URL.createObjectURL(datei);
+      try {
+        await qrLaden();
+        const bild = new Image();
+        await new Promise((ok, nein) => { bild.onload = ok; bild.onerror = nein; bild.src = url; });
+        for (const kante of [1000, 1800, 600]) {
+          const t = qrAusBild(bild, bild.naturalWidth, bild.naturalHeight, kante);
+          if (t) { ende(t); return; }
+        }
+        text.textContent = "In diesem Bild ist kein QR-Code zu erkennen.";
+      } catch (_) { text.textContent = "Das Bild konnte nicht gelesen werden."; } finally { URL.revokeObjectURL(url); ev.target.value = ""; }
+    };
+    (async () => {
+      const ohne = () => { video.hidden = true; text.textContent = "Kein Zugriff auf die Kamera. Du kannst ein Foto oder einen Screenshot des QR-Codes auswählen."; };
+      if (!navigator.mediaDevices?.getUserMedia) { ohne(); return; }
+      try { strom = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } } }); } catch (_) { ohne(); return; }
+      if (zu) { strom.getTracks().forEach((t) => t.stop()); return; }
+      try { await qrLaden(); } catch (e) { text.textContent = e.message; return; }
+      video.srcObject = strom; video.play().catch(() => {});
+      $(".qr-rahmen", box).hidden = false;
+      text.textContent = "Halte den QR-Code auf der Rechnung in den Rahmen";
+      while (!zu && box.isConnected) {
+        if (video.videoWidth) { const t = qrAusBild(video, video.videoWidth, video.videoHeight, 800); if (t) { ende(t); return; } }
+        await new Promise((r) => setTimeout(r, 160));
+      }
+      ende(null);
+    })();
+  });
+}
+
+const UW_TITEL = { umbuchung: "Umbuchen", ueberweisung: "Überweisen" };
+const UW_STATUS = { ok: ["Angenommen", "gut-text"], abgelehnt: ["Abgelehnt", "ks-minus"], unklar: ["Unklar", "ks-minus"], abgebrochen: ["Abgebrochen", "leise"], laeuft: ["Läuft", "leise"] };
+const uwKopf = (titel, zurueck = false) => `<div class="griff"></div><div class="sheet-kopf"><button ${zurueck ? 'id="uw-zurueck"' : "data-zu"}>${zurueck ? "Zurück" : "Abbrechen"}</button><h3>${titel}</h3><span style="width:60px"></span></div>`;
+const uwSymbol = (k, klasse) => kontoSymbol(S.meta.konten.find((x) => x.id === k?.konto_id) || { icon: "🏦" }, klasse);
+const uwKonto = (k) => k.bank && k.name !== k.bank ? `${k.bank} · ${ibanKurz(k.iban)}` : ibanKurz(k.iban);
+const ibanKurz = (i) => `${i.slice(0, 4)} … ${i.slice(-4)}`;
+
+// art: umbuchung | ueberweisung; ksId: Konto auf der Seite „Vermögen“, von dem das Geld kommen soll
+async function ueberweisen(art, ksId = null) {
+  if (S.offline) { toast("Dafür brauchst du eine Verbindung"); return; }
+  let d;
+  try { d = await api("ueberweisen"); } catch (e) { toast(e.message); return; }
+  if (!d.quellen.length) { toast("Keine deiner Banken erlaubt Überweisungen über diese App"); return; }
+  if (!d.aktiv) { ueberweisenErlauben(() => ueberweisen(art, ksId)); return; }
+  const zuletzt = d.letzte.find((l) => l.art === "umbuchung" && l.status === "ok");
+  const quelle = d.quellen.find((k) => k.ks_id === ksId) || d.quellen.find((k) => k.name === zuletzt?.von) || d.quellen[0];
+  const ziel = d.ziele.find((k) => k.iban === zuletzt?.iban && k.iban !== quelle.iban) || d.ziele.find((k) => k.iban !== quelle.iban);
+  ueberweisenForm(d, { art, von: quelle.iban, nach: ziel?.iban || "", betrag: "", zweck: "", name: "", iban: "", inhaber: null, echtzeit: false });
+}
+function ueberweisenErlauben(danach) {
+  sheetOeffnen(`${uwKopf("Überweisen einschalten")}
+    <div class="uw-erklaerung"><p>Damit kann diese App Geld von deinen verbundenen Konten umbuchen und überweisen. Bisher konnte sie nur lesen.</p>
+    <ul><li>Freigegeben wird jeder Auftrag bei deiner Bank, wie im Online-Banking: in der Banking-App oder mit einer TAN.</li>
+    <li>Manche Banken führen Umbuchungen zwischen eigenen Konten <b>ohne Freigabe</b> aus. Schalte das deshalb nur ein, wenn niemand Fremdes diese App öffnen kann.</li>
+    <li>Ausschalten geht jederzeit unter Mehr → Konten & Banken.</li></ul></div>
+    <div class="knopfreihe"><button class="knopf" id="uw-an">Einschalten</button></div>`);
+  $("#uw-an").onclick = async (ev) => {
+    ev.currentTarget.disabled = true;
+    try { await api("ueberweisen", { method: "PUT", body: { aktiv: true } }); sheetSchliessen(); danach(); } catch (e) { toast(e.message); sheetSchliessen(); }
+  };
+}
+// Kontenliste als Menü am Knopf; extra: [{ text, fn }] darunter
+function uwKontoWahl(knopf, titel, liste, gewaehlt, waehlen, extra = []) {
+  const tippt = document.activeElement?.matches("input, textarea");
+  if (tippt) document.activeElement.blur(); // erst die Tastatur einklappen, sonst sitzt das Menü falsch
+  setTimeout(() => {
+    if (!knopf.isConnected || $(".blatt.wahl-blatt:not(.abgang)")) return;
+    const blatt = zweitesBlatt(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>${titel}</h3><span style="width:60px"></span></div>
+      <div class="mehr-liste">${liste.map((k) => `<button type="button" data-w="${k.iban}" class="${k.iban === gewaehlt ? "gewaehlt" : ""}">${uwSymbol(k)}<span style="flex:1;min-width:0">${esc(k.name)}<br><small class="leise">${esc(uwKonto(k))}</small></span>
+        ${k.betrag != null ? `<span class="rechts zahl">${geld(k.betrag, k.waehrung)}</span>` : ""}</button>`).join("")}${extra.map((x, i) => `<button type="button" data-x="${i}"><span class="ic">＋</span><span style="flex:1;min-width:0">${esc(x.text)}</span></button>`).join("")}</div>`, knopf);
+    $$("[data-w]", blatt).forEach((b) => (b.onclick = () => { zweitesBlattZu(); waehlen(b.dataset.w); }));
+    $$("[data-x]", blatt).forEach((b) => (b.onclick = () => { zweitesBlattZu(); extra[+b.dataset.x].fn(); }));
+  }, tippt && matchMedia("(pointer: coarse)").matches ? 320 : 0);
+}
+// a: Stand des Formulars, bleibt beim Umschalten und bei „Zurück“ erhalten
+function ueberweisenForm(d, a) {
+  const um = a.art === "umbuchung";
+  const von = () => d.quellen.find((k) => k.iban === a.von), nach = () => d.ziele.find((k) => k.iban === a.nach);
+  sheetOeffnen(`${uwKopf(UW_TITEL[a.art])}
+    <div class="segment" id="uw-art">${Object.entries(UW_TITEL).map(([w, t]) => `<button data-a="${w}" class="${a.art === w ? "aktiv" : ""}">${t}</button>`).join("")}</div>
+    <div class="betragseingabe"><input id="uw-betrag" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${esc(a.betrag)}" aria-label="Betrag in Euro"><span class="uw-euro" aria-hidden="true">€</span></div>
+    <div class="uw-konten"><button type="button" class="uw-konto" id="uw-von"></button>${um ? `<button type="button" class="uw-konto" id="uw-nach"></button>
+      <button type="button" class="uw-tausch" id="uw-tausch" aria-label="Konten tauschen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4v15m0 0-4-4m4 4 4-4M16 20V5m0 0-4 4m4-4 4 4"/></svg></button>` : ""}</div>
+    ${um ? "" : `<div class="knopfreihe uw-lesen"><button type="button" class="knopf zweit" id="uw-qr">QR-Code</button>${navigator.clipboard?.readText ? '<button type="button" class="knopf zweit" id="uw-einf">Einfügen</button>' : ""}</div>`}
+    <div class="gruppe">
+      ${um ? `<label class="feld"><span>Kontoinhaber</span><input id="uw-name" autocomplete="off" maxlength="70" placeholder="Name wie bei der Bank"></label>`
+    : `<label class="feld"><span>Empfänger</span><input id="uw-name" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="70" value="${esc(a.name)}" placeholder="Name"></label>
+      <label class="feld"><span>IBAN</span><input id="uw-iban" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" maxlength="42" value="${esc(ibanSchoen(a.iban))}" placeholder="DE…"></label>`}
+      <label class="feld"><span>Zweck<i class="nur-klassisch"> (Verwendungszweck)</i></span><input id="uw-zweck" autocomplete="off" maxlength="140" value="${esc(a.zweck)}" placeholder="${um ? "Umbuchung" : "freiwillig"}"></label>
+      <div id="uw-echt-box">${checkZeile("uw-echt", a.echtzeit, "<b>Echtzeit</b> – In Sekunden da, lässt sich nicht zurückholen")}</div>
+    </div>
+    ${um ? "" : '<div id="uw-vor"></div>'}
+    <div class="knopfreihe"><button class="knopf" id="uw-weiter">Weiter</button></div>
+    ${d.letzte.length ? '<button type="button" class="textknopf" id="uw-letzte" style="font-size:14px;margin:0 4px 10px">Letzte Aufträge …</button>' : ""}`);
+  const feld = { betrag: $("#uw-betrag"), name: $("#uw-name"), iban: $("#uw-iban"), zweck: $("#uw-zweck"), echt: $("#uw-echt") };
+  const merken = () => {
+    a.betrag = feld.betrag.value.trim(); a.zweck = feld.zweck.value.trim(); a.echtzeit = feld.echt.checked;
+    if (um) a.inhaber = feld.name.value.trim(); else { a.name = feld.name.value.trim(); a.iban = ibanRein(feld.iban.value); }
+  };
+  const neu = () => { merken(); ueberweisenForm(d, a); };
+  const knopfText = (titel, k) => `${k ? uwSymbol(k) : '<span class="ic">＋</span>'}<span class="uw-mitte"><small class="leise">${titel}</small><b>${esc(k ? k.name : "Konto wählen")}</b>${k ? `<small class="leise">${esc(uwKonto(k))}</small>` : ""}</span>${k?.betrag != null ? `<span class="zahl leise">${geld(k.betrag, k.waehrung)}</span>` : ""}`;
+  const zeigen = () => {
+    $("#uw-von").innerHTML = knopfText("Von", von());
+    $("#uw-echt-box").hidden = !von().echtzeit;
+    if (!von().echtzeit) feld.echt.checked = false;
+    if (!um) return;
+    $("#uw-nach").innerHTML = knopfText("Auf", nach());
+    $("#uw-tausch").hidden = !d.quellen.some((k) => k.iban === a.nach); // z. B. Trade Republic kann nur Ziel sein
+  };
+  zeigen();
+  if (um) feld.name.value = a.inhaber ?? nach()?.inhaber ?? d.inhaber;
+  if (!a.betrag) setTimeout(() => feld.betrag.isConnected && feld.betrag.focus(), 280);
+  $$("#uw-art button").forEach((b) => (b.onclick = () => { if (b.dataset.a !== a.art) { merken(); a.art = b.dataset.a; ueberweisenForm(d, a); } }));
+  $("#uw-von").onclick = (ev) => uwKontoWahl(ev.currentTarget, "Von", d.quellen, a.von, (i) => {
+    if (i === a.nach) a.nach = d.quellen.some((k) => k.iban === a.von) ? a.von : ""; // dasselbe Konto gewählt: tauschen
+    a.von = i; zeigen();
+  });
+  if (um) {
+    const zielWaehlen = (i) => { a.nach = i; feld.name.value = nach()?.inhaber || feld.name.value; zeigen(); };
+    $("#uw-nach").onclick = (ev) => {
+      const hinzu = (vor) => { merken(); eigenesKonto(d, vor, (neueDaten, iban) => { a.inhaber = null; if (iban) a.nach = iban; ueberweisenForm(neueDaten, a); }); };
+      uwKontoWahl(ev.currentTarget, "Auf", d.ziele.filter((k) => k.iban !== a.von), a.nach, zielWaehlen, [
+        ...(d.tr_fehlt ? [{ text: "Trade Republic (IBAN eintragen)", fn: () => hinzu("Trade Republic") }] : []),
+        { text: "Weiteres eigenes Konto", fn: () => hinzu("") }]);
+    };
+    $("#uw-tausch").onclick = () => { [a.von, a.nach] = [a.nach, a.von]; feld.name.value = nach()?.inhaber || feld.name.value; zeigen(); };
+  } else {
+    const uebernehmen = (z) => {
+      if (!z) { toast("Darin steckt keine gültige IBAN"); return; }
+      feld.iban.value = ibanSchoen(z.iban);
+      const bekannt = d.empfaenger.find((e) => e.iban === z.iban);
+      if (z.name || bekannt) feld.name.value = (z.name || bekannt.name).slice(0, 70);
+      if (z.betrag) feld.betrag.value = z.betrag.toFixed(2).replace(".", ",");
+      if (z.zweck) feld.zweck.value = z.zweck.slice(0, 140);
+      vorschlaege();
+    };
+    $("#uw-qr").onclick = async () => { document.activeElement?.blur(); const t = await qrScannen(); if (t != null) { const z = zahlungLesen(t); if (z) uebernehmen(z); else toast("Das ist kein QR-Code für eine Überweisung"); } };
+    $("#uw-einf")?.addEventListener("click", async () => { try { uebernehmen(zahlungLesen(await navigator.clipboard.readText())); } catch (_) { toast("Die Zwischenablage konnte nicht gelesen werden – halte das IBAN-Feld gedrückt und wähle „Einsetzen“"); } });
+    feld.iban.onpaste = (ev) => { const z = zahlungLesen(ev.clipboardData?.getData("text")); if (z) { ev.preventDefault(); uebernehmen(z); } };
+    feld.iban.oninput = () => { // in Viererblöcken, aber nur beim Tippen am Ende (sonst springt die Schreibmarke)
+      if (feld.iban.selectionStart === feld.iban.value.length) feld.iban.value = ibanSchoen(feld.iban.value);
+      vorschlaege();
+    };
+    const vorschlaege = () => {
+      const q = feld.name.value.trim().toLowerCase(), i = ibanRein(feld.iban.value);
+      const l = i ? [] : d.empfaenger.filter((e) => !q || e.name.toLowerCase().includes(q)).slice(0, 3);
+      $("#uw-vor").innerHTML = l.length ? `<div class="vorschlagsliste">${l.map((e) => `<button type="button" data-i="${e.iban}"><span style="min-width:0;overflow-wrap:anywhere">${esc(e.name)}</span><span class="rechts" style="white-space:nowrap">${ibanKurz(e.iban)}</span></button>`).join("")}</div>`
+        : i.length >= 15 && !ibanGueltig(i) ? '<p class="vorschlag-leer" style="color:var(--pruefen)">Diese IBAN stimmt noch nicht.</p>' : "";
+      $$("#uw-vor [data-i]").forEach((b) => (b.onclick = () => uebernehmen({ iban: b.dataset.i, name: d.empfaenger.find((e) => e.iban === b.dataset.i).name })));
+    };
+    feld.name.oninput = vorschlaege;
+    vorschlaege();
+  }
+  $("#uw-letzte")?.addEventListener("click", () => { merken(); letzteAuftraege(d, () => ueberweisenForm(d, a)); });
+  $("#uw-weiter").onclick = async (ev) => {
+    const knopf = ev.currentTarget;
+    merken();
+    const betrag = euroLesen(a.betrag);
+    if (!Number.isFinite(betrag) || betrag <= 0) { toast("Bitte einen Betrag eingeben"); feld.betrag.focus(); return; }
+    if (um && !nach()) { toast("Bitte wählen, auf welches Konto das Geld soll"); return; }
+    knopf.disabled = true;
+    try {
+      const k = von(), body = { kennung: neueRef(), art: a.art, bank_id: k.bank_id, von: k.schluessel, iban: um ? a.nach : a.iban,
+        name: um ? a.inhaber : a.name, betrag: betrag.toFixed(2), zweck: a.zweck, echtzeit: a.echtzeit };
+      const p = await api("ueberweisen/pruefen", { method: "POST", body, zeitlimit: 15000 });
+      ueberweisenBestaetigen(d, a, k, body, p);
+    } catch (e) { toast(e.message); knopf.disabled = false; }
+  };
+}
+function ueberweisenBestaetigen(d, a, von, body, p) {
+  const um = a.art === "umbuchung", ziel = d.ziele.find((k) => k.iban === p.iban), betrag = +p.betrag;
+  const zeile = (t, w, klasse = "") => `<div class="zeile"><span class="leise">${t}</span><span class="rechts uw-wert ${klasse}">${w}</span></div>`;
+  const warnungen = [
+    von.betrag != null && von.waehrung === "EUR" && betrag > von.betrag ? `Auf dem Konto waren beim letzten Abruf nur ${geld(von.betrag)}.` : "",
+    p.doppelt ? `Denselben Betrag hast du am ${kurzZeit(p.doppelt.erstellt)} schon an diese IBAN ${p.doppelt.status === "ok" ? "überwiesen" : "geschickt, der Ausgang ist unklar"}.` : ""].filter(Boolean);
+  sheetOeffnen(`${uwKopf("Prüfen", true)}
+    <div class="uw-summe zahl">${geld(betrag)}</div>
+    ${warnungen.map((w) => `<div class="hinweis"><span><b>Achtung</b><br>${esc(w)}</span></div>`).join("")}
+    <div class="mehr-liste uw-pruefen">
+      ${zeile("Von", `${esc(von.name)}<br><small class="leise">${esc(ibanKurz(von.iban))}</small>`)}
+      ${zeile(um ? "Auf" : "An", `${um && ziel ? `${esc(ziel.name)}<br>` : ""}${um && ziel ? `<small class="leise">${esc(p.name)}</small>` : esc(p.name)}`)}
+      ${zeile("IBAN", ibanSchoen(p.iban), "zahl uw-iban")}
+      ${zeile("Zweck", esc(p.zweck))}
+      ${zeile("Ausführung", p.echtzeit ? "Echtzeit, sofort" : "Normal, meist am nächsten Bankarbeitstag")}
+    </div>
+    ${von.pin_gespeichert ? "" : '<label class="feld"><span>PIN fürs Online-Banking (wird nicht gespeichert)</span><input type="password" id="uw-pin" autocomplete="current-password"></label>'}
+    <div class="knopfreihe"><button class="knopf" id="uw-los">${um ? "Jetzt umbuchen" : "Jetzt überweisen"}</button></div>
+    <p class="leise" style="font-size:13px;margin:12px 4px">Danach gibst du den Auftrag bei ${esc(von.bank)} frei. Manche Banken fragen zweimal: einmal für die Anmeldung, einmal für den Auftrag.</p>`);
+  $("#uw-zurueck").onclick = () => ueberweisenForm(d, a);
+  $("#uw-los").onclick = async (ev) => {
+    const knopf = ev.currentTarget, pin = $("#uw-pin")?.value;
+    if ($("#uw-pin") && !pin) { $("#uw-pin").focus(); return; }
+    knopf.disabled = true;
+    try {
+      // body.kennung bleibt gleich: Ein zweiter Tipp nach einer Unterbrechung startet nie einen zweiten Auftrag
+      const status = await api("ueberweisen", { method: "POST", body: { ...body, ...(pin ? { pin } : {}) }, zeitlimit: 30000 });
+      abrufBlatt({ banken: [{ id: von.bank_id, name: von.bank }], einzeln: true, titel: um ? "Umbuchung" : "Überweisung", starten: () => Promise.resolve(status), danach: neuZeichnen });
+    } catch (e) { toast(e.offline ? "Keine Antwort. Tippe noch einmal, der Auftrag wird nicht doppelt gesendet." : e.message); knopf.disabled = false; }
+  };
+}
+// Eigenes Konto, das nicht mit der App verbunden ist (z. B. Trade Republic, Tagesgeld): nur Ziel
+function eigenesKonto(d, name, danach) {
+  const gemerkt = d.ziele.filter((k) => k.gemerkt);
+  sheetOeffnen(`${uwKopf("Eigenes Konto", true)}
+    <div class="gruppe"><label class="feld"><span>Name</span><input id="ek-name" autocomplete="off" maxlength="60" value="${esc(name)}" placeholder="z. B. Tagesgeld"></label>
+      <label class="feld"><span>IBAN</span><input id="ek-iban" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" maxlength="42" placeholder="DE…"></label>
+      <label class="feld"><span>Kontoinhaber</span><input id="ek-inhaber" autocomplete="off" maxlength="70" value="${esc(d.inhaber)}" placeholder="Name wie bei der Bank"></label></div>
+    <p class="leise" style="font-size:13px;margin:8px 4px 12px">${name === "Trade Republic" ? "Die IBAN steht in der Trade-Republic-App bei deinen Kontodaten. " : ""}Überweisungen auf dieses Konto zählen als Umbuchung, nicht als Ausgabe.</p>
+    <div class="knopfreihe"><button class="knopf" id="ek-ok">Sichern</button></div>
+    ${gemerkt.length ? `<div class="abschnitt">Gemerkte Konten</div><div class="mehr-liste">${gemerkt.map((k) => `<div class="zeile"><span style="flex:1;min-width:0">${esc(k.name)}<br><small class="leise">${esc(ibanKurz(k.iban))}</small></span><button type="button" class="textknopf ek-weg" data-weg="${k.iban}">Entfernen</button></div>`).join("")}</div>` : ""}`);
+  $("#uw-zurueck").onclick = () => danach(d, null);
+  $("#ek-iban").oninput = (ev) => { const f = ev.target; if (f.selectionStart === f.value.length) f.value = ibanSchoen(f.value); };
+  setTimeout(() => $(name ? "#ek-iban" : "#ek-name")?.focus(), 280);
+  $("#ek-ok").onclick = async (ev) => {
+    const knopf = ev.currentTarget, iban = ibanRein($("#ek-iban").value);
+    if (!ibanGueltig(iban)) { toast("Die IBAN stimmt nicht – bitte noch einmal vergleichen"); return; }
+    knopf.disabled = true;
+    try { danach(await api("ueberweisen/konten", { method: "POST", body: { iban, name: $("#ek-name").value, inhaber: $("#ek-inhaber").value } }), iban); } catch (e) { toast(e.message); knopf.disabled = false; }
+  };
+  $$("[data-weg]").forEach((b) => (b.onclick = async () => {
+    try { eigenesKonto(await api(`ueberweisen/konten/${b.dataset.weg}`, { method: "DELETE" }), name, danach); } catch (e) { toast(e.message); }
+  }));
+}
+function letzteAuftraege(d, zurueck) {
+  sheetOeffnen(`${uwKopf("Letzte Aufträge", true)}
+    <div class="mehr-liste">${d.letzte.map((l) => `<div class="zeile"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(l.ziel || l.name)}<br><small class="leise">${esc([kurzZeit(l.erstellt), l.von && `von ${l.von}`, l.zweck].filter(Boolean).join(" · "))}</small>
+      ${["ok", "laeuft"].includes(l.status) ? "" : `<br><small class="leise">${esc(l.meldung)}</small>`}</span>
+      <span class="rechts zahl" style="white-space:nowrap">${geld(l.betrag)}<br><small class="${UW_STATUS[l.status][1]}">${UW_STATUS[l.status][0]}</small></span></div>`).join("")}</div>
+    <p class="leise" style="font-size:13px;margin:12px 4px">„Angenommen“ heißt: Die Bank hat den Auftrag bestätigt. Gebucht ist er, sobald er im Umsatz des Kontos steht.</p>`);
+  $("#uw-zurueck").onclick = zurueck;
+}
+
 // Verlauf des Gesamtvermögens
 function vermoegenKurve(d) {
   const delta = $("#vm-delta"), kopf = $("#vm-wert");
@@ -3848,10 +4160,7 @@ function postenBearbeiten(k, klasse) {
   const fertig = async (text) => { await metaLaden(); sheetSchliessen(); await kontostandAnsicht(); toast(text); };
   $("#ok").onclick = async (ev) => {
     const lesen = (id) => { const t = $(id).value.trim(); return t ? zahlLesen(t) : 0; };
-    const euro = (id) => { // „2.500“ meint hier 2500, nicht 2,50
-      const t = $(id).value.replace(/[\s€]/g, "");
-      return !t ? 0 : /^-?\d{1,3}(\.\d{3})+$/.test(t) ? +t.replace(/\./g, "") : zahlLesen(t);
-    };
+    const euro = (id) => euroLesen($(id).value);
     const body = { name: $("#vp-name").value.trim(), betrag: $("#vp-betrag").value.trim() ? euro("#vp-betrag") : null, klasse: p.klasse, icon: $("#vp-icon").value.trim() };
     if (p.klasse === "schuld") Object.assign(body, { rate: euro("#vp-rate"), rate_tag: lesen("#vp-tag"), zins: lesen("#vp-zins"), anfang: euro("#vp-anfang") });
     else if (p.klasse !== "sachwert") body.zins = lesen("#vp-gzins");
@@ -3887,6 +4196,7 @@ async function kontoUmsaetze(kid) {
     <div class="block ks-gesamt"><div class="leise">${esc(k.bank)}${k.eigener_name ? ` · ${esc(k.name)}` : ""}</div>
       <div class="fv-wert zahl${k.betrag < 0 ? " ks-minus" : ""}">${geld(k.betrag, k.waehrung)}</div>
       <div class="leise">${alle.length ? `${alle.length.toLocaleString("de-DE")} ${alle.length === 1 ? "Umsatz" : "Umsätze"} seit ${seit}` : "Noch keine Umsätze geladen"}</div></div>
+    ${k.fints ? '<div class="knopfreihe uw-knoepfe"><button class="knopf zweit" id="ku-umbuchen">Umbuchen</button><button class="knopf zweit" id="ku-ueberweisen">Überweisen</button></div>' : ""}
     <div class="knopfreihe"><button class="knopf ${alle.length ? "zweit" : ""}" id="ku-laden">Alle abrufen</button><button class="knopf zweit" id="ku-bearbeiten">Bearbeiten</button></div>
     ${alle.length ? "" : `<p class="leise" style="font-size:13px;margin:12px 4px">${d.bank_id ? "Holt für alle Konten dieser Bank, was sie noch bereithält. Dafür kann je Konto eine Freigabe in der Banking-App nötig sein." : "Holt die ganze Zeitleiste von Trade Republic, auch Käufe und Zinsen."} Die Umsätze sind nur zum Nachsehen, deine Ausgaben ändern sich dadurch nicht.</p>`}
     ${k.klasse === "anlage" ? '<div class="abschnitt">Verlauf</div><div class="block kv" id="kv"></div>' : ""}
@@ -3894,6 +4204,8 @@ async function kontoUmsaetze(kid) {
   $("#zurueck").onclick = () => kontostandAnsicht();
   S.unterseiteAktiv = () => kontoUmsaetze(kid);
   if ($("#kv")) kontoVerlauf($("#kv"), k);
+  $("#ku-umbuchen")?.addEventListener("click", () => ueberweisen("umbuchung", kid));
+  $("#ku-ueberweisen")?.addEventListener("click", () => ueberweisen("ueberweisung", kid));
   $("#ku-bearbeiten").onclick = () => kontostandBearbeiten(k, () => kontoUmsaetze(kid));
   $("#ku-laden").onclick = async (ev) => {
     const neu = () => kontoUmsaetze(kid);
@@ -4791,6 +5103,7 @@ async function kontenAnsicht() {
     <div class="knopfreihe"><button class="knopf zweit" id="k-neu">Konto anlegen</button></div>
     ${offline ? "" : `<div class="abschnitt">Einstellungen</div>
     ${checkZeile("b-bargeld", S.meta.einstellungen.bargeld_ignorieren !== false, "<b>Bargeldabhebungen ignorieren</b> – Abhebungen am Automaten werden nicht als Ausgabe übernommen (Trade Republic und Banken); das Bargeld erfasst du beim Ausgeben.")}
+    ${fints.length ? checkZeile("b-ueber", d.ueberweisen_aktiv, "<b>Umbuchen und Überweisen erlauben</b> – Knöpfe dafür stehen unter Mehr → Vermögen. Jeden Auftrag gibst du bei deiner Bank frei; Umbuchungen zwischen eigenen Konten führen manche Banken ohne Freigabe aus.") : ""}
     ${fints.length || d.produkt_id ? `<details class="erweitert" ${pidFehlt ? "open" : ""}><summary>Umbuchungen und FinTS-Zugang</summary>
       <label class="feld"><span>Umbuchungen erkennen an (Wörter im Text der Buchung, mit Komma getrennt)</span><textarea id="b-umb">${esc(d.umbuchung_begriffe.join(", "))}</textarea></label>
       <label class="feld"><span>Eigene Konten (Namen der Empfänger, mit Komma getrennt)</span><textarea id="b-empf">${esc(d.umbuchung_empfaenger.join(", "))}</textarea></label>
@@ -4815,6 +5128,11 @@ async function kontenAnsicht() {
     await metaLaden();
     toast(ev.target.checked ? "Abhebungen werden ab jetzt ignoriert; bereits übernommene verschwinden beim nächsten Abruf" : "Abhebungen werden wieder übernommen");
   };
+  $("#b-ueber")?.addEventListener("change", async (ev) => {
+    const b = ev.target;
+    try { await api("ueberweisen", { method: "PUT", body: { aktiv: b.checked } }); toast(b.checked ? "Umbuchen und Überweisen ist erlaubt" : "Die App kann jetzt nur noch lesen"); }
+    catch (e) { b.checked = !b.checked; toast(e.message); }
+  });
   $("#b-tr")?.addEventListener("click", trAnsicht);
   $("#b-bondora")?.addEventListener("click", () => bondoraAnsicht(kontenAnsicht));
   $("#b-speichern")?.addEventListener("click", async () => {
@@ -5446,17 +5764,24 @@ function abrufBlatt({ banken = [], tr = null, bondora = false, starten, danach =
   const zeichnen = (q) => {
     if (!offen()) return;
     const el = $(`#abruf-blatt [data-q="${q.key}"]`);
-    const bild = JSON.stringify([q.name, q.art, q.text, q.neu, q.tan?.nr, q.knopf?.text]);
+    const bild = JSON.stringify([q.name, q.art, q.text, q.neu, q.tan?.nr, q.frage, q.knopf?.text]);
     if (el.dataset.bild === bild) return; // sonst ginge beim Tippen der TAN der Text verloren
     el.dataset.bild = bild;
     el.className = `hinweis abruf ${q.art === "ok" ? "ok" : q.art === "fehler" ? "" : "wartet"}`;
-    el.innerHTML = `<div class="abruf-kopf"><b>${esc(q.name)}</b><span class="abruf-stand">${fertig(q) ? kurz(q) : q.art === "laeuft" ? '<i class="abruf-kreis" aria-label="läuft"></i>' : q.art === "app" ? "📲" : "TAN"}</span></div>
+    el.innerHTML = `<div class="abruf-kopf"><b>${esc(q.name)}</b><span class="abruf-stand">${fertig(q) ? kurz(q) : q.art === "laeuft" ? '<i class="abruf-kreis" aria-label="läuft"></i>' : q.art === "app" ? "📲" : q.frage ? "?" : "TAN"}</span></div>
       ${q.tan ? `${q.tan.nr > 1 ? '<p style="font-weight:600">Die Bank verlangt eine weitere, neue TAN.</p>' : ""}<p>${esc(q.tan.text)}</p>${q.tan.bild ? `<img src="${q.tan.bild}" alt="TAN-Grafik" class="abruf-tanbild">` : ""}
         <label class="feld"><span>TAN</span><input data-tan inputmode="numeric" autocomplete="one-time-code"></label>
         <div class="knopfreihe"><button class="knopf" data-senden>Senden</button><button class="knopf zweit" data-stop>Abbrechen</button></div>`
       : q.text ? `<p>${esc(q.text)}</p>` : ""}
-      ${q.knopf ? `<div class="knopfreihe">${q.knopf.href ? `<a class="knopf" data-knopf href="${q.knopf.href}">${esc(q.knopf.text)}</a>` : `<button class="knopf" data-knopf>${esc(q.knopf.text)}</button>`}</div>` : ""}`;
+      ${q.frage ? '<div class="knopfreihe"><button class="knopf" data-antwort="0">Abbrechen</button><button class="knopf zweit" data-antwort="1">Trotzdem</button></div>' : ""}
+      ${q.knopf ? `<div class="knopfreihe">${q.knopf.href ? `<a class="knopf" data-knopf href="${q.knopf.href}">${esc(q.knopf.text)}</a>` : `<button class="knopf ${q.knopf.zweit ? "zweit" : ""}" data-knopf>${esc(q.knopf.text)}</button>`}</div>` : ""}`;
     $("[data-knopf]", el)?.addEventListener("click", () => q.knopf.fn());
+    $$("[data-antwort]", el).forEach((b) => (b.onclick = async () => { // Empfängerprüfung: Name passt nicht zur IBAN
+      const ja = b.dataset.antwort === "1";
+      q.beantwortet = true;
+      setzen(q, { art: "laeuft", text: ja ? "Auftrag wird an die Bank übergeben …" : "Wird abgebrochen …" });
+      try { await api(`banken/${q.key}/tan`, { method: "POST", body: { empfaenger: ja } }); } catch (err) { q.beantwortet = false; toast(err.message); }
+    }));
     if (q.tan) {
       const nr = q.tan.nr;
       $("[data-senden]", el).onclick = async () => {
@@ -5478,14 +5803,14 @@ function abrufBlatt({ banken = [], tr = null, bondora = false, starten, danach =
   };
   function setzen(q, werte) {
     const vorher = q.art;
-    delete q.tan; delete q.knopf; delete q.neu; delete q.kurz;
+    delete q.tan; delete q.knopf; delete q.neu; delete q.kurz; delete q.frage;
     Object.assign(q, werte);
     if (quellen.every(fertig) && abrufBlatt.laeuft === nrBlatt) abrufBlatt.laeuft = 0;
     zeichnen(q); knopfZeigen();
     if (offen() || nrBlatt !== abrufBlatt.nr) return;
     // Fenster zu: nur melden, was wichtig ist
     if (q.art !== vorher && (q.art === "tan" || q.art === "app")) {
-      toast(q.art === "app" ? `${q.name}: bitte in der App freigeben` : `${q.name} braucht eine TAN`, { label: "Öffnen", fn: oeffnen });
+      toast(q.art === "app" ? `${q.name}: bitte in der App freigeben` : q.frage ? `${q.name}: Der Name des Empfängers passt nicht` : `${q.name} braucht eine TAN`, { label: "Öffnen", fn: oeffnen });
     } else if (fertig(q) && quellen.every(fertig)) {
       const text = quellen.map((x) => `${x.name}: ${x.art === "fehler" ? x.text : x.kurz ? x.text || x.kurz.toLowerCase() : x.neu ? `${x.neu} neu` : "nichts Neues"}`).join(" · ");
       toast(text, weiter || quellen.some((x) => x.art === "fehler") ? { label: "Öffnen", fn: oeffnen } : null);
@@ -5551,7 +5876,9 @@ function abrufBlatt({ banken = [], tr = null, bondora = false, starten, danach =
     q.gesehen = true;
     if (j.zustand === "tan_noetig" && j.tan_art === "code") {
       if (q.gesendet !== j.tan_nr) setzen(q, { art: "tan", text: "", tan: { nr: j.tan_nr, text: j.tan_text, bild: j.tan_bild } });
-    } else if (j.zustand === "tan_noetig") setzen(q, { art: "app", text: j.tan_text });
+    } else if (j.zustand === "tan_noetig" && j.tan_art === "empfaenger") {
+      if (!q.beantwortet) setzen(q, { art: "tan", text: j.tan_text, frage: true });
+    } else if (j.zustand === "tan_noetig") setzen(q, { art: "app", text: j.tan_text, ...(j.art === "ueberweisung" ? { knopf: { text: "Abbrechen", zweit: true, fn: () => api(`banken/${q.key}/tan`, { method: "POST", body: { abbrechen: true } }).catch((err) => toast(err.message)) } } : {}) });
     else if (j.zustand === "laeuft") setzen(q, { art: "laeuft", text: j.meldung });
     else if (j.zustand === "fehler") setzen(q, { art: "fehler", text: j.meldung });
     else if (j.art !== "abruf") { setzen(q, { art: "ok", kurz: "Fertig", text: j.meldung }); uebernehmen(q); }

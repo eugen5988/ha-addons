@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.83.0
+
+- Neu: Umbuchen von Konto zu Konto unter Mehr → Vermögen und auf der Seite jedes Bankkontos. Von verbundenen FinTS-Banken (DKB, comdirect …) auf eigene Konten, auch auf Trade Republic oder ein Tagesgeld anderswo
+- Neu: Überweisen per IBAN, QR-Code (GiroCode mit der Kamera, aus einem Foto oder Screenshot), aus der Zwischenablage oder an frühere Empfänger. Echtzeit, wenn die Bank sie anbietet
+- Freigegeben wird bei der Bank (App oder TAN). Passt der Name des Empfängers nicht zur IBAN, fragt die App nach. Kein Auftrag wird doppelt gesendet; ist der Ausgang unsicher, sagt die App das deutlich
+- Ab Werk ausgeschaltet. Beim ersten Tippen auf „Umbuchen“ einschalten, abschalten unter Konten & Banken
+
 ## 1.82.0
 
 - Behoben: Manche Banken (z. B. DKB) liefern die IBAN direkt vor dem Namen. Die App trennt beides jetzt, zeigt nur noch den Namen und erkennt Überweisungen auf verbundene Konten an der IBAN; vorhandene Einträge und gelernte Regeln werden einmalig bereinigt

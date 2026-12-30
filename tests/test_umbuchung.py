@@ -61,7 +61,7 @@ with TestClient(app) as c:
     begriffe = fints_sync.umbuchung_begriffe()
     arten = lambda: [fints_sync._art(x, {EIGEN}, begriffe) for x in umsaetze()]  # noqa: E731
     pruef("Ohne Inhaber: Überweisung an unbekanntes Konto ist Ausgabe", arten() == ["ausgabe", "ausgabe", "umbuchung"])
-    fints_sync.Job._inhaber_merken(Klient())
+    fints_sync.Job._inhaber_merken(None, Klient())
     pruef("Kontoinhaber gemerkt", umbuchung.inhaber() == ["MUSTER, MAX"])
     pruef("An sich selbst = Umbuchung", arten() == ["umbuchung", "ausgabe", "umbuchung"])
     pruef("Anderer Vorname, bloßer Nachname, Zusatz: keine Umbuchung",

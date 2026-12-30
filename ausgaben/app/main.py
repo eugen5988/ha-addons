@@ -13,7 +13,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import aktualisierung, anteile, auswertung, beleg, bondora, db, diagnose, tls, export, fints_sync, kategorisierung, ki_nutzung, kontostand, logos, monatsbericht, next_import, sprache, tr_sync, umbuchung, waehrung
+from . import aktualisierung, anteile, auswertung, beleg, bondora, db, diagnose, tls, export, fints_sync, kategorisierung, ki_nutzung, kontostand, logos, monatsbericht, next_import, sprache, tr_sync, ueberweisung, umbuchung, waehrung
 from .einstellungen import optionen
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -114,6 +114,7 @@ async def lebenszyklus(_app):
     kontostand.schema_anlegen()
     ki_nutzung.schema_anlegen()
     logos.schema_anlegen()
+    ueberweisung.schema_anlegen()
     umbuchung.bestand_bereinigen()
     logos.im_hintergrund()
     fints_sync.nach_abruf = _nach_bankabruf
@@ -1323,7 +1324,7 @@ def banken():
     return {"banken": fints_sync.alle_banken(), "vorlagen": fints_sync.VORLAGEN,
             "produkt_id": fints_sync.produkt_id(), "umbuchung_begriffe": fints_sync.umbuchung_begriffe(),
             "umbuchung_empfaenger": umbuchung.empfaenger(), "umbuchung_eigener_name": umbuchung.eigener_name_aktiv(),
-            "konto_inhaber": umbuchung.inhaber(), "protokoll": db.einstellung("fints_protokoll") == "1"}
+            "konto_inhaber": umbuchung.inhaber(), "ueberweisen_aktiv": ueberweisung.aktiv(), "protokoll": db.einstellung("fints_protokoll") == "1"}
 
 
 @app.put("/api/banken/einstellungen")
@@ -1394,9 +1395,58 @@ def bank_tan(bank_id: int, d: dict = Body(...)):
         raise HTTPException(409, "Kein laufender Auftrag")
     if d.get("abbrechen"):
         j.abbrechen()
+    elif "empfaenger" in d:
+        j.empfaenger_antwort(d["empfaenger"] is True)
     else:
         j.tan_eingeben(str(d.get("tan") or ""))
     return j.status()
+
+
+# ---------------------------------------------------------------- Überweisen und Umbuchen
+
+@app.get("/api/ueberweisen")
+def ueberweisen_daten():
+    return ueberweisung.daten()
+
+
+@app.put("/api/ueberweisen")
+def ueberweisen_schalten(d: dict = Body(...)):
+    db.setze_einstellung("ueberweisen_aktiv", "1" if d.get("aktiv") is True else "0")
+    log.info("Überweisungen %s", "erlaubt" if ueberweisung.aktiv() else "ausgeschaltet")
+    return {"aktiv": ueberweisung.aktiv()}
+
+
+@app.post("/api/ueberweisen/pruefen")
+def ueberweisen_pruefen(d: dict = Body(...)):
+    """Vor der Bestätigung: Angaben prüfen und so zurückgeben, wie sie an die Bank gehen."""
+    try:
+        a = ueberweisung.pruefen(d)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return {**a, "doppelt": ueberweisung.doppelt(a)}
+
+
+@app.post("/api/ueberweisen")
+def ueberweisen(d: dict = Body(...)):
+    try:
+        return fints_sync.ueberweisung_starten(d).status()
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.post("/api/ueberweisen/konten")
+def eigenes_konto(d: dict = Body(...)):
+    try:
+        ueberweisung.eigenes_konto_merken(d)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return ueberweisung.daten()
+
+
+@app.delete("/api/ueberweisen/konten/{iban}")
+def eigenes_konto_weg(iban: str):
+    ueberweisung.eigenes_konto_loeschen(iban)
+    return ueberweisung.daten()
 
 
 @app.post("/api/aktualisieren")

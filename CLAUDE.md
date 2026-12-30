@@ -45,6 +45,12 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - `umbuchung.py` – eigene Konten: `iban_trennen` (MT940 klebt die IBAN vor den Namen; `u["gegen_roh"]` = Text der Bank, nur daraus wird `ref`
   gebildet, sonst kämen alle Umsätze doppelt), Kontoinhaber aus der Anmeldung (`konto_inhaber`, nicht in die Diagnose), gemerkte Empfänger
   (`umbuchung_empfaenger`, `POST /api/eintraege/{id}/umbuchung`); gilt in `fints_sync._art` und `tr_sync._an_sich_selbst` (Test: `tests/test_umbuchung.py`)
+- `ueberweisung.py` – Umbuchen/Überweisen über FinTS (`Job` mit `art: ueberweisung`, Tabelle `ueberweisungen`), ab Werk aus (`ueberweisen_aktiv`).
+  Nie automatisch wiederholen: `kennung` aus der App, `Job.gesendet`; Ergebnis steht in `Job.ergebnis` (ok nur bei 0xxx, abgelehnt bei 9xxx,
+  sonst „unklar“) und gilt auch bei Fehlern danach. Empfängerprüfung = `tan_art: empfaenger`. Nie Empfänger, IBAN oder Betrag protokollieren.
+  Kein Eintrag beim Überweisen (kommt mit dem Abruf). Trade Republic/Bondora nur als Ziel. Rechte je Konto in `fints_koennen_<bank>`.
+  `app.js`: `ueberweisen(art, ksId)`, `zahlungLesen` (GiroCode), `qrScannen` (`static/jsqr.js`, unverändert von npm `jsqr` 1.4.0).
+  Tests: `tests/test_ueberweisung.py` (echte python-fints-Nachrichten, nachgestellte Bank), `tests/test_zahlung.js`
 - `kontostand.py` – Kontostände (`kontostaende`, je Tag ein Wert in `kontostand_verlauf`): `fints_sync.Job._salden` und
   `tr_sync._guthaben` holen sie in der Sitzung des Umsatzabrufs, Fehler dort nie weiterreichen; verlangt die Bank eine TAN,
   Einstellung `saldo_tan_<bank>`. Alle Konten des Zugangs, auch nicht übernommene; Summe in `/api/meta`. Nicht in die Diagnose-Datei.
@@ -169,6 +175,7 @@ python tests/test_tan.py
 python tests/test_bankfehler.py
 python tests/test_bargeld.py
 python tests/test_umbuchung.py
+python tests/test_ueberweisung.py
 python tests/test_ausblenden.py
 python tests/test_einnahmen.py
 python tests/test_diagnose.py
@@ -187,6 +194,7 @@ python tests/test_depotverlauf.py
 python tests/test_regel_schalter.py
 node tests/test_gesprochen.js
 node tests/test_suche_app.js
+node tests/test_zahlung.js
 python tests/test_whatsapp_archiv.py
 ```
 

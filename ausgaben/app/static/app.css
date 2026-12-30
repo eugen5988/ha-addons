@@ -650,7 +650,7 @@ button, summary, .tabs, .sheet-kopf { -webkit-user-select: none; user-select: no
 .gedrueckt { opacity: .35; transition: none !important; }
 .losgelassen { transition: opacity .3s ease-out, background-color .35s ease-out, box-shadow .35s ease-out, transform .25s ease-out, filter .3s ease-out !important; }
 /* Listenzeilen: grau hinterlegen wie eine Tabellenzelle */
-:is(.mehr-liste button, .eintrag, .vorschlagsliste button, .katzeile, .katzeile-ein).gedrueckt {
+:is(.mehr-liste button, .uw-konto, .eintrag, .vorschlagsliste button, .katzeile, .katzeile-ein).gedrueckt {
   opacity: 1; background-color: var(--gedrueckt) !important; }
 /* Gefüllte Knöpfe, Chips, Segmente, Wisch-Aktionen: etwas blasser */
 :is(.knopf, .chip, .segment button, .band button, .farbwahl button, .wisch-loeschen, .wisch-offen, .beleg-knopf, .konto-wahl).gedrueckt { opacity: .6; }
@@ -707,6 +707,39 @@ html.rolle .zurueck-vorschau #ansicht, html.rolle.ios #ansicht.wird-gezogen { ma
 @keyframes hoert { 50% { background: rgba(217, 58, 47, .14); } }
 @media (prefers-reduced-motion: reduce) { #sprechen.hoert { animation: none; } }
 
+/* ---------- Umbuchen und Überweisen ---------- */
+.uw-euro { font-family: var(--anzeige); font-size: 30px; font-weight: 600; color: var(--leise); }
+@supports (field-sizing: content) { #uw-betrag { field-sizing: content; width: auto; min-width: 2ch; max-width: 80%; text-align: center; } }
+.uw-konten { position: relative; margin: 12px 0; background: var(--flaeche); border-radius: var(--radius); overflow: hidden; }
+.uw-konto { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 66px; padding: 9px 14px; border: 0; background: none; color: var(--tinte); font: inherit; text-align: left; }
+.uw-konto + .uw-konto { border-top: 1px solid var(--linie); }
+.uw-konto .ic { flex: none; width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; font-size: 18px; background: var(--flaeche-2); }
+.uw-mitte { flex: 1; min-width: 0; line-height: 1.3; }
+.uw-mitte > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uw-mitte b { font-weight: 600; }
+.uw-mitte small { font-size: 12.5px; }
+.uw-konten:has(.uw-tausch:not([hidden])) .uw-konto { padding-right: 62px; }
+.uw-tausch { position: absolute; right: 12px; top: 50%; translate: 0 -50%; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--linie); background: var(--flaeche-2); color: var(--akzent); display: grid; place-items: center; padding: 0; }
+.uw-tausch[hidden] { display: none; }
+.uw-tausch.gedrueckt { opacity: .5; }
+.uw-summe { font-family: var(--anzeige); font-size: 40px; font-weight: 700; letter-spacing: -.03em; text-align: center; margin: 8px 0 14px; }
+.uw-pruefen .zeile { align-items: flex-start; }
+.uw-pruefen .zeile > :first-child { flex: none; }
+.mehr-liste .uw-wert { color: var(--tinte); font-size: 16px; line-height: 1.35; min-width: 0; overflow-wrap: anywhere; }
+.uw-iban { font-variant-numeric: tabular-nums; }
+.uw-erklaerung { font-size: 15.5px; line-height: 1.45; margin: 6px 4px 14px; }
+.uw-erklaerung ul { padding-left: 20px; margin: 10px 0; }
+.uw-erklaerung li { margin: 8px 0; }
+.mehr-liste .ek-weg { width: auto; flex: none; color: var(--akzent); }
+.qr-scan { position: fixed; inset: 0; z-index: 120; background: #000; color: #fff; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 14px; padding: var(--oben) 16px calc(20px + var(--unten)); }
+.qr-scan video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.qr-scan :is(p, .qr-knoepfe) { position: relative; }
+.qr-rahmen { position: absolute; left: 50%; top: 42%; width: min(68vw, 300px); aspect-ratio: 1; translate: -50% -50%; border: 3px solid #fff; border-radius: 26px; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .45); }
+.qr-rahmen[hidden] { display: none; }
+.qr-text { margin: 0; text-align: center; font-size: 16px; max-width: 320px; }
+.qr-knoepfe { display: flex; gap: 10px; width: 100%; max-width: 420px; }
+.qr-knoepfe .knopf { flex: 1; text-align: center; cursor: pointer; }
+
 /* ---------- App-Sperre ---------- */
 #sperre, #sperre-decke { position: fixed; inset: 0; z-index: 200; background: var(--grund); }
 #sperre { display: grid; place-items: center; padding: var(--oben) 20px 20px; overflow-y: auto; user-select: none; -webkit-user-select: none; }
@@ -729,7 +762,7 @@ html.rolle .zurueck-vorschau #ansicht, html.rolle.ios #ansicht.wird-gezogen { ma
 
 /* iOS-Fehler nach dem Schließen der Tastatur ausgleichen (siehe versatzAusgleichen in app.js). Neue feste Elemente hier ergänzen.
    „translate“ statt „transform“, damit vorhandene Verschiebungen und Animationen gelten bleiben. */
-html.versetzt :is(.tabs, .auswahl-leiste, #sheet, #sheet-hintergrund, .blatt, .blatt-hintergrund, #toast, #offline-leiste, #ziehen, #titelleiste, .zurueck-vorschau, #sperre, #sperre-decke),
+html.versetzt :is(.tabs, .auswahl-leiste, #sheet, #sheet-hintergrund, .blatt, .blatt-hintergrund, #toast, #offline-leiste, #ziehen, #titelleiste, .zurueck-vorschau, #sperre, #sperre-decke, .qr-scan),
 html.versetzt body::before, html.versetzt body::after { translate: 0 var(--versatz); }
 html.versetzt :is(.kopf:has(> #zurueck), .suche) { top: calc(var(--oben) + var(--versatz)); }
 html.versetzt .nh-leiste { bottom: calc(78px + var(--unten-leiste) - var(--versatz)); }

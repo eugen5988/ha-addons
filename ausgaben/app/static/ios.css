@@ -391,6 +391,16 @@ html.ios .betragseingabe { margin: 12px 0 6px; align-items: center; }
 html.ios .betragseingabe input { font-family: var(--zahlenschrift); font-size: 58px; line-height: 66px; letter-spacing: -.02em; width: 5.4ch; padding: 0; }
 @supports (field-sizing: content) { html.ios .betragseingabe input { field-sizing: content; width: auto; min-width: 2.2ch; max-width: 7.4ch; } }
 html.ios .betragseingabe input::placeholder { color: var(--blass); }
+html.ios .uw-euro { font-family: var(--zahlenschrift); font-size: 34px; }
+html.ios .uw-konten { margin: 14px 0 18px; border-radius: 26px; }
+html.ios .uw-konto { min-height: 72px; padding: 10px 16px; font-size: 17px; }
+html.ios .uw-konto + .uw-konto { border-top-width: var(--haar); }
+html.ios .uw-tausch { border: 0; background: var(--fuell-zart); }
+html.ios .uw-summe { font-family: var(--zahlenschrift); font-size: 46px; line-height: 54px; letter-spacing: -.02em; }
+html.ios .mehr-liste .uw-wert { font-size: 17px; }
+html.ios .mehr-liste .uw-iban { font-size: 15px; letter-spacing: -.01em; }
+html.ios #uw-vor { margin: -8px 0 16px; }
+html.ios #uw-vor:empty { margin: 0; }
 html.ios .betragseingabe select { min-height: 36px; padding: 0 30px 0 13px; border-radius: 18px; background-color: var(--fuell-zart); background-position: right 9px center; font-size: 17px; font-weight: 500; color: var(--tinte); }
 html.ios .umrechnung:empty { display: none; }
 html.ios .umrechnung { font-size: 15px; margin-bottom: 8px; }

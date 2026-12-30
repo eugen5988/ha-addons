@@ -37,6 +37,21 @@ Alle Zugangsdaten werden in der App eingerichtet (Mehr → Konten & Banken):
   „Ist eine Umbuchung …“ antippen. Wer Überweisungen an sich selbst als Ausgabe sehen will
   (z. B. auf ein nicht verbundenes Gemeinschaftskonto), schaltet die Erkennung des Kontoinhabers dort ab.
 
+## Umbuchen und Überweisen
+
+Mehr → Vermögen → „Umbuchen“ oder „Überweisen“, ebenso auf der Seite jedes Bankkontos.
+
+- Geht von Konten verbundener FinTS-Banken aus. Trade Republic und Bondora können nur Ziel sein, weil es dort keine offizielle
+  Schnittstelle zum Überweisen gibt. Die IBAN des Trade-Republic-Kontos einmal unter „Auf“ eintragen.
+- Daten für eine Überweisung: IBAN eintippen oder einfügen, QR-Code scannen (GiroCode auf Rechnungen) oder früheren Empfänger wählen.
+- Freigegeben wird bei der Bank, in der Banking-App oder mit einer TAN. Manche Banken fragen zweimal (Anmeldung und Auftrag).
+- „Angenommen“ heißt, die Bank hat den Auftrag bestätigt. Bei „Unklar“ (z. B. Verbindung abgebrochen) zuerst in der App der Bank
+  nachsehen, bevor du es noch einmal versuchst.
+- In der App erscheint die Ausgabe mit dem nächsten Umsatzabruf, Umbuchungen zählen nicht als Ausgabe.
+- **Sicherheit:** Ab Werk ausgeschaltet. Manche Banken führen Umbuchungen zwischen eigenen Konten ohne Freigabe aus. Ist die PIN
+  gespeichert, könnte sie also jeder auslösen, der die App öffnen kann. Den Port 8443 nie im Router freigeben, die App-Sperre
+  nutzen und den Schalter unter Konten & Banken ausschalten, wenn du die Funktion nicht brauchst.
+
 ## Vermögen
 
 Mehr → Vermögen zeigt Konten, Depot, Sachwerte und Schulden zusammen, mit Verlaufskurve ab dem ersten Abruf.

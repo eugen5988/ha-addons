@@ -14,7 +14,7 @@ from . import db
 from .einstellungen import optionen
 
 # Einstellungen, die nie in die Datei gehören
-GEHEIME_EINSTELLUNGEN = {"tr_pin", "tr_telefon", "fints_produkt_id", "bondora_mail", "bondora_passwort", "bondora_sitzung", "bondora_konten", "konto_inhaber"}
+GEHEIME_EINSTELLUNGEN = {"tr_pin", "tr_telefon", "fints_produkt_id", "bondora_mail", "bondora_passwort", "bondora_sitzung", "bondora_konten", "konto_inhaber", "eigene_konten"}
 GEHEIM_MUSTER = re.compile(r"pin|passw|token|secret|api_key|produkt", re.I)
 IBAN = re.compile(r"\b([A-Z]{2}\d{2})([A-Z0-9]{8,26})([A-Z0-9]{4})\b")
 
@@ -79,7 +79,7 @@ def erstellen(client=None, jahre=None, notizen=True, version=""):
     von = (datetime.now() - timedelta(days=365 * jahre)).date().isoformat() if jahre else "0000"
     einst = {}
     for r in db.q("SELECT schluessel, wert FROM einstellungen ORDER BY schluessel"):
-        geheim = r["schluessel"] in GEHEIME_EINSTELLUNGEN or GEHEIM_MUSTER.search(r["schluessel"])
+        geheim = r["schluessel"] in GEHEIME_EINSTELLUNGEN or r["schluessel"].startswith("fints_koennen_") or GEHEIM_MUSTER.search(r["schluessel"])
         einst[r["schluessel"]] = ("gesetzt" if r["wert"] else "leer") if geheim else r["wert"]
     opt = optionen()
     add_on = {k: (("gesetzt" if v else "leer") if GEHEIM_MUSTER.search(k) else v) for k, v in opt.items()}

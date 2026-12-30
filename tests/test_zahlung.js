@@ -1,0 +1,27 @@
+// Zahlungsdaten aus QR-Code und Zwischenablage: nimmt die echten Funktionen aus app.js. Alle Daten erfunden. Aufruf: node tests/test_zahlung.js
+const fs = require("fs"), path = require("path");
+const lies = (p) => fs.readFileSync(path.join(__dirname, "../ausgaben/app", p), "utf8");
+const s = lies("static/app.js");
+const block = s.slice(s.indexOf("const IBAN_LAENGE"), s.indexOf("// ---- Ende Zahlungsdaten")) + s.slice(s.indexOf("function zahlLesen("), s.indexOf("function toast("));
+const { zahlungLesen, ibanGueltig, ibanSchoen, euroLesen, IBAN_LAENGE } = new Function(block + "return { zahlungLesen, ibanGueltig, ibanSchoen, euroLesen, IBAN_LAENGE };")();
+let fehler = 0;
+const gleich = (name, ist, soll) => { const ok = JSON.stringify(ist) === JSON.stringify(soll); if (!ok) fehler++; console.log((ok ? "OK   " : "FEHL ") + name + (ok ? "" : " → " + JSON.stringify(ist))); };
+const I = "DE82999999990000000005", schoen = "DE82 9999 9999 0000 0000 05";
+const epc = (o = {}) => ["BCD", "002", "1", "SCT", "", o.name ?? "Handwerk Beispiel GmbH", o.iban ?? I, o.betrag ?? "EUR123.45", "", o.ref ?? "", o.text ?? "Rechnung 7"].join(o.nl || "\n");
+gleich("GiroCode", zahlungLesen(epc()), { iban: I, name: "Handwerk Beispiel GmbH", betrag: 123.45, zweck: "Rechnung 7" });
+gleich("GiroCode mit Windows-Zeilen und ohne Betrag", zahlungLesen(epc({ nl: "\r\n", betrag: "" })), { iban: I, name: "Handwerk Beispiel GmbH", betrag: null, zweck: "Rechnung 7" });
+gleich("GiroCode mit strukturierter Referenz", zahlungLesen(epc({ ref: "RF18539007547034", text: "" })).zweck, "RF18539007547034");
+gleich("GiroCode mit falscher IBAN", zahlungLesen(epc({ iban: "DE83999999990000000005" })), null);
+gleich("GiroCode in fremder Währung: Betrag nicht übernehmen", zahlungLesen(epc({ betrag: "USD10" })).betrag, null);
+gleich("BezahlCode", zahlungLesen(`bank://singlepaymentsepa?name=Anna%20Beispiel&iban=${I}&amount=12,50&reason=Essen`), { iban: I, name: "Anna Beispiel", betrag: 12.5, zweck: "Essen" });
+gleich("IBAN im Text", zahlungLesen(`Bitte auf ${schoen} überweisen, danke!`), { iban: I, name: "", betrag: null, zweck: "" });
+gleich("IBAN klein geschrieben, eigene Zeile", zahlungLesen(`Konto:\n${I.toLowerCase()}\nBank`)?.iban, I);
+gleich("Webadresse ist keine Zahlung", zahlungLesen("https://example.org/DE1234"), null);
+gleich("Zahlendreher erkannt", ibanGueltig("DE82999999990000000050"), false);
+gleich("Zu kurz", ibanGueltig("DE8299999999000000000"), false);
+gleich("Viererblöcke", ibanSchoen(I), schoen);
+gleich("Beträge", ["2.500", "2.500,50", "12,5", "12.50", "1 000", "7 €"].map(euroLesen), [2500, 2500.5, 12.5, 12.5, 1000, 7]);
+const py = Object.fromEntries([...lies("umbuchung.py").split("IBAN_LAENGE = {")[1].split("}")[0].matchAll(/"([A-Z]{2})": (\d+)/g)].map((m) => [m[1], +m[2]]));
+gleich("Längen der IBAN wie auf dem Server", IBAN_LAENGE, py);
+if (fehler) process.exit(1);
+console.log("Alle Zahlungs-Tests bestanden");

@@ -472,7 +472,7 @@ def liste():
                        "eigener_name": r.get("eigener_name") or "", "betrag": r.get("betrag"),
                        "waehrung": r.get("waehrung") or "EUR", "stand": r.get("stand"), "abgerufen": r.get("abgerufen"),
                        "zaehlt": bool(r.get("zaehlt", 1)), "grund": grund, "depot": ist_depot,
-                       "klasse": r.get("klasse") or "konto", "icon": r.get("icon") or "", "hand": r.get("bank_id") == HAND,
+                       "klasse": r.get("klasse") or "konto", "icon": r.get("icon") or "", "hand": r.get("bank_id") == HAND, "fints": bool(r.get("fints")),
                        "bondora": r.get("bank_id") == BONDORA, "gewinn": depot()["gewinn"] if ist_depot else gewinn,
                        **{f: r.get(f) for f in ("rate", "rate_tag", "zins", "anfang", "naechste", "basis_tag")},
                        "schuldenfrei": schuldenfrei(r) if r.get("klasse") == "schuld" else None})
@@ -484,7 +484,7 @@ def liste():
         grund = "Die Bank verlangt dafür jedes Mal eine Freigabe" if db.einstellung(f"saldo_tan_{b['id']}") else ""
         for k in json.loads(b["konten"] or "[]"):
             r = da.get(_bank_schluessel(b["id"], k["schluessel"]))
-            zeile({**(r or {}), "name": k["name"]}, b["name"], b["konto_id"], "" if r else grund)
+            zeile({**(r or {}), "name": k["name"], "fints": True}, b["name"], b["konto_id"], "" if r else grund)
     ertrag = {k["schluessel"]: k["ertrag"] for k in json.loads(db.einstellung("bondora_konten") or "[]")}
     for r in da.values():
         if r["bank_id"] == BONDORA:
