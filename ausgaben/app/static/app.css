@@ -374,13 +374,19 @@ body.markieren .tabs { visibility: hidden; }
 .herkunft { font-size: 12.5px; color: var(--leise); background: var(--flaeche); border-radius: 11px;
   padding: 9px 12px; margin: 10px 0; }
 
+.teil > .teil-vor + select { grid-column: 1; }
 .teil { display: grid; grid-template-columns: 1fr 110px 34px; gap: 6px; align-items: end; margin: 8px 0; }
 .teil select, .teil input { width: 100%; border: 1px solid var(--linie); background: var(--flaeche);
   border-radius: 10px; padding: 9px 8px; font-size: 15px; }
-.teil-info { display: block; min-height: 18px; margin: 0 0 6px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.teil-vor { grid-column: 1 / -1; min-width: 0; }
+.teil-vor:empty { display: none; }
+.teil-vor .vorschlagsliste { margin: 0; }
+.teil .vorschlagsliste button { height: auto; font-size: 16px; color: var(--tinte); }
+.teil > select, .teil > .teil-vor ~ input { min-width: 0; }
+.teil-info { grid-column: 2; min-height: 18px; margin: 0; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
 .teil-chips { display: flex; gap: 6px; margin: 0 0 16px; }
 .teil-chips .chip { flex: 1; padding-left: 0; padding-right: 0; text-align: center; justify-content: center; }
-.teil button { border: 0; background: none; color: var(--pruefen); font-size: 20px; height: 40px; }
+.teil > button { border: 0; background: none; color: var(--pruefen); font-size: 20px; height: 40px; }
 
 .farbwahl { display: flex; gap: 6px; flex-wrap: wrap; }
 .farbwahl button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; }

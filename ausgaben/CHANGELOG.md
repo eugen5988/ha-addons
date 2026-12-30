@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.84.3
+
+- Aufteilen: Die Bezeichnung zeigt jetzt wie beim Erfassen Vorschläge aus früheren Einträgen und übernimmt deren Kategorie
+- Aufteilen: Bei einem neuen Teil setzt „Geschenk 20“ auch den Betrag, und zu einem bekannten Namen wird die übliche Kategorie von selbst gewählt
+
 ## 1.84.2
 
 - Aufteilen: Neben festen Beträgen gehen jetzt auch Anteile. Unter jedem Teil stehen 25 %, 1/3, 50 % und 75 % zum Antippen, und „%“ macht aus einer eingetippten Zahl Prozent (35 → 35 %)

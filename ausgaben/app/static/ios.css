@@ -448,8 +448,9 @@ html.ios .farbwahl button.aktiv { box-shadow: 0 0 0 3px var(--flaeche), 0 0 0 6p
 html.ios .teil { gap: 8px; margin: 0 0 10px; }
 html.ios .teil-chips { gap: 8px; margin-bottom: 22px; }
 html.ios .teil select { margin: 0; }
-html.ios .teil button { height: 52px; font-size: 24px; line-height: 1; color: var(--rot); }
-html.ios .teil button:disabled { color: var(--blass); }
+html.ios .teil .vorschlagsliste button { height: auto; font-size: 17px; line-height: 1.3; color: var(--tinte); }
+html.ios .teil > button { height: 52px; font-size: 24px; line-height: 1; color: var(--rot); }
+html.ios .teil > button:disabled { color: var(--blass); }
 
 /* ---------- Prüfen, Bilanz, Banken, Version ---------- */
 html.ios .pruefkarte { padding: 14px 16px 12px; margin: 0 0 14px; }

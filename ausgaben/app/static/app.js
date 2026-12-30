@@ -2211,29 +2211,17 @@ function erfassen(e = null) {
     const p = schnellAnwenden(ev.target.value);
     const q = p ? p.name : ev.target.value.trim();
     if (!q) { $("#vorschlaege").innerHTML = ""; return; }
-    vTimer = setTimeout(async () => {
-      let v;
-      try { v = await api("vorschlaege?" + qs({ q })); } catch (_) {
-        if ($("#vorschlaege")) $("#vorschlaege").innerHTML = '<div class="vorschlag-leer">Vorschläge gibt es nur mit Verbindung</div>';
-        return;
-      }
-      const jetzt = $("#bezeichnung")?.value.trim();
-      if (!$("#vorschlaege") || (jetzt !== q && schnellLesen(jetzt || "")?.name !== q)) return; // Fenster zu oder weitergetippt
-      $("#vorschlaege").innerHTML = v.length ? `<div class="vorschlagsliste">${v.slice(0, 5).map((x, i) => {
-        const k = kat(x.kategorie_id);
-        return `<button data-i="${i}"><span>${esc(k?.icon || "")}</span><span>${esc(x.bezeichnung)}</span><span class="rechts">${esc(k?.name || "")}, ${x.n}×</span></button>`;
-      }).join("")}</div>` : `<div class="vorschlag-leer">Noch kein früherer Eintrag mit „${esc(q)}“</div>`;
-      $$("#vorschlaege button").forEach((b) => (b.onclick = () => {
-        const x = v[+b.dataset.i];
+    vTimer = setTimeout(() => {
+      const passtNoch = () => { const jetzt = $("#bezeichnung")?.value.trim(); return jetzt === q || schnellLesen(jetzt || "")?.name === q; };
+      vorschlaegeZeigen($("#vorschlaege"), q, passtNoch, (x) => {
         const p = neu ? schnellLesen($("#bezeichnung").value) : null;
         if (p && p.zahl !== schnellZahl) betragSetzen(p.betrag);
         schnellZahl = autoBetrag = null; clearTimeout(kTimer); katSuche = null; schnellName = null; schnellInfo();
         $("#bezeichnung").value = x.bezeichnung;
         katManuell = true; katSetzen(x.kategorie_id); katZeile();
         if (!betragFeld.value && x.letzter_betrag) betragFeld.value = Math.abs(x.letzter_betrag).toFixed(2).replace(".", ",");
-        $("#vorschlaege").innerHTML = "";
         umrechnungZeigen();
-      }));
+      });
     }, 180);
   };
 
@@ -2421,6 +2409,20 @@ async function bildVerkleinern(datei, maxKante = 1568, qualitaet = 0.85) {
   } finally { URL.revokeObjectURL(url); }
 }
 
+// Vorschläge aus früheren Einträgen unter einem Feld „Bezeichnung“ (Erfassen, Ändern, Aufteilen)
+async function vorschlaegeZeigen(box, q, passtNoch, waehlen) {
+  let v;
+  try { v = await api("vorschlaege?" + qs({ q })); } catch (_) {
+    if (box) box.innerHTML = '<div class="vorschlag-leer">Vorschläge gibt es nur mit Verbindung</div>';
+    return;
+  }
+  if (!box?.isConnected || !passtNoch()) return; // Fenster zu oder weitergetippt
+  box.innerHTML = v.length ? `<div class="vorschlagsliste">${v.slice(0, 5).map((x, i) => {
+    const k = kat(x.kategorie_id);
+    return `<button type="button" data-i="${i}"><span>${esc(k?.icon || "")}</span><span>${esc(x.bezeichnung)}</span><span class="rechts">${esc(k?.name || "")}, ${x.n}×</span></button>`;
+  }).join("")}</div>` : `<div class="vorschlag-leer">Noch kein früherer Eintrag mit „${esc(q)}“</div>`;
+  $$("button", box).forEach((b) => (b.onclick = () => { box.innerHTML = ""; waehlen(v[+b.dataset.i]); }));
+}
 function aufteilen(e) {
   const kats = S.meta.kategorien.filter((k) => !k.archiviert);
   const teile = [{ betrag: e.betrag, kategorie_id: e.kategorie_id, bezeichnung: e.bezeichnung }, { betrag: 0, kategorie_id: null, bezeichnung: "" }];
@@ -2438,9 +2440,10 @@ function aufteilen(e) {
     sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Aufteilen</h3><button class="fett" id="ok" ${Math.abs(rest) > 0.004 ? "disabled" : ""}>Sichern</button></div>
       <p class="leise" style="font-size:14px;margin:4px 2px">${esc(e.bezeichnung || e.haendler_roh)} über ${geld(e.betrag, e.waehrung)} auf mehrere Kategorien verteilen, als Betrag oder als Anteil (50 %, 1/3 oder 0,5).</p>
       ${teile.map((t, i) => `<div class="teil" data-i="${i}">
-        <div><input placeholder="Bezeichnung" data-f="bezeichnung" value="${esc(t.bezeichnung || "")}" style="margin-bottom:6px">
-          <select data-f="kategorie_id"><option value="">Kategorie …</option>${kats.map((k) => `<option value="${k.id}" ${k.id === t.kategorie_id ? "selected" : ""}>${esc(k.icon)} ${esc(k.name)}</option>`).join("")}</select></div>
-        <div><small class="teil-info leise">${infoText(t)}</small><input inputmode="decimal" data-f="betrag" value="${alsText(wert(t))}" placeholder="0,00" autocomplete="off" aria-label="Betrag oder Anteil"></div>
+        <input placeholder="Bezeichnung" data-f="bezeichnung" value="${esc(t.bezeichnung || "")}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done"><small class="teil-info leise">${infoText(t)}</small>
+        <div class="teil-vor"></div>
+        <select data-f="kategorie_id"><option value="">Kategorie …</option>${kats.map((k) => `<option value="${k.id}" ${k.id === t.kategorie_id ? "selected" : ""}>${esc(k.icon)} ${esc(k.name)}</option>`).join("")}</select>
+        <input inputmode="decimal" data-f="betrag" value="${alsText(wert(t))}" placeholder="0,00" autocomplete="off" aria-label="Betrag oder Anteil">
         <button data-weg="${i}" aria-label="Teil entfernen" ${teile.length <= 2 ? "disabled" : ""}>×</button></div>
         <div class="teil-chips" data-i="${i}">${[["25%", "25 %"], ["1/3", "1/3"], ["50%", "50 %"], ["75%", "75 %"], ["", "%"]].map(([w, text]) => `<button type="button" class="chip" data-anteil="${w}" ${w ? "" : 'aria-label="Eingegebene Zahl als Prozent"'}>${text}</button>`).join("")}</div>`).join("")}
       <div class="summenzeile"><span>Rest</span><span class="zahl" style="color:${Math.abs(rest) > 0.004 ? "var(--pruefen)" : "var(--gutschrift)"}">${geld(rest, e.waehrung)}</span></div>
@@ -2474,15 +2477,43 @@ function aufteilen(e) {
       setzen(i, b.dataset.anteil || `${feld.value.replace("%", "")}%`);
       ausrechnen(i);
     }));
-    $$("#sheet .teil").forEach((z) => $$("[data-f]", z).forEach((f) => {
+    $$("#sheet .teil").forEach((z) => $$('[data-f]:not([data-f="bezeichnung"])', z).forEach((f) => {
       f.onchange = () => {
         if (f.dataset.f === "betrag") { ausrechnen(+z.dataset.i); return; }
-        const t = teile[+z.dataset.i];
-        t[f.dataset.f] = f.dataset.f === "kategorie_id" ? (+f.value || null) : f.value;
+        teile[+z.dataset.i].kategorie_id = +f.value || null;
       };
       if (f.dataset.f !== "betrag") return;
       f.oninput = () => setzen(+z.dataset.i, f.value);
     }));
+    // Bezeichnung wie beim Erfassen: Vorschläge aus früheren Einträgen; bei neuen Teilen setzt „Geschenk 20“ auch den Betrag,
+    // und ohne Vorschlag wird beim Verlassen des Feldes die übliche Kategorie gesucht
+    $$("#sheet .teil").forEach((z) => {
+      const i = +z.dataset.i, t = teile[i], feld = $('[data-f="bezeichnung"]', z), box = $(".teil-vor", z), auswahl = $("select", z);
+      const lesen = () => (i > 0 ? schnellLesen(feld.value) : null);
+      const katSetzen = (id) => { if (kats.some((k) => k.id === id)) { t.kategorie_id = id; auswahl.value = id; } };
+      let timer, zahl = null;
+      feld.onfocus = () => $$("#sheet .teil-vor").forEach((x) => { if (x !== box) x.innerHTML = ""; });
+      feld.oninput = () => {
+        clearTimeout(timer);
+        const p = lesen(), q = p ? p.name : feld.value.trim();
+        t.bezeichnung = q;
+        if (p && p.zahl !== zahl) { setzen(i, Math.sign(e.betrag) * p.betrag); feldVon(i).value = alsText(wert(t)); }
+        zahl = p ? p.zahl : null;
+        if (!q) { box.innerHTML = ""; return; }
+        timer = setTimeout(() => vorschlaegeZeigen(box, q, () => t.bezeichnung === q, (x) => {
+          clearTimeout(timer); zahl = null;
+          t.bezeichnung = feld.value = x.bezeichnung; katSetzen(x.kategorie_id);
+        }), 180);
+      };
+      feld.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); feld.blur(); } };
+      feld.onchange = async () => {
+        const p = lesen(), name = t.bezeichnung = p ? p.name : feld.value.trim();
+        feld.value = name; zahl = null;
+        if (!name || t.kategorie_id) return;
+        const r = await api("schnellerfassung?" + qs({ name, betrag: Math.abs(wert(t)), einnahme: kat(e.kategorie_id)?.einnahme ? 1 : 0 })).catch(() => null);
+        if (r?.kategorie_id && !t.kategorie_id && t.bezeichnung === name && z.isConnected) katSetzen(r.kategorie_id);
+      };
+    });
     $$("#sheet [data-weg]").forEach((b) => (b.onclick = () => { teile.splice(+b.dataset.weg, 1); zeichnen(); }));
     $("#plusteil").onclick = () => { teile.push({ betrag: 0, kategorie_id: null, bezeichnung: "" }); zeichnen(); };
     $("#rest").addEventListener("click", () => {
