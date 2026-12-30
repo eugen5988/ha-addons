@@ -324,7 +324,7 @@ with TestClient(app) as c:
     upd = SegmentSequence((HIUPD.format(1, GIRO, "HKCCS:1+HKIPZ:1") + HIUPD.format(2, TAGESGELD, "HKSAL:1")).encode())
     ueberweisung.koennen_merken(bid, N(bpd=SegmentSequence(BPD), upd=upd), fints_sync.bank_laden(bid)["konten"])
     kann = ueberweisung.koennen(bid)
-    pruef("Rechte je Konto gelesen", kann[GIRO] == {"sepa": True, "intern": False, "echtzeit": True, "inhaber": ["MUSTER, MAX"]} and not kann[TAGESGELD]["sepa"])
+    pruef("Rechte je Konto gelesen", kann[GIRO] == {"fassung": 2, "sepa": True, "intern": False, "echtzeit": True, "inhaber": ["MUSTER, MAX"]} and not kann[TAGESGELD]["sepa"])
     Klient.gesendet.clear()
     Klient.drehbuch[:] = ["HIRMS:3:2:{HKIPZ}+0020::Ausgeführt'"]
     pruef("Echtzeit als eigener Auftrag", stand(senden(auftrag(echtzeit=True)))["status"] == "ok" and Klient.gesendet[0].segments[0].header.type == "HKIPZ")
@@ -337,6 +337,7 @@ with TestClient(app) as c:
                                     ("c", f"bank{bid}:{GIRO}", "2026-12-03", -30.0, "EUR", "Strom AG", "Abschlag", "Lastschrift", iban("88888888", 8))])
     db.setze_einstellung("konto_inhaber", json.dumps(["MUSTER, MAX"]))
     d = c.get("/api/ueberweisen", headers=H).json()
+    pruef("Nicht erlaubtes Konto wird genannt statt verschwiegen", [k["iban"] for k in d["gesperrt"]] == [TAGESGELD])
     pruef("Nur erlaubte Konten als Quelle, alle als Ziel", [k["iban"] for k in d["quellen"]] == [GIRO] and {GIRO, TAGESGELD, DEPOT} == {k["iban"] for k in d["ziele"]})
     ziel = next(k for k in d["ziele"] if k["iban"] == DEPOT)
     pruef("Eigenes Konto aus früheren Überweisungen", ziel["name"] == "Trade Republic" and ziel["inhaber"] == "Max Muster")
@@ -358,6 +359,25 @@ with TestClient(app) as c:
     pruef("Tagesgeld: nicht an Fremde", r.status_code == 422 and "nur Umbuchungen" in r.json()["detail"])
     j, m = sende_mit(cum, art="umbuchung", von=TAGESGELD, iban=GIRO, name="Max Muster")
     pruef("Tagesgeld aufs Girokonto als interne Umbuchung", stand(j)["status"] == "ok" and m[0].segments[0].header.type == "HKCUM")
+
+    # ---- Mehrere Unterkonten unter einer Kontonummer (comdirect): Die Karte nimmt dem Girokonto nicht die Rechte
+    def rechte(konten, *angaben, usage="0"):
+        """angaben: (Nummer, Unterkonto, IBAN, Vorgänge)"""
+        roh = "".join(f"HIUPD:{n}:6:4+{nr}:{unter}:280:99999999+{i}+K1+1+EUR+MUSTER, MAX++Konto++{v}'" for n, (nr, unter, i, v) in enumerate(angaben, 5))
+        upa = SegmentSequence(f"HIUPA:4:4:4+K1+1+{usage}'".encode()).segments[0]
+        ueberweisung.koennen_merken(bid, N(bpd=SegmentSequence(cum), upd=SegmentSequence(roh.encode()), upa=upa), konten)
+        return {s: (v["sepa"], v["intern"], v["echtzeit"]) for s, v in ueberweisung.koennen(bid).items()}
+    kto = lambda i, nr, unter: {"schluessel": i, "iban": i, "accountnumber": nr, "subaccount": unter}
+    zwei = [kto(TAGESGELD, "123456700", "Tagesgeld PLUS-Konto"), kto(GIRO, "123456700", "Girokonto")]
+    alles, karte = "HKCCS:1+HKIPZ:1+HKSAL:1", "HKSAL:1+HKKAZ:1"
+    pruef("Karte unter derselben Nummer, ohne IBAN", rechte(zwei, ("123456700", "Girokonto", "", alles), ("123456700", "Tagesgeld PLUS-Konto", "", "HKCUM:1"),
+          ("123456700", "Visa-Karte", "", karte)) == {GIRO: (True, False, True), TAGESGELD: (False, True, False)})
+    pruef("Karte unter derselben IBAN", rechte(zwei, ("123456700", "Girokonto", GIRO, alles), ("123456700", "Visa-Karte", GIRO, karte)) == {GIRO: (True, False, True)})
+    pruef("Fremde IBAN zählt trotz gleicher Nummer nicht", rechte(zwei[1:], ("123456700", "Girokonto", GIRO, karte), ("123456700", "Zweitkonto", iban("20041111", 9), alles)) == {GIRO: (False, False, False)})
+    pruef("Bank führt nicht alles auf: nicht sperren", rechte(zwei[1:], ("123456700", "Girokonto", GIRO, karte), usage="1") == {GIRO: (True, False, True)})
+    pruef("Nur Umbuchung genannt: dabei bleibt es", rechte(zwei[1:], ("123456700", "Girokonto", GIRO, "HKCUM:1"), usage="1") == {GIRO: (False, True, False)})
+    db.setze_einstellung(f"fints_koennen_{bid}", json.dumps({GIRO: {"sepa": False, "intern": False, "echtzeit": False, "inhaber": []}}))
+    pruef("Falsch gelesene Rechte bis 1.83.1 gelten nicht mehr", GIRO in {k["iban"] for k in c.get("/api/ueberweisen", headers=H).json()["quellen"]})
 
     # ---- Protokoll und Diagnose
     db.setze_einstellung("eigene_konten", json.dumps([{"iban": DEPOT, "name": "Geheimkonto", "inhaber": "Max Muster"}]))

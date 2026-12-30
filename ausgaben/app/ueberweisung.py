@@ -10,6 +10,7 @@ Grundsätze
 - Trade Republic und Bondora sind nur Ziel, nie Quelle: Dort gibt es keine offizielle Schnittstelle zum Überweisen.
 """
 import json
+import logging
 import re
 import unicodedata
 from datetime import datetime, timedelta
@@ -18,6 +19,8 @@ from decimal import Decimal, InvalidOperation
 from text_unidecode import unidecode
 
 from . import db, umbuchung
+
+log = logging.getLogger("ausgaben.fints")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ueberweisungen (
@@ -71,28 +74,56 @@ def iban_kurz(iban):
 
 # ---------------------------------------------------------------- Was die Bank kann
 
+RECHTE_FASSUNG = 2  # bis 1.83.1 (ohne Angabe) falsch gelesen, wenn mehrere Unterkonten dieselbe Kontonummer haben
+
+
 def koennen(bank_id):
-    return json.loads(db.einstellung(f"fints_koennen_{bank_id}") or "{}")
+    return {k: v for k, v in json.loads(db.einstellung(f"fints_koennen_{bank_id}") or "{}").items() if v.get("fassung") == RECHTE_FASSUNG}
+
+
+def _passt(upd, k):
+    """Wie sicher eine Kontoangabe der Bank (HIUPD) zu einem Konto gehört: 3 IBAN, 2 Nummer und Unterkonto, 1 nur Nummer, 0 gar nicht."""
+    info = getattr(upd, "account_information", None)
+    iban, eigene = _iban(getattr(upd, "iban", None)), _iban(k.get("iban"))
+    if iban and eigene:
+        return 3 if iban == eigene else 0
+    nummer = str(getattr(info, "account_number", None) or "").lstrip("0")
+    if not nummer or nummer != str(k.get("accountnumber") or "").lstrip("0"):
+        return 0
+    return 2 if (getattr(info, "subaccount_number", None) or "") == (k.get("subaccount") or "") else 1
 
 
 def koennen_merken(bank_id, f, konten):
-    """Aus der Antwort auf die Anmeldung: Kontoinhaber und ob das Konto überweisen darf. Keine zusätzliche Abfrage."""
+    """Aus der Antwort auf die Anmeldung: Kontoinhaber und ob das Konto überweisen darf. Keine zusätzliche Abfrage.
+    comdirect nennt unter einer Kontonummer mehrere Unterkonten (z. B. Girokonto und Karte): Alles, was zum selben Konto gehört,
+    zählt zusammen, sonst nähme die Karte dem Girokonto die Rechte."""
     echtzeit = f.bpd.find_segment_highest_version("HIIPZS", [1]) is not None
     sepa_bank = f.bpd.find_segment_first("HICCSS") is not None
     intern_bank = f.bpd.find_segment_highest_version("HICUMS", [1]) is not None
-    erg = {}
+    # UPD-Verwendung 1: Was die Bank nicht aufführt, kann trotzdem erlaubt sein
+    abschliessend = getattr(getattr(getattr(f, "upa", None), "upd_usage", None), "name", "") != "UPD_INCONCLUSIVE"
+    angaben = {}
     for upd in f.upd.find_segments("HIUPD"):
-        nummer = str(getattr(getattr(upd, "account_information", None), "account_number", "") or "")
-        iban = getattr(upd, "iban", None)
-        k = next((k for k in konten if (iban and k.get("iban") == iban) or (nummer and k.get("accountnumber") == nummer)), None)
-        if not k:
+        punkte = [_passt(upd, k) for k in konten]
+        for k, p in zip(konten, punkte):
+            if p and p == max(punkte):
+                angaben.setdefault(k["schluessel"], []).append((p, upd))
+    erg = {}
+    for nr, k in enumerate(konten, 1):
+        upds = [u for _, u in sorted(angaben.get(k["schluessel"], []), key=lambda x: -x[0])]
+        if not upds:
             continue
-        erlaubt = {str(a.transaction) for a in upd.allowed_transactions or [] if getattr(a, "transaction", None)}
-        erg[k["schluessel"]] = {  # leere Liste = die Bank sagt nichts dazu
-            "sepa": sepa_bank and (not erlaubt or "HKCCS" in erlaubt),
+        erlaubt = {str(a.transaction) for u in upds for a in getattr(u, "allowed_transactions", None) or [] if getattr(a, "transaction", None)}
+        offen = not erlaubt or (not abschliessend and "HKCUM" not in erlaubt)  # die Bank sagt nichts dazu
+        erg[k["schluessel"]] = {
+            "fassung": RECHTE_FASSUNG,
+            "sepa": sepa_bank and (offen or "HKCCS" in erlaubt),
             "intern": intern_bank and "HKCUM" in erlaubt,  # Umbuchung auf eigene Konten derselben Bank, z. B. vom Tagesgeld
-            "echtzeit": echtzeit and (not erlaubt or "HKIPZ" in erlaubt),
-            "inhaber": [n for n in (upd.name_account_owner_1, upd.name_account_owner_2) if n]}
+            "echtzeit": echtzeit and ("HKIPZ" in erlaubt or (offen and "HKCCS" not in erlaubt)),
+            "inhaber": list(dict.fromkeys(n for u in upds for n in (getattr(u, "name_account_owner_1", None), getattr(u, "name_account_owner_2", None)) if n))}
+        # Ohne Kontonummer: genug, um bei einem fehlenden Konto den Grund zu sehen
+        log.info("Zahlungsrechte %s, Konto %d von %d: %s (%d Angaben, %s)", bank_id, nr, len(konten),
+                 ", ".join(sorted(erlaubt & {"HKCCS", "HKCUM", "HKIPZ"})) or "nichts genannt", len(upds), "abschließend" if abschliessend else "nicht abschließend")
     if erg:
         db.setze_einstellung(f"fints_koennen_{bank_id}", json.dumps(erg, ensure_ascii=False))
 
@@ -179,7 +210,7 @@ def daten():
     empfaenger.sort(key=lambda e: e["tag"], reverse=True)
     namen = {k["iban"]: k["name"] for k in ziele}
     von = {(k["bank_id"], k["schluessel"]): k["name"] for k in konten}
-    return {"aktiv": aktiv(), "quellen": [k for k in konten if k["sepa"] or k["intern"]], "ziele": ziele, "empfaenger": empfaenger[:300],
+    return {"aktiv": aktiv(), "quellen": [k for k in konten if k["sepa"] or k["intern"]], "gesperrt": [k for k in konten if not k["sepa"] and not k["intern"]], "ziele": ziele, "empfaenger": empfaenger[:300],
             "inhaber": ich, "tr_fehlt": bool(tr) and not any(z.get("tr") for z in ziele),
             "letzte": [{**{f: r[f] for f in ("id", "art", "iban", "name", "zweck", "echtzeit", "status", "meldung", "erstellt")},
                         "betrag": float(r["betrag"]), "von": von.get((r["bank_id"], r["von"]), ""),

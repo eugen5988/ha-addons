@@ -50,7 +50,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   sonst „unklar“) und gilt auch bei Fehlern danach. Empfängerprüfung = `tan_art: empfaenger`. Nie Empfänger, IBAN oder Betrag protokollieren.
   Einreichen in `fints_zahlung.py` (`Einreichung`), nicht mit `simple_sepa_transfer`: Format je Auftrag aus HICCSS vor HISPAS (comdirect nur
   pain.001.003.03, sonst 9110), Empfängerprüfung nach Codes (3945/3090/3091, Nachfragen, Prüfbericht), HKCUM für Konten, die nur intern umbuchen.
-  Kein Eintrag beim Überweisen (kommt mit dem Abruf). Trade Republic/Bondora nur als Ziel. Rechte je Konto in `fints_koennen_<bank>`.
+  Kein Eintrag beim Überweisen (kommt mit dem Abruf). Trade Republic/Bondora nur als Ziel. Rechte je Konto in `fints_koennen_<bank>` (`koennen_merken`: alle HIUPD eines Kontos
+  zusammen, comdirect führt mehrere Unterkonten unter einer Nummer; UPD-Verwendung beachten; Leseweg geändert → `RECHTE_FASSUNG` erhöhen). Gesperrte Konten blass zeigen, nie verschweigen.
   `app.js`: `ueberweisen(art, ksId)`, `zahlungLesen` (GiroCode), `qrScannen` (`static/jsqr.js`, unverändert von npm `jsqr` 1.4.0).
   Tests: `tests/test_ueberweisung.py` (echte python-fints-Nachrichten, nachgestellte Bank), `tests/test_zahlung.js`
 - `kontostand.py` – Kontostände (`kontostaende`, je Tag ein Wert in `kontostand_verlauf`): `fints_sync.Job._salden` und

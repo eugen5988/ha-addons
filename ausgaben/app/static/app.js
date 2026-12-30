@@ -3773,7 +3773,8 @@ const UW_STATUS = { ok: ["Angenommen", "gut-text"], abgelehnt: ["Abgelehnt", "ks
 const uwKopf = (titel, zurueck = false) => `<div class="griff"></div><div class="sheet-kopf"><button ${zurueck ? 'id="uw-zurueck"' : "data-zu"}>${zurueck ? "Zurück" : "Abbrechen"}</button><h3>${titel}</h3><span style="width:60px"></span></div>`;
 const uwSymbol = (k, klasse) => kontoSymbol(S.meta.konten.find((x) => x.id === k?.konto_id) || { icon: "🏦" }, klasse);
 const uwKonto = (k) => k.bank && k.name !== k.bank ? `${k.bank} · ${ibanKurz(k.iban)}` : ibanKurz(k.iban);
-const ibanKurz = (i) => `${i.slice(0, 4)} … ${i.slice(-4)}`;
+const ibanKurz = (i) => `${i.slice(0, 4)}\u00a0…\u00a0${i.slice(-4)}`;
+const UW_GESPERRT = "Die Bank erlaubt von diesem Konto keine Überweisungen über diese Schnittstelle", UW_NUR_INTERN = "Von diesem Konto erlaubt die Bank nur Umbuchungen auf eigene Konten";
 
 // art: umbuchung | ueberweisung; ksId: Konto auf der Seite „Vermögen“, von dem das Geld kommen soll
 async function ueberweisen(art, ksId = null) {
@@ -3782,7 +3783,8 @@ async function ueberweisen(art, ksId = null) {
   try { d = await api("ueberweisen"); } catch (e) { toast(e.message); return; }
   if (!d.quellen.length) { toast("Keine deiner Banken erlaubt Überweisungen über diese App"); return; }
   if (!d.aktiv) { ueberweisenErlauben(() => ueberweisen(art, ksId)); return; }
-  if (ksId && art === "ueberweisung" && d.quellen.find((k) => k.ks_id === ksId)?.sepa === false) { toast("Von diesem Konto erlaubt die Bank nur Umbuchungen auf eigene Konten"); return; }
+  if (ksId && art === "ueberweisung" && d.quellen.find((k) => k.ks_id === ksId)?.sepa === false) { toast(UW_NUR_INTERN); return; }
+  if (ksId && d.gesperrt.some((k) => k.ks_id === ksId)) { toast(UW_GESPERRT); return; }
   const zuletzt = d.letzte.find((l) => l.art === "umbuchung" && l.status === "ok");
   const quelle = d.quellen.find((k) => k.ks_id === ksId) || d.quellen.find((k) => k.name === zuletzt?.von && k.sepa) || d.quellen.find((k) => k.sepa) || d.quellen[0];
   const ziel = d.ziele.find((k) => k.iban === zuletzt?.iban && k.iban !== quelle.iban) || d.ziele.find((k) => k.iban !== quelle.iban);
@@ -3800,15 +3802,15 @@ function ueberweisenErlauben(danach) {
     try { await api("ueberweisen", { method: "PUT", body: { aktiv: true } }); sheetSchliessen(); danach(); } catch (e) { toast(e.message); sheetSchliessen(); }
   };
 }
-// Kontenliste als Menü am Knopf; extra: [{ text, fn }] darunter
+// Kontenliste als Menü am Knopf; extra: [{ text, fn }] darunter; Konten mit `grund` stehen blass am Ende und sind nicht wählbar
 function uwKontoWahl(knopf, titel, liste, gewaehlt, waehlen, extra = []) {
   const tippt = document.activeElement?.matches("input, textarea");
   if (tippt) document.activeElement.blur(); // erst die Tastatur einklappen, sonst sitzt das Menü falsch
   setTimeout(() => {
     if (!knopf.isConnected || $(".blatt.wahl-blatt:not(.abgang)")) return;
     const blatt = zweitesBlatt(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>${titel}</h3><span style="width:60px"></span></div>
-      <div class="mehr-liste">${liste.map((k) => `<button type="button" data-w="${k.iban}" class="${k.iban === gewaehlt ? "gewaehlt" : ""}">${uwSymbol(k)}<span style="flex:1;min-width:0">${esc(k.name)}<br><small class="leise">${esc(uwKonto(k))}</small></span>
-        ${k.betrag != null ? `<span class="rechts zahl">${geld(k.betrag, k.waehrung)}</span>` : ""}</button>`).join("")}${extra.map((x, i) => `<button type="button" data-x="${i}"><span class="ic">＋</span><span style="flex:1;min-width:0">${esc(x.text)}</span></button>`).join("")}</div>`, knopf);
+      <div class="mehr-liste breit">${liste.map((k) => `<button type="button" ${k.grund ? "disabled" : `data-w="${k.iban}"`} class="${k.iban === gewaehlt ? "gewaehlt" : ""}">${uwSymbol(k)}<span style="flex:1;min-width:0">${esc(k.name)}<br><small class="leise">${esc(uwKonto(k))}${k.grund ? `<br>${esc(k.grund)}` : ""}</small></span>
+        ${k.betrag != null && !k.grund ? `<span class="rechts zahl">${geld(k.betrag, k.waehrung)}</span>` : ""}</button>`).join("")}${extra.map((x, i) => `<button type="button" data-x="${i}"><span class="ic">＋</span><span style="flex:1;min-width:0">${esc(x.text)}</span></button>`).join("")}</div>`, knopf);
     $$("[data-w]", blatt).forEach((b) => (b.onclick = () => { zweitesBlattZu(); waehlen(b.dataset.w); }));
     $$("[data-x]", blatt).forEach((b) => (b.onclick = () => { zweitesBlattZu(); extra[+b.dataset.x].fn(); }));
   }, tippt && matchMedia("(pointer: coarse)").matches ? 320 : 0);
@@ -3860,7 +3862,9 @@ function ueberweisenForm(d, a) {
     } else merken();
     a.art = b.dataset.a; ueberweisenForm(d, a);
   }));
-  $("#uw-von").onclick = (ev) => uwKontoWahl(ev.currentTarget, "Von", d.quellen.filter((k) => um || k.sepa), a.von, (i) => {
+  $("#uw-von").onclick = (ev) => uwKontoWahl(ev.currentTarget, "Von", [...d.quellen.filter((k) => um || k.sepa),
+    ...(um ? [] : d.quellen.filter((k) => !k.sepa).map((k) => ({ ...k, grund: "Nur Umbuchungen auf eigene Konten" }))),
+    ...d.gesperrt.map((k) => ({ ...k, grund: "Von der Bank nicht freigegeben" }))], a.von, (i) => {
     if (i === a.nach) a.nach = d.quellen.some((k) => k.iban === a.von) ? a.von : ""; // dasselbe Konto gewählt: tauschen
     a.von = i; zeigen();
   });
@@ -5580,7 +5584,7 @@ function sheetSchliessen() {
 function zweitesBlatt(html, anker) {
   zweitesBlattZu();
   const hg = document.createElement("div"), s = document.createElement("div");
-  hg.className = "blatt-hintergrund"; s.className = "blatt wahl-blatt"; s.innerHTML = html;
+  hg.className = "blatt-hintergrund wahl-hintergrund"; s.className = "blatt wahl-blatt"; s.innerHTML = html;
   document.body.append(hg, s);
   hg.onclick = zweitesBlattZu;
   $$("[data-zu]", s).forEach((b) => (b.onclick = zweitesBlattZu));
@@ -5604,7 +5608,7 @@ function iosBlatt(s, hg, anker) {
   const r = anker?.getBoundingClientRect();
   if (r?.width && r.bottom > 0 && r.top < innerHeight) {
     s.classList.add("menue"); hg.classList.add("menue");
-    const breite = Math.min(290, innerWidth - 24), hoehe = s.offsetHeight;
+    const breite = Math.min($(".mehr-liste.breit", s) ? 340 : 290, innerWidth - 24), hoehe = s.offsetHeight;
     const links = Math.max(12, Math.min(innerWidth - breite - 12, r.left + r.width / 2 > innerWidth * 0.6 ? r.right - breite : r.left));
     const unten = r.bottom + 8 + hoehe < innerHeight - 24 || r.top < innerHeight / 2;
     Object.assign(s.style, { width: `${breite}px`, left: `${links}px`, transformOrigin: `${r.left + r.width / 2 - links}px ${unten ? "0" : "100%"}` },

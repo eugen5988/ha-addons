@@ -193,6 +193,8 @@ button { cursor: pointer; }
   padding: 6px 11px; font-size: 13.5px; white-space: nowrap; }
 .chip.aktiv { background: var(--tinte); color: var(--grund); border-color: var(--tinte); }
 .mehr-liste button.gewaehlt { font-weight: 600; color: var(--akzent); }
+.mehr-liste button:disabled { color: var(--leise); cursor: default; }
+.mehr-liste button:disabled > :first-child { opacity: .5; }
 .mehr-liste .haken { color: var(--akzent); font-weight: 700; }
 .chip.vorschlag { border-color: var(--akzent); color: var(--akzent); font-weight: 600; }
 
@@ -317,6 +319,9 @@ body.markieren .tabs { visibility: hidden; }
   background: var(--grund); border-radius: 22px 22px 0 0; max-height: calc(100% - 28px - var(--oben));
   overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px calc(20px + var(--unten));
   animation: hoch .26s cubic-bezier(.2,.8,.2,1); }
+/* Auswahl über einem offenen Blatt: Ihre Fläche liegt über #sheet, damit ein Tipp daneben nur die Auswahl schließt */
+.wahl-hintergrund { z-index: 42 !important; }
+.wahl-blatt { z-index: 43 !important; }
 @keyframes hoch { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .blatt, #sheet { animation: none; } }
 .griff { width: 38px; height: 5px; border-radius: 3px; background: var(--linie); margin: 2px auto 10px; }
@@ -496,7 +501,7 @@ details.erweitert[open] summary::before { transform: rotate(90deg); }
 .anleitung { margin: 0 4px 8px; padding-left: 20px; font-size: 14.5px; line-height: 1.45; }
 .anleitung li { margin-bottom: 12px; }
 .anleitung .knopfreihe { margin-top: 8px; }
-a.knopf { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+:is(a, label).knopf { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 
 /* Ziehen zum Aktualisieren */
 #ziehen { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 6px); z-index: 30; width: 34px; height: 34px;
@@ -736,7 +741,7 @@ html.rolle .zurueck-vorschau #ansicht, html.rolle.ios #ansicht.wird-gezogen { ma
 .qr-scan :is(p, .qr-knoepfe) { position: relative; }
 .qr-rahmen { position: absolute; left: 50%; top: 42%; width: min(68vw, 300px); aspect-ratio: 1; translate: -50% -50%; border: 3px solid #fff; border-radius: 26px; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .45); }
 .qr-rahmen[hidden] { display: none; }
-.qr-text { margin: 0; text-align: center; font-size: 16px; max-width: 320px; }
+.qr-text { margin: 0; text-align: center; text-wrap: balance; font-size: 16px; max-width: 320px; }
 .qr-knoepfe { display: flex; gap: 10px; width: 100%; max-width: 420px; }
 .qr-knoepfe .knopf { flex: 1; text-align: center; cursor: pointer; }
 

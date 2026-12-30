@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.83.2
+
+- Behoben: Beim Umbuchen und Überweisen fehlte unter „Von“ das Hauptkonto, wenn die Bank unter derselben Kontonummer noch andere Konten führt (z. B. eine Karte bei comdirect)
+- Konten, von denen die Bank keine Überweisung erlaubt, stehen jetzt blass am Ende der Auswahl, mit dem Grund
+- Ein Tipp neben die Kontoauswahl schließt sie jetzt überall, auch auf dem Blatt dahinter
+- Kontoauswahl etwas breiter, die IBAN bricht nicht mehr um
+- QR-Code scannen: „Bild auswählen“ steht jetzt mittig im Knopf
+
 ## 1.83.1
 
 - Behoben: Umbuchungen und Überweisungen bei comdirect scheiterten mit „9110 Technischer Fehler“. comdirect verlangt dafür ein anderes SEPA-Format als andere Banken; die App nimmt jetzt das, das die Bank für den Auftrag nennt
