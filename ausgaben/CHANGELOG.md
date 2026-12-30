@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.83.4
+
+- Runterziehen zum Aktualisieren geht jetzt auch auf der Seite eines Kontos (ruft nur diese Bank ab), im Depot und unter Vermögen (ruft alles ab)
+- Leeres Betragsfeld: Die Schreibmarke steht jetzt zwischen „0“ und dem Komma, beim Umbuchen, Überweisen und bei Einträgen
+
 ## 1.83.3
 
 - Umbuchen: Bei Trade Republic steht jetzt auch das Guthaben, in der Auswahl und unter „Auf“

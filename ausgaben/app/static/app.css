@@ -335,6 +335,17 @@ body.markieren .tabs { visibility: hidden; }
 .betragseingabe input { border: 0; background: transparent; font-family: var(--anzeige); font-size: 48px;
   font-weight: 700; letter-spacing: -0.03em; width: 6.5ch; text-align: right; outline: none;
   font-variant-numeric: tabular-nums; }
+/* Leeres Betragsfeld: Die Schreibmarke steht zwischen „0“ und dem Komma. Der Platzhalter rückt mit dem Text ein, deshalb zeichnet
+   ihn .bt-feld selbst und das Feld beginnt eine Ziffer weiter rechts (margin gleicht die zusätzliche Breite aus) */
+.bt-feld { display: inline-grid; align-items: baseline; --bt-weite: -.03em; }
+.bt-feld > input { grid-area: 1 / 1; }
+@supports selector(:has(a)) {
+  .bt-feld:has(> input:placeholder-shown)::before { content: "0,00"; grid-area: 1 / 1; justify-self: start; font-family: var(--anzeige); font-size: 48px; font-weight: 700;
+    letter-spacing: var(--bt-weite); color: var(--leise); opacity: .75; pointer-events: none; white-space: nowrap; }
+  .betragseingabe .bt-feld > input:placeholder-shown { field-sizing: content; text-align: left !important; padding-left: calc(1ch + var(--bt-weite)); margin-right: calc(-1ch - var(--bt-weite)); }
+  @supports (field-sizing: content) { .betragseingabe .bt-feld > input:placeholder-shown { width: auto; min-width: 0; } }
+  .betragseingabe .bt-feld > input:placeholder-shown::placeholder { color: transparent; }
+}
 .betragseingabe select { border: 0; background: var(--flaeche-2); border-radius: 10px; padding: 6px 8px;
   font-size: 17px; font-weight: 600; }
 .umrechnung { text-align: center; font-size: 13px; color: var(--leise); min-height: 18px; }
@@ -714,7 +725,7 @@ html.rolle .zurueck-vorschau #ansicht, html.rolle.ios #ansicht.wird-gezogen { ma
 
 /* ---------- Umbuchen und Überweisen ---------- */
 .uw-euro { font-family: var(--anzeige); font-size: 30px; font-weight: 600; color: var(--leise); }
-@supports (field-sizing: content) { #uw-betrag { field-sizing: content; width: auto; min-width: 2ch; max-width: 80%; text-align: center; } }
+@supports (field-sizing: content) { #uw-betrag { field-sizing: content; width: auto; min-width: 2ch; max-width: 72vw; text-align: center; } }
 .uw-konten { position: relative; margin: 12px 0; background: var(--flaeche); border-radius: var(--radius); overflow: hidden; }
 .uw-konto { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 66px; padding: 9px 14px; border: 0; background: none; color: var(--tinte); font: inherit; text-align: left; }
 .uw-konto + .uw-konto { border-top: 1px solid var(--linie); }

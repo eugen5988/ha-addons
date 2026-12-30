@@ -1892,7 +1892,7 @@ function erfassen(e = null) {
   sheetOeffnen(`<div class="griff"></div>
     <div class="sheet-kopf"><button data-zu>Abbrechen</button><h3 id="erf-titel">${neu ? (modusStart === "einnahme" ? "Neue Einnahme" : "Neue Ausgabe") : "Eintrag"}</h3><button class="fett" id="speichern">Sichern</button></div>
     ${neu ? `<div class="erf-knoepfe"><button class="beleg-knopf" id="beleg"><span aria-hidden="true">📷</span>Kassenbon</button><button class="beleg-knopf" id="sprechen" type="button"><span aria-hidden="true">🎤</span><span id="sprechen-text">Sprechen</span></button></div><input type="file" id="beleg-datei" accept="image/*" hidden><div id="beleg-info"></div>` : ""}
-    <div class="betragseingabe"><input id="betrag" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${d.betrag === "" ? "" : esc(Math.abs(d.betrag).toFixed(2).replace(".", ","))}" aria-label="Betrag">
+    <div class="betragseingabe"><span class="bt-feld"><input id="betrag" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${d.betrag === "" ? "" : esc(Math.abs(d.betrag).toFixed(2).replace(".", ","))}" aria-label="Betrag"></span>
       <select id="waehrung" aria-label="Währung">${S.meta.waehrungen.map((w) => `<option ${w === d.waehrung ? "selected" : ""}>${w}</option>`).join("")}</select></div>
     <div class="umrechnung" id="umrechnung"></div>
     <div class="vorzeichen"><div class="segment" style="width:330px;max-width:100%"><button data-v="aus" class="${modusStart === "aus" ? "aktiv" : ""}">Ausgabe</button><button data-v="ein" class="${modusStart === "ein" ? "aktiv" : ""}">Erstattung</button><button data-v="einnahme" class="${modusStart === "einnahme" ? "aktiv" : ""}">Einnahme</button></div></div>
@@ -3627,6 +3627,7 @@ async function kontostandAnsicht() {
     $$(".tabs [data-tab]").forEach((b) => b.classList.toggle("aktiv", b.dataset.tab === "uebersicht"));
   }
   S.unterseiteAktiv = kontostandAnsicht;
+  if (d.konten.some((k) => !k.hand)) $(".kopf").ziehen = () => allesAktualisieren(kontostandAnsicht);
   $("#vm-neu").onclick = () => postenBearbeiten(null, "sachwert");
   $("#vm-schuld").onclick = () => postenBearbeiten(null, "schuld");
   $("#vm-bondora")?.addEventListener("click", () => { bondoraVon = kontostandAnsicht; bondoraAnmelden(); });
@@ -3822,7 +3823,7 @@ function ueberweisenForm(d, a) {
   const von = () => d.quellen.find((k) => k.iban === a.von), nach = () => d.ziele.find((k) => k.iban === a.nach);
   sheetOeffnen(`${uwKopf(UW_TITEL[a.art])}
     <div class="segment" id="uw-art">${Object.entries(UW_TITEL).map(([w, t]) => `<button data-a="${w}" class="${a.art === w ? "aktiv" : ""}">${t}</button>`).join("")}</div>
-    <div class="betragseingabe"><input id="uw-betrag" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${esc(a.betrag)}" aria-label="Betrag in Euro"><span class="uw-euro" aria-hidden="true">€</span></div>
+    <div class="betragseingabe"><span class="bt-feld"><input id="uw-betrag" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${esc(a.betrag)}" aria-label="Betrag in Euro"></span><span class="uw-euro" aria-hidden="true">€</span></div>
     <div class="uw-konten"><button type="button" class="uw-konto" id="uw-von"></button>${um ? `<button type="button" class="uw-konto" id="uw-nach"></button>
       <button type="button" class="uw-tausch" id="uw-tausch" aria-label="Konten tauschen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4v15m0 0-4-4m4 4 4-4M16 20V5m0 0-4 4m4-4 4 4"/></svg></button>` : ""}</div>
     ${um ? "" : `<div class="knopfreihe uw-lesen"><button type="button" class="knopf zweit" id="uw-qr">QR-Code</button>${navigator.clipboard?.readText ? '<button type="button" class="knopf zweit" id="uw-einf">Einfügen</button>' : ""}</div>`}
@@ -4116,8 +4117,7 @@ async function bondoraAnsicht(von) {
     try { await api(`kontostand/${x.dataset.doppelt}`, { method: "DELETE" }); await metaLaden(); toast("Gelöscht"); bondoraAnsicht(); } catch (e) { toast(e.message); }
   }));
   $("#bo-neu").onclick = () => bondoraAnmelden(b);
-  $("#bo-abruf")?.addEventListener("click", () => abrufBlatt({ bondora: true, danach: bondoraAnsicht,
-    starten: async () => ({ bondora: await api("bondora/abrufen", { method: "POST", zeitlimit: 90000 }) }) }));
+  $("#bo-abruf")?.addEventListener("click", () => abrufBlatt({ bondora: true, danach: bondoraAnsicht, starten: bondoraAbrufen }));
   $("#bo-weg").onclick = async () => {
     if (!confirm("Bondora entfernen? Zugangsdaten, Konten und ihr Verlauf werden gelöscht.")) return;
     try { await api("bondora", { method: "DELETE" }); await metaLaden(); S.bondora = null; toast("Bondora entfernt"); zurueck(); } catch (e) { toast(e.message); }
@@ -4219,6 +4219,7 @@ async function kontoUmsaetze(kid) {
     <div id="ku-liste"></div>`);
   $("#zurueck").onclick = () => kontostandAnsicht();
   S.unterseiteAktiv = () => kontoUmsaetze(kid);
+  if (d.bank_id !== 0) $(".kopf").ziehen = () => kontoAktualisieren(d.bank_id, () => kontoUmsaetze(kid));
   if ($("#kv")) kontoVerlauf($("#kv"), k);
   $("#ku-umbuchen")?.addEventListener("click", () => ueberweisen("umbuchung", kid));
   $("#ku-ueberweisen")?.addEventListener("click", () => ueberweisen("ueberweisung", kid));
@@ -4288,6 +4289,7 @@ function depotAnsicht(k, d) {
     <p class="leise" style="font-size:13px;margin:12px 4px">Kurse vom letzten Abruf bei Trade Republic. Gewinn und Verlust beziehen sich auf den durchschnittlichen Kaufkurs, ohne Dividenden, Gebühren und Steuern.</p>`);
   $("#zurueck").onclick = () => kontostandAnsicht();
   S.unterseiteAktiv = () => kontoUmsaetze(k.id);
+  $(".kopf").ziehen = () => kontoAktualisieren(null, () => kontoUmsaetze(k.id));
   $("#dp-bearbeiten").onclick = () => kontostandBearbeiten(k, () => kontoUmsaetze(k.id));
   kontoVerlauf($("#kv"), k, () => kontoUmsaetze(k.id));
 }
@@ -4747,10 +4749,7 @@ async function trAnsicht() {
   $("#zurueck").onclick = kontenAnsicht;
   abrufBlockKlicks();
   $("#bk-konto")?.addEventListener("click", () => kontoBearbeiten(konto, trAnsicht, true));
-  const abruf = (voll) => abrufBlatt({ tr: t, danach: trAnsicht, starten: async () => {
-    const r = await api("tr/abrufen" + (voll ? "?voll=true" : ""), { method: "POST" });
-    return { tr: { neu: r.neu, zustand: r.status.zustand, meldung: r.status.letzte_meldung } };
-  } });
+  const abruf = (voll) => abrufBlatt({ tr: t, danach: trAnsicht, starten: () => trAbrufen(voll) });
   $("#tr-abruf").onclick = () => abruf(false);
   $("#tr-voll").onclick = () => abruf(true);
   $("#tr-login").onclick = () => trAnmelden("", () => trAnsicht());
@@ -5693,7 +5692,9 @@ function ziehenAnzeige() {
 let ziehtGerade = false, aktualisiertGerade = false;
 function ziehenAktivieren() {
   let y0 = 0, x0 = 0, zug = 0, richtung = null, aktiv = false, gefuehlt = false;
-  const erlaubt = () => ["uebersicht", "eintraege", "verlauf", "pruefen"].includes(S.tab) && $("#sheet").hidden && !aktualisiertGerade;
+  // Unterseiten hängen ihren Abruf an die Kopfzeile (`$(".kopf").ziehen`), dann gilt er nur, solange die Seite steht
+  const eigener = () => $(".kopf", ansicht)?.ziehen;
+  const erlaubt = () => (["uebersicht", "eintraege", "verlauf", "pruefen"].includes(S.tab) || eigener()) && $("#sheet").hidden && !aktualisiertGerade;
   const setzen = (px, mitUebergang) => {
     const el = ziehenAnzeige();
     const anteil = Math.min(1, px / ZIEH_SCHWELLE);
@@ -5732,21 +5733,48 @@ function ziehenAktivieren() {
     if (zug >= ZIEH_SCHWELLE) {
       setzen(60, true);
       const el = ziehenAnzeige(); el.classList.add("laedt");
-      allesAktualisieren().finally(() => { el.classList.remove("laedt"); setzen(0, true); });
+      (eigener() || allesAktualisieren)().finally(() => { el.classList.remove("laedt"); setzen(0, true); });
     } else setzen(0, true);
   };
   document.addEventListener("touchend", ende);
   document.addEventListener("touchcancel", ende);
 }
 const OFFLINE_ABRUF = "Offline – Bankabruf geht nur mit Verbindung";
+const trAbrufen = async (voll = false) => {
+  const r = await api("tr/abrufen" + (voll ? "?voll=true" : ""), { method: "POST" });
+  return { tr: { neu: r.neu, zustand: r.status.zustand, meldung: r.status.letzte_meldung } };
+};
+const bondoraAbrufen = async () => ({ bondora: await api("bondora/abrufen", { method: "POST", zeitlimit: 90000 }) });
+// Ohne Netz nicht minutenlang warten: erst kurz prüfen, ob der Server erreichbar ist
+async function abrufMoeglich() {
+  const t = navigator.onLine === false ? { ok: false } : await verbindungTesten(S.offline ? 2500 : 4000);
+  if (!t.ok && t.status !== 401) { offlineMelden(null); toast(OFFLINE_ABRUF); return false; }
+  onlineMelden();
+  return true;
+}
+// Nur die Quelle eines Kontos abrufen (Seite des Kontos): bankId wie in `kontostaende` – null = Trade Republic, -1 = Bondora
+async function kontoAktualisieren(bankId, danach) {
+  aktualisiertGerade = true;
+  try {
+    if (!await abrufMoeglich()) return;
+    if (bankId === -1) abrufBlatt({ bondora: true, danach, starten: bondoraAbrufen });
+    else if (bankId == null) {
+      const tr = await api("tr");
+      if (tr.eingerichtet) abrufBlatt({ tr, danach, starten: () => trAbrufen() }); else toast("Trade Republic ist nicht verbunden");
+    } else {
+      const b = (S.banken = await api("banken")).banken.find((x) => x.id === bankId);
+      auftragStarten(bankId, { art: "abruf" }, danach, b?.pin_gespeichert);
+    }
+  } catch (err) {
+    toast(err.offline ? OFFLINE_ABRUF : err.message);
+  } finally {
+    aktualisiertGerade = false;
+  }
+}
 async function allesAktualisieren(danach = null) {
   aktualisiertGerade = true;
   try {
-    // Ohne Netz nicht minutenlang warten: erst kurz prüfen, ob der Server erreichbar ist
-    if (navigator.onLine === false) { offlineMelden(null); toast(OFFLINE_ABRUF); return; }
-    const t = await verbindungTesten(S.offline ? 2500 : 4000);
-    if (!t.ok && t.status !== 401) { offlineMelden(null); toast(OFFLINE_ABRUF); return; }
-    onlineMelden();
+    if (!await abrufMoeglich()) return;
     const [d, tr, bo] = await Promise.all([api("banken"), api("tr"), api("bondora")]);
     const banken = d.produkt_id ? d.banken.filter((b) => b.aktiv && b.pin_gespeichert) : [];
     const starten = () => api("aktualisieren", { method: "POST", zeitlimit: 60000 });

@@ -99,6 +99,7 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   `data-anker` an ihrem Platz), nach jedem `await` `fvNr` prüfen; offene Kategorien in `S.fv.offen`
 - App-Sperre am Ende von `app.js` (`sperre()`, `pinFeld`, `sperreZeigen`): nur iOS, nur im Browser (`ausgaben_sperre`, PBKDF2), reiner Sichtschutz; Face ID über
   WebAuthn ohne Server, geht nie über IP-Adressen. `ausgaben_sperre*` nicht in die Diagnose-Datei
+- Runterziehen: auf Unterseiten `$(".kopf").ziehen = () => Promise` setzen (Konto: `kontoAktualisieren`, Vermögen: `allesAktualisieren`)
 - Umsatzabruf: immer `abrufBlatt({ banken, tr, starten, danach })` in `app.js` (ein Kasten je Quelle, TAN/Freigabe darin); `toast` nur für kurze Bestätigungen
   oder wenn das Fenster zu ist. `auftragStarten` fragt nur die PIN ab und öffnet es. Offene Seiten laden nach einem Update selbst neu (`fassungPruefen`,
   vergleicht `?v=` mit `fassung` aus `/api/ping`)
