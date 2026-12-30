@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.84.1
+
+- Eintrag öffnen: Es ist nur noch die gewählte Kategorie zu sehen. „Ändern“ klappt die übrigen auf, nach der Wahl klappen sie wieder zu. Bei Einträgen, die noch zu prüfen sind, ist die Auswahl gleich offen
+
 ## 1.84.0
 
 - Die Haushaltsbilanz hat jetzt einen eigenen Tab („Bilanz“) in der unteren Leiste, dort wo bisher der Verlauf war. Ein zweiter Tipp auf den Tab führt zum aktuellen Monat

@@ -1880,6 +1880,8 @@ function erfassen(e = null) {
   const istEinnahmeKat = (id) => !!kat(id)?.einnahme;
   const modusStart = istEinnahmeKat(d.kategorie_id) ? "einnahme" : erstattung ? "ein" : "aus";
   const kats = S.meta.kategorien.filter((k) => !k.archiviert || k.id === d.kategorie_id);
+  // Vorhandener Eintrag: nur seine Kategorie zeigen, die übrigen erst auf Tipp. Offen bleibt die Auswahl, wenn sie noch zu prüfen ist
+  const katZu = !neu && !!kat(d.kategorie_id) && !e.pruefen;
   const aufgeteilt = e && e.betrag_original != null && Math.abs(e.betrag_original - e.betrag) > 0.004
     ? `Aufgeteilt aus <b>${geld(e.betrag_original, e.waehrung)}</b> (ursprünglicher Betrag)` : "";
   const herkunft = e && e.quelle === "manuell" && aufgeteilt ? `<div class="herkunft">${aufgeteilt}</div>`
@@ -1899,7 +1901,8 @@ function erfassen(e = null) {
     <label class="feld"><span>Bezeichnung</span><input id="bezeichnung" type="text" inputmode="text" autocomplete="off" value="${esc(d.bezeichnung)}" placeholder="${neu ? "z. B. Glühwein 12 – Betrag wird erkannt" : "z. B. Bäcker, Tanken, Geschenk"}" ${neu ? 'enterkeyhint="done"' : ""}></label>
     <div id="schnell-info" class="schnell-info" hidden></div>
     <div id="vorschlaege"></div>
-    <div class="katgitter" id="katgitter">${kats.map((k) => `<button data-k="${k.id}" style="--kf:${esc(k.farbe)}" ${k.einnahme ? 'data-einnahme="1"' : ""} class="${k.id === d.kategorie_id ? "aktiv" : ""}" ${!!k.einnahme !== (modusStart === "einnahme") ? "hidden" : ""}><span>${esc(k.icon)}</span>${esc(k.name)}</button>`).join("")}<button class="kat-neu" id="kat-neu" type="button"><span>＋</span>Neue Kategorie</button></div>
+    ${neu ? "" : '<div class="mehr-liste kat-wahl"><button type="button" id="kat-zeile" aria-controls="katgitter"></button></div>'}
+    <div class="katgitter" id="katgitter" ${katZu ? "hidden" : ""}>${kats.map((k) => `<button data-k="${k.id}" style="--kf:${esc(k.farbe)}" ${k.einnahme ? 'data-einnahme="1"' : ""} class="${k.id === d.kategorie_id ? "aktiv" : ""}" ${!!k.einnahme !== (modusStart === "einnahme") ? "hidden" : ""}><span>${esc(k.icon)}</span>${esc(k.name)}</button>`).join("")}<button class="kat-neu" id="kat-neu" type="button"><span>＋</span>Neue Kategorie</button></div>
     <div class="kat-neu-form" id="kat-neu-form" hidden>
       <div class="zwei" style="grid-template-columns:64px 1fr"><label class="feld"><span>Symbol</span><input id="kn-icon" value="🏷️" style="text-align:center;font-size:21px" autocomplete="off"></label>
         <label class="feld"><span>Name</span><input id="kn-name" autocomplete="off" placeholder="z. B. Baumarkt"></label></div>
@@ -1936,9 +1939,22 @@ function erfassen(e = null) {
   kontoFeld($("#konto"));
   const betragFeld = $("#betrag");
   if (neu) setTimeout(() => betragFeld.focus(), 280);
+  const katAuf = (auf) => {
+    $("#katgitter").hidden = !auf;
+    if (!auf) $("#kat-neu-form").hidden = true;
+    katZeile();
+  };
+  const katZeile = () => {
+    const z = $("#kat-zeile"), k = kat(katId), auf = !$("#katgitter").hidden;
+    if (!z) return;
+    z.innerHTML = `<span class="ic" style="${icFarbe(k?.farbe || "#9AA3AE")}">${esc(k?.icon || "？")}</span><span style="min-width:0">${esc(k?.name || "Kategorie wählen")}</span><span class="rechts">${auf ? "Fertig" : "Ändern"}</span>`;
+    z.setAttribute("aria-expanded", auf);
+  };
+  if (!neu) { katZeile(); $("#kat-zeile").onclick = () => katAuf($("#katgitter").hidden); }
   const katWaehlen = (b) => {
     katId = +b.dataset.k;
     $$("#katgitter button").forEach((x) => x.classList.toggle("aktiv", x === b));
+    if (!neu) katAuf(false);
   };
   let katManuell = !neu; // von Hand gewählte Kategorie überschreibt die Schnelleingabe nie
   let schnellInfoNeu = null; // wird unten von der Schnelleingabe gesetzt
@@ -1989,6 +2005,7 @@ function erfassen(e = null) {
       const sichtbar = $$("#katgitter button[data-einnahme]");
       if (!katId && sichtbar.length === 1) katWaehlen(sichtbar[0]);
     }
+    if (!neu) { if (katId) katZeile(); else katAuf(true); }
   }));
   const umrechnungZeigen = async () => {
     const w = $("#waehrung").value, b = zahlLesen(betragFeld.value);
@@ -2203,8 +2220,7 @@ function erfassen(e = null) {
         if (p && p.zahl !== schnellZahl) betragSetzen(p.betrag);
         schnellZahl = autoBetrag = null; clearTimeout(kTimer); katSuche = null; schnellName = null; schnellInfo();
         $("#bezeichnung").value = x.bezeichnung;
-        katId = x.kategorie_id; katManuell = true;
-        $$("#katgitter button").forEach((y) => y.classList.toggle("aktiv", +y.dataset.k === katId));
+        katManuell = true; katSetzen(x.kategorie_id); katZeile();
         if (!betragFeld.value && x.letzter_betrag) betragFeld.value = Math.abs(x.letzter_betrag).toFixed(2).replace(".", ",");
         $("#vorschlaege").innerHTML = "";
         umrechnungZeigen();

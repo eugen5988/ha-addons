@@ -412,6 +412,8 @@ html.ios .vorzeichen .segment { width: 100% !important; }
 html.ios #vorschlaege { margin: -10px 0 14px; }
 html.ios #vorschlaege:empty { margin: 0; }
 html.ios .schnell-info { font-size: 15px; line-height: 20px; margin: -10px 16px 14px; }
+html.ios .kat-wahl { margin: 0 0 18px; }
+html.ios .kat-wahl:has(+ .katgitter:not([hidden])) { margin-bottom: 10px; }
 html.ios .katgitter { grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 12px 4px; margin: 0 0 18px; padding: 16px 8px 14px; border-radius: 26px; background: var(--flaeche); }
 html.ios .katgitter button { min-height: 0; padding: 0; gap: 6px; border: 0; border-radius: 16px; background: none; justify-content: flex-start; font-size: 12px; line-height: 15px; overflow-wrap: anywhere; hyphens: auto; }
 html.ios .katgitter button span { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; font-size: 27px; background: color-mix(in srgb, var(--kf, var(--leise)) 17%, transparent); transition: box-shadow .18s; }
