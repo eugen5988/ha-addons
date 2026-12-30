@@ -319,7 +319,9 @@ with TestClient(app) as c:
     pruef("Bank ohne Überweisungen: nichts gesendet", stand(j)["status"] == "abgebrochen" and not m)
 
     # ---- Echtzeit nur, wenn die Bank sie anbietet
-    pruef("Echtzeit unbekannt: abgelehnt", c.post("/api/ueberweisen", headers=H, json=auftrag(echtzeit=True)).status_code == 422)
+    pruef("Echtzeit unbekannt: wählbar", c.get("/api/ueberweisen", headers=H).json()["quellen"][0]["echtzeit"] is None)
+    j, m = sende_mit(BPD.replace(b"HIIPZS", b"HIDSES"), echtzeit=True)
+    pruef("Bank ohne Echtzeit: nichts gesendet, auch nicht normal", stand(j)["status"] == "abgebrochen" and not m)
     HIUPD = f"HIUPD:7:6:4+{{}}::280:99999999+{{}}+K1+1+EUR+MUSTER, MAX++Giro++{{}}'"
     upd = SegmentSequence((HIUPD.format(1, GIRO, "HKCCS:1+HKIPZ:1") + HIUPD.format(2, TAGESGELD, "HKSAL:1")).encode())
     ueberweisung.koennen_merken(bid, N(bpd=SegmentSequence(BPD), upd=upd), fints_sync.bank_laden(bid)["konten"])
@@ -341,6 +343,13 @@ with TestClient(app) as c:
     pruef("Nur erlaubte Konten als Quelle, alle als Ziel", [k["iban"] for k in d["quellen"]] == [GIRO] and {GIRO, TAGESGELD, DEPOT} == {k["iban"] for k in d["ziele"]})
     ziel = next(k for k in d["ziele"] if k["iban"] == DEPOT)
     pruef("Eigenes Konto aus früheren Überweisungen", ziel["name"] == "Trade Republic" and ziel["inhaber"] == "Max Muster")
+    db.x("INSERT INTO konten (name, typ) VALUES ('TR-Test', 'auto_tr')") if not db.q1("SELECT 1 FROM konten WHERE typ='auto_tr'") else None
+    pruef("Trade Republic nicht verbunden: kein Guthaben", ziel["betrag"] is None)
+    db.setze_einstellung("tr_telefon", "+490000")
+    kontostand.merken("tr", "Trade Republic", 321.5)
+    ziel = next(k for k in c.get("/api/ueberweisen", headers=H).json()["ziele"] if k["iban"] == DEPOT)
+    pruef("Guthaben bei Trade Republic steht dabei", (ziel["betrag"], ziel["waehrung"]) == (321.5, "EUR"))
+    db.setze_einstellung("tr_telefon", None)
     pruef("Bekannte Empfänger ohne eigene Konten und Lastschriften", [e["name"] for e in d["empfaenger"] if e["iban"] != FREMD] == ["Anna Beispiel"])
     Klient.drehbuch[:] = [APP, FERTIG]
     j = senden(auftrag(art="umbuchung", iban=DEPOT, name="Max Muster", zweck=""))
@@ -376,6 +385,10 @@ with TestClient(app) as c:
     pruef("Fremde IBAN zählt trotz gleicher Nummer nicht", rechte(zwei[1:], ("123456700", "Girokonto", GIRO, karte), ("123456700", "Zweitkonto", iban("20041111", 9), alles)) == {GIRO: (False, False, False)})
     pruef("Bank führt nicht alles auf: nicht sperren", rechte(zwei[1:], ("123456700", "Girokonto", GIRO, karte), usage="1") == {GIRO: (True, False, True)})
     pruef("Nur Umbuchung genannt: dabei bleibt es", rechte(zwei[1:], ("123456700", "Girokonto", GIRO, "HKCUM:1"), usage="1") == {GIRO: (False, True, False)})
+    db.setze_einstellung(f"fints_koennen_{bid}", json.dumps({GIRO: {"sepa": False, "intern": False, "echtzeit": False, "inhaber": []}}))
+    pruef("Echtzeit ohne Aussage der Bank bleibt offen", rechte(zwei[1:], ("123456700", "Girokonto", GIRO, "HKCCS:1"), usage="1") == {GIRO: (True, False, None)})
+    rechte(zwei[1:], ("123456700", "Girokonto", GIRO, "HKCCS:1"))
+    pruef("Echtzeit gesperrt: abgelehnt", c.post("/api/ueberweisen", headers=H, json=auftrag(echtzeit=True)).status_code == 422)
     db.setze_einstellung(f"fints_koennen_{bid}", json.dumps({GIRO: {"sepa": False, "intern": False, "echtzeit": False, "inhaber": []}}))
     pruef("Falsch gelesene Rechte bis 1.83.1 gelten nicht mehr", GIRO in {k["iban"] for k in c.get("/api/ueberweisen", headers=H).json()["quellen"]})
 

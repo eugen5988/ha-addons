@@ -432,6 +432,8 @@ class Job(threading.Thread):
         if not konto:
             raise Abbruch("Das Konto gibt es bei dieser Bank nicht mehr")
         kann = ueberweisung.koennen(self.bank_id).get(a["von"]) or {}
+        if a["echtzeit"] and kann.get("echtzeit") is False:  # erst durch diese Anmeldung bekannt
+            raise Abbruch(ueberweisung.KEINE_ECHTZEIT + ". Es wurde nichts gesendet.")
         inhaber = kann.get("inhaber") or umbuchung.inhaber() or [a["name"]]
         self.meldung = "Auftrag wird an die Bank übergeben …"
         if self._abbrechen.is_set():

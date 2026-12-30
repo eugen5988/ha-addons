@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.83.3
+
+- Umbuchen: Bei Trade Republic steht jetzt auch das Guthaben, in der Auswahl und unter „Auf“
+- Umbuchen und Überweisen: Der Schalter „Sofortüberweisung“ (bisher „Echtzeit“) ist jetzt immer da. Bietet die Bank das für ein Konto nicht an, steht es dabei; ein Sofort-Auftrag wird nie stillschweigend als normaler gesendet
+
 ## 1.83.2
 
 - Behoben: Beim Umbuchen und Überweisen fehlte unter „Von“ das Hauptkonto, wenn die Bank unter derselben Kontonummer noch andere Konten führt (z. B. eine Karte bei comdirect)

@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS ueberweisungen (
 """
 TR_BLZ = "10012345"
 NICHT_UEBERWIESEN = re.compile(r"lastschrift|direct ?debit|karte|card|entgelt|abschluss|zins", re.I)
+KEINE_ECHTZEIT = "Die Bank bietet für dieses Konto über FinTS keine Echtzeitüberweisung an"
 UNKLAR = "Es ist nicht sicher, ob der Auftrag ausgeführt wurde. Sieh in der App deiner Bank nach, bevor du es noch einmal versuchst."
 
 
@@ -119,7 +120,7 @@ def koennen_merken(bank_id, f, konten):
             "fassung": RECHTE_FASSUNG,
             "sepa": sepa_bank and (offen or "HKCCS" in erlaubt),
             "intern": intern_bank and "HKCUM" in erlaubt,  # Umbuchung auf eigene Konten derselben Bank, z. B. vom Tagesgeld
-            "echtzeit": echtzeit and ("HKIPZ" in erlaubt or (offen and "HKCCS" not in erlaubt)),
+            "echtzeit": echtzeit and ("HKIPZ" in erlaubt or (offen and "HKCCS" not in erlaubt) or (None if offen else False)),  # None = unbekannt
             "inhaber": list(dict.fromkeys(n for u in upds for n in (getattr(u, "name_account_owner_1", None), getattr(u, "name_account_owner_2", None)) if n))}
         # Ohne Kontonummer: genug, um bei einem fehlenden Konto den Grund zu sehen
         log.info("Zahlungsrechte %s, Konto %d von %d: %s (%d Angaben, %s)", bank_id, nr, len(konten),
@@ -169,7 +170,7 @@ def _bankkonten():
             yield {"iban": k["iban"].upper(), "name": s.get("eigener_name") or b["name"], "bank": b["name"],
                    "bank_id": b["id"], "schluessel": k["schluessel"], "bic": k.get("bic") or "", "konto_id": b["konto_id"], "ks_id": s.get("id"),
                    "betrag": s.get("betrag"), "waehrung": s.get("waehrung") or "EUR", "pin_gespeichert": bool(b["pin"]),
-                   "sepa": kk.get("sepa", True), "intern": bool(kk.get("intern")), "echtzeit": bool(kk.get("echtzeit")), "inhaber": inhaber[0] if inhaber else ""}
+                   "sepa": kk.get("sepa", True), "intern": bool(kk.get("intern")), "echtzeit": kk.get("echtzeit") if kk.get("sepa", True) else False, "inhaber": inhaber[0] if inhaber else ""}
 
 
 def _umsatz_empfaenger():
@@ -200,6 +201,11 @@ def daten():
     for iban, name, _tag in umsatz:  # eigene Konten, auf die schon überwiesen wurde
         if iban not in bekannt and umbuchung.ist_eigenes_konto(name):
             fremd(iban, "Trade Republic" if iban[4:12] == TR_BLZ else name, lesbarer_name(name), False)
+
+    guthaben = db.q1("SELECT betrag, waehrung FROM kontostaende WHERE schluessel='tr'") if tr else None  # = kontostand.TR
+    tr_ziele = [z for z in ziele if z.get("tr")]
+    if guthaben and len(tr_ziele) == 1:  # bei mehreren ist nicht klar, welches das verbundene ist
+        tr_ziele[0].update(betrag=guthaben["betrag"], waehrung=guthaben["waehrung"])
 
     empfaenger, da = [], set(bekannt)
     letzte = db.q("SELECT * FROM ueberweisungen ORDER BY id DESC LIMIT 200")
@@ -257,8 +263,8 @@ def pruefen(d):
         betrag = Decimal("NaN")
     if not betrag.is_finite() or betrag <= 0 or betrag != betrag.quantize(Decimal("0.01")) or betrag > Decimal("999999.99"):
         raise ValueError("Bitte einen gültigen Betrag eingeben")
-    if d.get("echtzeit") and not quelle["echtzeit"]:
-        raise ValueError("Diese Bank bietet über FinTS keine Echtzeitüberweisung")
+    if d.get("echtzeit") and quelle["echtzeit"] is False:  # None = noch unbekannt, klärt sich bei der Anmeldung
+        raise ValueError(KEINE_ECHTZEIT)
     auftrag = {"kennung": kennung, "art": "umbuchung" if d.get("art") == "umbuchung" else "ueberweisung", "bank_id": quelle["bank_id"],
                "von": quelle["schluessel"], "iban": iban, "name": name, "betrag": f"{betrag:.2f}", "zweck": zweck,
                "echtzeit": int(bool(d.get("echtzeit")))}

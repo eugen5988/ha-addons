@@ -3774,6 +3774,7 @@ const uwKopf = (titel, zurueck = false) => `<div class="griff"></div><div class=
 const uwSymbol = (k, klasse) => kontoSymbol(S.meta.konten.find((x) => x.id === k?.konto_id) || { icon: "🏦" }, klasse);
 const uwKonto = (k) => k.bank && k.name !== k.bank ? `${k.bank} · ${ibanKurz(k.iban)}` : ibanKurz(k.iban);
 const ibanKurz = (i) => `${i.slice(0, 4)}\u00a0…\u00a0${i.slice(-4)}`;
+const UW_ECHTZEIT = "<b>Sofortüberweisung</b> – In Sekunden da, lässt sich nicht zurückholen";
 const UW_GESPERRT = "Die Bank erlaubt von diesem Konto keine Überweisungen über diese Schnittstelle", UW_NUR_INTERN = "Von diesem Konto erlaubt die Bank nur Umbuchungen auf eigene Konten";
 
 // art: umbuchung | ueberweisung; ksId: Konto auf der Seite „Vermögen“, von dem das Geld kommen soll
@@ -3830,7 +3831,7 @@ function ueberweisenForm(d, a) {
     : `<label class="feld"><span>Empfänger</span><input id="uw-name" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="70" value="${esc(a.name)}" placeholder="Name"></label>
       <label class="feld"><span>IBAN</span><input id="uw-iban" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" maxlength="42" value="${esc(ibanSchoen(a.iban))}" placeholder="DE…"></label>`}
       <label class="feld"><span>Zweck<i class="nur-klassisch"> (Verwendungszweck)</i></span><input id="uw-zweck" autocomplete="off" maxlength="140" value="${esc(a.zweck)}" placeholder="${um ? "Umbuchung" : "freiwillig"}"></label>
-      <div id="uw-echt-box">${checkZeile("uw-echt", a.echtzeit, "<b>Echtzeit</b> – In Sekunden da, lässt sich nicht zurückholen")}</div>
+      <div id="uw-echt-box">${checkZeile("uw-echt", a.echtzeit, UW_ECHTZEIT)}</div>
     </div>
     ${um ? "" : '<div id="uw-vor"></div>'}
     <div class="knopfreihe"><button class="knopf" id="uw-weiter">Weiter</button></div>
@@ -3844,8 +3845,10 @@ function ueberweisenForm(d, a) {
   const knopfText = (titel, k) => `${k ? uwSymbol(k) : '<span class="ic">＋</span>'}<span class="uw-mitte"><small class="leise">${titel}</small><b>${esc(k ? k.name : "Konto wählen")}</b>${k ? `<small class="leise">${esc(uwKonto(k))}</small>` : ""}</span>${k?.betrag != null ? `<span class="zahl leise">${geld(k.betrag, k.waehrung)}</span>` : ""}`;
   const zeigen = () => {
     $("#uw-von").innerHTML = knopfText("Von", von());
-    $("#uw-echt-box").hidden = !von().echtzeit;
-    if (!von().echtzeit) feld.echt.checked = false;
+    const nie = von().echtzeit === false; // null/undefined: noch unbekannt, die Bank sagt es bei der Anmeldung
+    feld.echt.disabled = nie;
+    if (nie) feld.echt.checked = false;
+    $("#uw-echt-box span").innerHTML = checkText(nie ? "<b>Sofortüberweisung</b> – Bietet die Bank für dieses Konto hier nicht an" : UW_ECHTZEIT);
     if (!um) return;
     $("#uw-nach").innerHTML = knopfText("Auf", nach());
     $("#uw-tausch").hidden = !d.quellen.some((k) => k.iban === a.nach); // z. B. Trade Republic kann nur Ziel sein
@@ -3934,7 +3937,7 @@ function ueberweisenBestaetigen(d, a, von, body, p) {
       ${zeile(um ? "Auf" : "An", `${um && ziel ? `${esc(ziel.name)}<br>` : ""}${um && ziel ? `<small class="leise">${esc(p.name)}</small>` : esc(p.name)}`)}
       ${zeile("IBAN", ibanSchoen(p.iban), "zahl uw-iban")}
       ${zeile("Zweck", esc(p.zweck))}
-      ${zeile("Ausführung", p.echtzeit ? "Echtzeit, sofort" : "Normal, meist am nächsten Bankarbeitstag")}
+      ${zeile("Ausführung", p.echtzeit ? "Sofortüberweisung (Echtzeit)" : "Normal, meist am nächsten Bankarbeitstag")}
     </div>
     ${von.pin_gespeichert ? "" : '<label class="feld"><span>PIN fürs Online-Banking (wird nicht gespeichert)</span><input type="password" id="uw-pin" autocomplete="current-password"></label>'}
     <div class="knopfreihe"><button class="knopf" id="uw-los">${um ? "Jetzt umbuchen" : "Jetzt überweisen"}</button></div>
