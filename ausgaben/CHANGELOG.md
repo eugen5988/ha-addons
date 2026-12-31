@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.85.1
+
+- Haushaltsbilanz: Die Säulen sind jetzt die feste Ansicht, der Umschalter und die Balken sind weg
+- Haushaltsbilanz: Ist ein Teil der Säule zu flach für seinen Betrag, steht dieser rechts daneben, mit einer Linie zum passenden Teil
+
 ## 1.85.0
 
 - Haushaltsbilanz neu: Oben stehen Einnahmen und Ausgaben direkt gegenüber, mit der Summe aus Fixkosten und variablen Ausgaben und dem, was übrig bleibt

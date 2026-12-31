@@ -565,18 +565,14 @@ details.version li { margin: 4px 0; overflow-wrap: anywhere; }
 .fv-kachel .leise { font-size: 13px; }
 .fv-wert { font-family: var(--anzeige); font-size: 24px; font-weight: 700; letter-spacing: -0.02em; margin: 2px 0; }
 /* Einnahmen: große Karte über Fix und Variabel */
-/* Haushaltsbilanz oben: Einnahmen gegen Ausgaben, als Balken oder Säulen (fvKopf in app.js) */
+/* Haushaltsbilanz oben: Einnahmen gegen Ausgaben als Säulen (fvKopf in app.js) */
 .fv-kopf { background: var(--flaeche); border-radius: var(--radius); padding: 16px; margin: 14px 0 10px; }
 .bk-gross { font-family: var(--anzeige); font-size: 34px; line-height: 42px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
-.bk-gross small { font-family: system-ui, -apple-system, sans-serif; font-size: 16px; font-weight: 400; letter-spacing: 0; margin-left: 8px; color: var(--leise); }
 .bk-minus { color: var(--pruefen); }
-.bk-zeile { display: flex; justify-content: space-between; gap: 10px; margin: 14px 0 6px; font-size: 16px; }
-.bk-balken { display: flex; gap: 2px; height: 26px; border-radius: 9px; overflow: hidden; position: relative; }
-.bk-balken.duenn { height: 12px; border-radius: 5px; }
+.bk-balken { display: flex; margin-top: 12px; gap: 2px; height: 26px; border-radius: 9px; overflow: hidden; position: relative; }
+.bk-balken.duenn { margin: 0; height: 12px; border-radius: 5px; }
 .bk-balken i, .bk-saeule i { display: block; }
 .bk-balken i:empty { min-width: 0; }
-.bk-luecke { flex: 1; border: 1.5px dashed color-mix(in srgb, var(--gutschrift) 65%, transparent); border-radius: 3px 9px 9px 3px; box-sizing: border-box; }
-.duenn .bk-luecke { visibility: hidden; }
 .bk-ein { background: var(--gutschrift); }
 .bk-fix { background: var(--fix); }
 .bk-var { background: var(--variabel); }
@@ -594,6 +590,8 @@ details.version li { margin: 4px 0; overflow-wrap: anywhere; }
 .bk-saeule > div b { font-size: min(17px, 4.4vw); }
 .bk-saeule :is(.bk-fix, .bk-var) { color: #24130A; }
 .bk-saeule .bk-offen { border: 1.5px dashed var(--gutschrift); border-radius: 14px 14px 4px 4px; color: var(--gutschrift); }
+.bk-saeule .bk-offen.flach { border: 0; background: color-mix(in srgb, var(--gutschrift) 50%, transparent); }
+.bk-saeule .bk-offen.fehlt.flach { background: color-mix(in srgb, var(--pruefen) 50%, transparent); }
 .bk-saeule .bk-offen.fehlt { border-color: var(--pruefen); color: var(--pruefen); }
 .bk-fuss { margin: 14px 0 0; font-size: 14px; }
 @media (max-width: 350px) {
@@ -601,8 +599,22 @@ details.version li { margin: 4px 0; overflow-wrap: anywhere; }
   .bk-posten { font-size: 14.5px; }
   .bk-posten > b { min-width: 78px; }
   .bk-saeule > div { padding: 0 7px; font-size: 12.5px; }
+  .bk-schmal .bk-saeulen { gap: 7px; }
 }
-.bk-wahl { margin: 0 auto 14px; max-width: 230px; }
+/* Betrag passt nicht in seinen Teil: schmalere Säulen, rechts Platz für Linie und Beschriftung */
+.bk-schmal .bk-saeulen { grid-template-columns: minmax(0, .62fr) minmax(0, 1.12fr) minmax(0, 1fr); gap: 10px; }
+.bk-schmal .bk-saeule > div { padding: 0 min(8px, 1.6vw); font-size: min(13px, 3.3vw); }
+.bk-schmal .bk-saeule > div b { font-size: min(15px, 3.9vw); }
+.bk-daneben { position: relative; margin-left: -7px; min-width: 0; }
+.bk-daneben svg { position: absolute; left: 0; top: 0; }
+.bk-daneben path { fill: none; stroke-width: 2; stroke-linecap: round; }
+.bk-daneben path.bk-offen { stroke: var(--gutschrift); }
+.bk-daneben path.bk-var { stroke: var(--variabel); }
+.bk-daneben path.bk-fix { stroke: var(--fix); }
+.bk-daneben > div { position: absolute; left: 22px; height: 40px; background: none; display: flex; flex-direction: column; justify-content: center; font-size: min(13px, 3.3vw); line-height: 18px; white-space: nowrap; }
+.bk-daneben > div span { color: var(--leise); }
+.bk-daneben > div b { font-size: min(16px, 4.1vw); line-height: 20px; }
+.bk-daneben > div.bk-offen b { color: var(--gutschrift); }
 .bk-schnitt { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 10px; font-size: 15px; }
 .bk-schnitt b { text-align: right; }
 /* Kontostand */
