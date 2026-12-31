@@ -104,7 +104,7 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   WebAuthn ohne Server, geht nie über IP-Adressen. `ausgaben_sperre*` nicht in die Diagnose-Datei
 - Runterziehen: auf Unterseiten `$(".kopf").ziehen = () => Promise` setzen (Konto: `kontoAktualisieren`, Vermögen: `allesAktualisieren`)
 - Umsatzabruf: immer `abrufBlatt({ banken, tr, starten, danach })` in `app.js` (ein Kasten je Quelle, TAN/Freigabe darin); `toast` nur für kurze Bestätigungen
-  oder wenn das Fenster zu ist. `auftragStarten` fragt nur die PIN ab und öffnet es. Offene Seiten laden nach einem Update selbst neu (`fassungPruefen`,
+  oder wenn das Fenster zu ist. `auftragStarten` fragt nur die PIN ab und öffnet es. In die Banking-App nie von selbst wechseln, nur über den Knopf (`q.app`: `TR_APP`, sonst `bankApp` mit der App-Store-Nummer aus `VORLAGEN`). Offene Seiten laden nach einem Update selbst neu (`fassungPruefen`,
   vergleicht `?v=` mit `fassung` aus `/api/ping`)
 - Haushaltsbilanz: Kategorie voller Gutschriften ohne `einnahme=1` → Hinweis mit `alsEinnahme()`; „So lassen“ je Gerät in `ausgaben_gutschrift_bleibt`
 - Scrollen: nie `window.scrollY/scrollTo/scrollBy`, immer `rolle.y/zu/um/max` (`app.js`). In der iOS-Web-App (`navigator.standalone` → `html.rolle`)

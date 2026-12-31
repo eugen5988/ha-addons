@@ -29,9 +29,10 @@ from . import csv_import, db, fints_zahlung, kategorisierung, kontostand, ueberw
 log = logging.getLogger("ausgaben.fints")
 
 VORLAGEN = {
-    "dkb": {"name": "DKB", "blz": "12030000", "url": "https://fints.dkb.de/fints", "app": "DKB-App"},
+    "dkb": {"name": "DKB", "blz": "12030000", "url": "https://fints.dkb.de/fints", "app": "DKB-App",
+            "store": "1473806360"},
     "comdirect": {"name": "comdirect", "blz": "20041111", "url": "https://fints.comdirect.de/fints",
-                  "app": "comdirect photoTAN-App"},
+                  "app": "comdirect photoTAN-App", "store": "623841273"},
 }
 STANDARD_UMBUCHUNG = ["trade republic", "kreditkartenabrechnung",
                       "abrechnung kreditkarte", "umbuchung", "uebertrag", "übertrag", "eigenes konto", "bondora"]
@@ -263,6 +264,7 @@ class Job(threading.Thread):
         self.meldung = "Verbinde mit der Bank …"
         self.tan_art = None
         self.tan_text = ""
+        self.app = None  # App der Bank für den Knopf im Abruf-Fenster: Name und Nummer im App Store
         self.tan_bild = None
         self.freigabe_gefragt = False
         self.tan_nr = 0  # zählt die TAN-Abfragen: Die App unterscheidet so eine neue von der eben beantworteten
@@ -274,7 +276,7 @@ class Job(threading.Thread):
 
     def status(self):
         return {"art": self.art, "zustand": self.zustand, "meldung": self.meldung, "tan_art": self.tan_art,
-                "tan_text": self.tan_text, "tan_bild": self.tan_bild, "tan_nr": self.tan_nr, "ergebnis": self.ergebnis,
+                "tan_text": self.tan_text, "tan_bild": self.tan_bild, "app": self.app, "tan_nr": self.tan_nr, "ergebnis": self.ergebnis,
                 "gestartet": self.gestartet, "beendet": self.beendet}
 
     def tan_eingeben(self, tan):
@@ -302,7 +304,9 @@ class Job(threading.Thread):
         NeedTAN = _need_tan_klasse()
         vorher = self.meldung
         bank = bank_laden(self.bank_id)
-        app = VORLAGEN.get(bank["vorlage"] or "", {}).get("app", "Banking-App")
+        vorlage = VORLAGEN.get(bank["vorlage"] or "", {})
+        app = vorlage.get("app", "Banking-App")
+        self.app = {"name": app, "store": vorlage["store"]} if vorlage.get("store") else None
         while isinstance(r, NeedTAN):
             self.freigabe_gefragt = True
             if getattr(r, "decoupled", False):

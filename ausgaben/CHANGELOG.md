@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.86.0
+
+- Umsätze abrufen: Die App wechselt nicht mehr von selbst zu Trade Republic, sondern nur noch über den Knopf im Fenster
+- Umsätze abrufen und Überweisen: Knopf zum Öffnen der Banking-App auch bei DKB und comdirect (auf iPhone und iPad, über den App Store)
+
 ## 1.85.2
 
 - Haushaltsbilanz: Mehr ausgegeben als eingenommen – ist der fehlende Teil zu flach für seinen Betrag, steht dieser jetzt zwischen den Säulen, mit einer Linie

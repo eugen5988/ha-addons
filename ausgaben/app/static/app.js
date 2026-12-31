@@ -4932,9 +4932,6 @@ function trAnmelden(pin = "", danach = null, speichern = false) {
       box.innerHTML = `<div style="text-align:center;padding:18px 0"><div style="font-size:44px">📲</div><p style="font-size:17px;font-weight:600;margin:8px 0">In der Trade-Republic-App bestätigen</p><p class="leise">Die Anfrage ist gerade auf deinem Handy angekommen. Danach hierher zurückkehren.</p></div>
         <div class="knopfreihe"><a class="knopf" id="tl-app" href="${TR_APP}">Trade Republic öffnen</a><button class="knopf zweit" id="tl-zu">Schließen</button></div>`;
       $("#tl-zu").onclick = sheetSchliessen;
-      // Hat das Öffnen schon einmal geklappt (App ging in den Hintergrund), wechselt die App künftig selbst
-      $("#tl-app").addEventListener("click", trAppMerken);
-      if (trAppGeht()) setTimeout(() => { if (!$("#sheet").hidden && $("#tl-app")) location.href = TR_APP; }, 600);
     } else {
       laeuft = false;
       const ok = s.zustand === "ok";
@@ -5930,7 +5927,7 @@ function abrufBlatt({ banken = [], tr = null, bondora = false, starten, danach =
   const zeichnen = (q) => {
     if (!offen()) return;
     const el = $(`#abruf-blatt [data-q="${q.key}"]`);
-    const bild = JSON.stringify([q.name, q.art, q.text, q.neu, q.tan?.nr, q.frage, q.knopf?.text]);
+    const bild = JSON.stringify([q.name, q.art, q.text, q.neu, q.tan?.nr, q.frage, q.knopf?.text, q.app?.text]);
     if (el.dataset.bild === bild) return; // sonst ginge beim Tippen der TAN der Text verloren
     el.dataset.bild = bild;
     el.className = `hinweis abruf ${q.art === "ok" ? "ok" : q.art === "fehler" ? "" : "wartet"}`;
@@ -5940,7 +5937,8 @@ function abrufBlatt({ banken = [], tr = null, bondora = false, starten, danach =
         <div class="knopfreihe"><button class="knopf" data-senden>Senden</button><button class="knopf zweit" data-stop>Abbrechen</button></div>`
       : q.text ? `<p>${esc(q.text)}</p>` : ""}
       ${q.frage ? '<div class="knopfreihe"><button class="knopf" data-antwort="0">Abbrechen</button><button class="knopf zweit" data-antwort="1">Trotzdem</button></div>' : ""}
-      ${q.knopf ? `<div class="knopfreihe">${q.knopf.href ? `<a class="knopf" data-knopf href="${q.knopf.href}">${esc(q.knopf.text)}</a>` : `<button class="knopf ${q.knopf.zweit ? "zweit" : ""}" data-knopf>${esc(q.knopf.text)}</button>`}</div>` : ""}`;
+      ${q.app ? `<div class="knopfreihe"><a class="knopf ${q.tan ? "zweit" : ""}" data-app href="${q.app.href}">${esc(q.app.text)}</a></div>${q.app.hinweis ? `<p class="leise">${esc(q.app.hinweis)}</p>` : ""}` : ""}
+      ${q.knopf ? `<div class="knopfreihe"><button class="knopf ${q.knopf.zweit ? "zweit" : ""}" data-knopf>${esc(q.knopf.text)}</button></div>` : ""}`;
     $("[data-knopf]", el)?.addEventListener("click", () => q.knopf.fn());
     $$("[data-antwort]", el).forEach((b) => (b.onclick = async () => { // Empfängerprüfung: Name passt nicht zur IBAN
       const ja = b.dataset.antwort === "1";
@@ -5969,7 +5967,7 @@ function abrufBlatt({ banken = [], tr = null, bondora = false, starten, danach =
   };
   function setzen(q, werte) {
     const vorher = q.art;
-    delete q.tan; delete q.knopf; delete q.neu; delete q.kurz; delete q.frage;
+    delete q.tan; delete q.knopf; delete q.neu; delete q.kurz; delete q.frage; delete q.app;
     Object.assign(q, werte);
     if (quellen.every(fertig) && abrufBlatt.laeuft === nrBlatt) abrufBlatt.laeuft = 0;
     zeichnen(q); knopfZeigen();
@@ -6003,7 +6001,7 @@ function abrufBlatt({ banken = [], tr = null, bondora = false, starten, danach =
   async function trNeuAnmelden() {
     setzen(qTr, { art: "laeuft", text: "Anmeldung abgelaufen, melde neu an …" });
     const vorher = (await api("tr").catch(() => tr)).letzter_abruf;
-    let s = await api("tr/login", { method: "POST", body: {} }), gewechselt = false;
+    let s = await api("tr/login", { method: "POST", body: {} });
     if (s.zustand === "ok") { // Sitzung galt doch noch
       const r = await api("tr/abrufen", { method: "POST" });
       return trAntwort({ neu: r.neu, zustand: r.status.zustand, meldung: r.status.letzte_meldung }, true);
@@ -6011,9 +6009,7 @@ function abrufBlatt({ banken = [], tr = null, bondora = false, starten, danach =
     while (Date.now() < bis) {
       if (["pin_noetig", "code_noetig"].includes(s.zustand)) return trFehler("Trade Republic braucht eine neue Anmeldung.", { text: "Anmelden", fn: () => trAnmelden("", danach || neuZeichnen) });
       if (s.zustand === "warte") {
-        setzen(qTr, { art: "app", text: "Bitte in der Trade-Republic-App bestätigen, danach hierher zurückkehren.", knopf: { text: "Trade Republic öffnen", href: TR_APP, fn: trAppMerken } });
-        // Hat das Öffnen schon einmal geklappt, wechselt die App selbst – aber nicht mitten in eine TAN-Eingabe
-        if (!gewechselt && trAppGeht()) { gewechselt = true; setTimeout(() => { if (offen() && qTr.art === "app" && !quellen.some((q) => q.tan)) location.href = TR_APP; }, 600); }
+        setzen(qTr, { art: "app", text: "Bitte in der Trade-Republic-App bestätigen, danach hierher zurückkehren.", app: { text: "Trade Republic öffnen", href: TR_APP } });
       } else if (s.zustand === "ok") break;
       else return trFehler(s.meldung || "Anmeldung fehlgeschlagen");
       await pause(2000);
@@ -6041,10 +6037,10 @@ function abrufBlatt({ banken = [], tr = null, bondora = false, starten, danach =
     if (!j || (einzeln ? j.gestartet !== q.start : !aktiv(j) && j.gestartet === q.alt)) return; // neuer Auftrag noch nicht da
     q.gesehen = true;
     if (j.zustand === "tan_noetig" && j.tan_art === "code") {
-      if (q.gesendet !== j.tan_nr) setzen(q, { art: "tan", text: "", tan: { nr: j.tan_nr, text: j.tan_text, bild: j.tan_bild } });
+      if (q.gesendet !== j.tan_nr) setzen(q, { art: "tan", text: "", tan: { nr: j.tan_nr, text: j.tan_text, bild: j.tan_bild }, ...bankApp(j.app) });
     } else if (j.zustand === "tan_noetig" && j.tan_art === "empfaenger") {
       if (!q.beantwortet) setzen(q, { art: "tan", text: j.tan_text, frage: true });
-    } else if (j.zustand === "tan_noetig") setzen(q, { art: "app", text: j.tan_text, ...(j.art === "ueberweisung" ? { knopf: { text: "Abbrechen", zweit: true, fn: () => api(`banken/${q.key}/tan`, { method: "POST", body: { abbrechen: true } }).catch((err) => toast(err.message)) } } : {}) });
+    } else if (j.zustand === "tan_noetig") setzen(q, { art: "app", text: j.tan_text, ...bankApp(j.app), ...(j.art === "ueberweisung" ? { knopf: { text: "Abbrechen", zweit: true, fn: () => api(`banken/${q.key}/tan`, { method: "POST", body: { abbrechen: true } }).catch((err) => toast(err.message)) } } : {}) });
     else if (j.zustand === "laeuft") setzen(q, { art: "laeuft", text: j.meldung });
     else if (j.zustand === "fehler") setzen(q, { art: "fehler", text: j.meldung });
     else if (j.art !== "abruf") { setzen(q, { art: "ok", kurz: "Fertig", text: j.meldung }); uebernehmen(q); }
@@ -6086,13 +6082,11 @@ function abrufBlatt({ banken = [], tr = null, bondora = false, starten, danach =
   })();
 }
 abrufBlatt.nr = 0;
-// Trade-Republic-App öffnen (eigenes URL-Schema der App). Ob es klappt, merkt sich die App am Wechsel in den Hintergrund.
-const TR_APP = "traderepublic://";
-function trAppGeht() { try { return localStorage.getItem("tr_app_oeffnen") === "1"; } catch (_) { return false; } }
-function trAppMerken() {
-  const weg = () => { if (document.hidden) { try { localStorage.setItem("tr_app_oeffnen", "1"); } catch (_) { /* egal */ } } };
-  document.addEventListener("visibilitychange", weg, { once: true });
-  setTimeout(() => document.removeEventListener("visibilitychange", weg), 2500);
+// Knöpfe zum Wechseln in die App der Bank. Nie von selbst wechseln, immer nur auf Tippen.
+const TR_APP = "traderepublic://"; // eigenes URL-Schema der App
+// Andere Banken veröffentlichen kein URL-Schema: dort über die App-Store-Seite der App (nur iPhone/iPad)
+function bankApp(app) {
+  return app?.store && IST_IOS ? { app: { text: `${app.name} öffnen`, href: `itms-apps://apps.apple.com/de/app/id${app.store}`, hinweis: "Der App Store geht auf, dort auf „Öffnen“ tippen." } } : {};
 }
 ziehenAktivieren();
 
