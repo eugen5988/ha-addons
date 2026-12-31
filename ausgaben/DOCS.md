@@ -29,6 +29,11 @@ Alle Zugangsdaten werden in der App eingerichtet (Mehr → Konten & Banken):
 - **DKB, comdirect, andere (FinTS):** Anmeldename und PIN. Nötig ist eine kostenlose
   FinTS-Produkt-ID (fints.org → Hersteller → Produktregistrierung). Die DKB verlangt bei jedem
   Abruf eine Freigabe in der App.
+- **comdirect ohne Grafik:** Per FinTS verlangt comdirect eine photoTAN-Grafik, die ein zweites Gerät braucht. Mit der eigenen
+  Schnittstelle (REST API) genügt eine Freigabe in der photoTAN-App: auf der comdirect-Webseite im Persönlichen Bereich für die
+  REST API registrieren, Client-ID und Client-Secret unter Mehr → Konten & Banken → comdirect eintragen. Umbuchen und Überweisen
+  läuft weiter über FinTS. Der Zugang könnte auch Wertpapieraufträge erteilen; die App ruft nur Kontostände und Umsätze ab,
+  gespeichert ist er aber wie die PIN. Nach fünf unbestätigten Freigaben sperrt comdirect das Online-Banking, die App hört nach drei auf.
 - Die PIN kann gespeichert werden. Sie liegt dann unverschlüsselt in der Datenbank und damit auch
   in Backups.
 - Überweisungen an eigene Konten zählen nicht als Ausgabe. Die App erkennt sie an der IBAN verbundener Konten, am Namen des

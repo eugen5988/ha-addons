@@ -1356,7 +1356,10 @@ def bank_anlegen(d: dict = Body(...)):
 @app.put("/api/banken/{bank_id}")
 def bank_aendern(bank_id: int, d: dict = Body(...)):
     _bank_oder_404(bank_id)
-    return fints_sync.bank_oeffentlich(fints_sync.bank_aendern(bank_id, d))
+    try:
+        return fints_sync.bank_oeffentlich(fints_sync.bank_aendern(bank_id, d))
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
 
 
 @app.delete("/api/banken/{bank_id}")
@@ -1376,7 +1379,7 @@ def bank_auftrag(bank_id: int, d: dict = Body(...)):
         raise HTTPException(422, "Startdatum fuer das Nachholen fehlt")
     if not (d.get("pin") or b["pin"]):
         raise HTTPException(422, "PIN fehlt")
-    if not fints_sync.produkt_id():
+    if not fints_sync.abrufbar(b):
         raise HTTPException(422, "Zuerst die FinTS-Produkt-ID eintragen")
     return fints_sync.job_starten(bank_id, art, d.get("pin"), d.get("von"), d.get("bis"),
                                   nur_einnahmen=bool(d.get("nur_einnahmen"))).status()
@@ -1454,7 +1457,7 @@ async def alles_aktualisieren():
     """Zum Aktualisieren gezogen: Trade Republic sofort abrufen, Banken mit gespeicherter PIN im Hintergrund."""
     banken = []
     for r in db.q("SELECT id, name FROM banken WHERE aktiv=1 AND COALESCE(pin,'')<>'' ORDER BY id"):
-        if fints_sync.produkt_id():
+        if fints_sync.abrufbar(fints_sync.bank_laden(r["id"])):
             banken.append({"id": r["id"], "name": r["name"], **fints_sync.job_starten(r["id"], "abruf").status()})
     try:  # läuft nach der Frist im Hintergrund weiter
         await asyncio.wait_for(asyncio.to_thread(bondora.beim_aktualisieren), 12)

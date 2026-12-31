@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.87.0
+
+- comdirect ohne Grafik: Umsätze und Kontostände lassen sich über die eigene Schnittstelle von comdirect abrufen. Die Freigabe kommt als Mitteilung in die photoTAN-App, ein Handy genügt (einrichten unter Mehr → Konten & Banken → comdirect)
+- comdirect: Umsätze, die schon über den bisherigen Weg da sind, werden erkannt und kommen nicht doppelt
+- comdirect: Nach drei unbestätigten Freigaben ruft die App nicht weiter ab, damit die Bank den Zugang nicht sperrt
+- Umsätze abrufen: Der Knopf zur photoTAN-App fehlt jetzt neben der Grafik, dort half er auf demselben Handy nicht
+
 ## 1.86.0
 
 - Umsätze abrufen: Die App wechselt nicht mehr von selbst zu Trade Republic, sondern nur noch über den Knopf im Fenster

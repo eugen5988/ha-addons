@@ -24,7 +24,7 @@ import time
 from collections import namedtuple
 from datetime import date, datetime, timedelta
 
-from . import csv_import, db, fints_zahlung, kategorisierung, kontostand, ueberweisung, umbuchung, waehrung
+from . import comdirect, csv_import, db, fints_zahlung, kategorisierung, kontostand, ueberweisung, umbuchung, waehrung
 
 log = logging.getLogger("ausgaben.fints")
 
@@ -85,6 +85,10 @@ CREATE TABLE IF NOT EXISTS bank_nachholen (
     erstellt TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_nachholen_status ON bank_nachholen(status);
+CREATE TABLE IF NOT EXISTS bank_ref_gleich (
+    ref TEXT PRIMARY KEY,
+    gilt TEXT NOT NULL
+);
 """
 
 _jobs = {}            # bank_id -> Job
@@ -98,6 +102,10 @@ def schema_anlegen():
     spalten = {r["name"] for r in db.q("PRAGMA table_info(bank_nachholen)")}
     if "abgleich" not in spalten:  # 'anders' = gleicher Tag/Betrag, aber anderer Kauf; 'unklar' = ungeprüft
         db.x("ALTER TABLE bank_nachholen ADD COLUMN abgleich TEXT")
+    spalten = {r["name"] for r in db.q("PRAGMA table_info(banken)")}
+    for s in ("api_id", "api_secret"):  # Zugang zur eigenen Schnittstelle der Bank (comdirect.py)
+        if s not in spalten:
+            db.x(f"ALTER TABLE banken ADD COLUMN {s} TEXT DEFAULT ''")
     _namen_auffrischen()
     if not db.einstellung("umbuchung_bondora"):  # neuer Standardbegriff (1.82.0) auch in eine schon gesicherte Liste
         if db.einstellung("umbuchung_begriffe") and "bondora" not in umbuchung_begriffe():
@@ -176,9 +184,21 @@ def bank_laden(bank_id):
     return b
 
 
+def api_aktiv(b):
+    """Umsätze über die eigene Schnittstelle der Bank statt FinTS (nur comdirect)."""
+    return b["vorlage"] == "comdirect" and bool(b.get("api_id") and b.get("api_secret"))
+
+
+def abrufbar(b):
+    return api_aktiv(b) or bool(produkt_id())
+
+
 def bank_oeffentlich(b):
     """Ohne PIN und Client-Zustand, fuer die Web-App."""
-    d = {k: v for k, v in b.items() if k not in ("pin", "zustand")}
+    d = {k: v for k, v in b.items() if k not in ("pin", "zustand", "api_id", "api_secret")}
+    d["api"] = api_aktiv(b)
+    d["api_halt"] = comdirect.halt(b["id"]) if d["api"] else ""
+    d["abrufbar"] = abrufbar(b)
     d["pin_gespeichert"] = bool(b.get("pin"))
     job = _jobs.get(b["id"])
     d["job"] = job.status() if job else None
@@ -225,6 +245,17 @@ def bank_aendern(bank_id, d):
         felder["konten"] = json.dumps(b["konten"])
     if "pin" in d:
         felder["pin"] = d["pin"] or ""
+    if "api_id" in d or "api_secret" in d:
+        zugang = [re.sub(r"\s", "", str(d.get(k) or "")) for k in ("api_id", "api_secret")]
+        if b["vorlage"] != "comdirect":
+            raise ValueError("Diese Schnittstelle gibt es nur bei comdirect")
+        if any(zugang) and not all(zugang):
+            raise ValueError("Client-ID und Client-Secret gehören zusammen")
+        felder.update(zip(("api_id", "api_secret"), zugang), meldung="")
+    if {"api_id", "api_secret", "pin", "login"} & set(d) or d.get("api_freigeben"):
+        comdirect.freigeben(bank_id)
+        if d.get("api_freigeben"):
+            felder["meldung"] = ""
     if "tan_verfahren" in felder and felder["tan_verfahren"] != b["tan_verfahren"]:
         felder["tan_medium"] = None
     neu = str(felder.get("abruf_uhrzeit") or "")
@@ -243,6 +274,8 @@ def bank_loeschen(bank_id):
     db.x("DELETE FROM bank_nachholen WHERE bank_id=? AND status='offen'", (bank_id,))
     db.x("DELETE FROM banken WHERE id=?", (bank_id,))
     kontostand.entfernen(bank_id)
+    comdirect.freigeben(bank_id)
+    db.x("DELETE FROM bank_ref_gleich WHERE ref LIKE ?", (f"bank{bank_id}:%",))
     db.setze_einstellung(f"saldo_tan_{bank_id}", None)
     db.setze_einstellung(f"fints_koennen_{bank_id}", None)
 
@@ -325,6 +358,8 @@ class Job(threading.Thread):
             else:
                 self.tan_nr += 1
                 self.tan_text = _text(getattr(r, "challenge", "")) or "Bitte TAN eingeben."
+                if bank["vorlage"] == "comdirect" and not api_aktiv(bank):
+                    self.tan_text += " Tipp: Der Abruf geht auch ohne Grafik, siehe Mehr → Konten & Banken → comdirect."
                 matrix = getattr(r, "challenge_matrix", None)
                 self.tan_bild = (f"data:{matrix[0]};base64,{base64.b64encode(matrix[1]).decode()}"
                                  if matrix else None)
@@ -350,6 +385,12 @@ class Job(threading.Thread):
             pin = self.pin_einmal or bank["pin"]
             if not pin:
                 raise Abbruch("PIN fehlt")
+            if self.art != "ueberweisung" and api_aktiv(bank):
+                self._sitzung_api(bank, pin)
+                self.zustand = "fertig"
+                if self.art == "einrichten":
+                    self.meldung = f"Verbunden, {len(bank_laden(self.bank_id)['konten'])} Konten gefunden"
+                return
             if not produkt_id():
                 raise Abbruch("FinTS-Produkt-ID fehlt (Mehr → Konten & Banken)")
             # Fehlersuche: python-fints schreibt die Nachrichten (PIN ausgeblendet) ins Add-on-Protokoll
@@ -372,7 +413,7 @@ class Job(threading.Thread):
             self.zustand = "fertig"
             if self.art == "einrichten":
                 self.meldung = f"Verbunden, {len(bank_laden(self.bank_id)['konten'])} Konten gefunden"
-        except Abbruch as e:
+        except (Abbruch, comdirect.Fehler) as e:
             self.zustand, self.meldung = "fehler", str(e)
         except Exception as e:  # noqa: BLE001
             log.exception("FinTS-Auftrag fehlgeschlagen")
@@ -414,6 +455,7 @@ class Job(threading.Thread):
                 self.meldung = "Lade Kontenliste …"
                 self._konten_speichern(self._freigabe(f, f.get_sepa_accounts()))
                 bank = bank_laden(self.bank_id)
+            bank = {**bank, "konten": [k for k in bank["konten"] if not k.get("nur_api")]}  # nur über die Schnittstelle bekannt
             if self.art == "ueberweisung":
                 self._ueberweisen(f, bank)
                 if self.ergebnis["status"] == "ok":
@@ -427,6 +469,57 @@ class Job(threading.Thread):
             if self.art in ("abruf", "einrichten", "umsaetze"):
                 self._salden(f, bank)
         return f
+
+    def _sitzung_api(self, bank, pin):
+        """Wie _sitzung, aber über die eigene Schnittstelle von comdirect: Freigabe per Mitteilung statt Grafik."""
+        z = comdirect.Zugang(self.bank_id, bank["login"], pin, bank["api_id"], bank["api_secret"])
+
+        def warten(stand):
+            if stand == "frage":
+                self.freigabe_gefragt = True
+                self.app = {"name": VORLAGEN["comdirect"]["app"], "store": VORLAGEN["comdirect"]["store"]}
+                self.tan_text = "Bitte in der photoTAN-App freigeben (Mitteilung antippen), danach hierher zurückkehren."
+                self.meldung = "Warte auf Freigabe in der photoTAN-App …"
+                self.tan_art, self.zustand = "app", "tan_noetig"
+            elif stand == "warte":
+                if self._abbrechen.wait(comdirect.ABFRAGE_TAKT):
+                    raise Abbruch("Abgebrochen")
+            else:
+                self.zustand, self.tan_art, self.tan_text, self.meldung = "laeuft", None, "", "Freigegeben, lade Konten …"
+        try:
+            z.anmelden(warten, von_hand=bool(self.pin_einmal))
+            if self.art == "einrichten" or not bank["konten"]:
+                self._konten_ergaenzen(z)
+                bank = bank_laden(self.bank_id)
+            fehlt = [k["name"] for k in bank["konten"] if k.get("aktiv") and not z.finden(k)]
+            if fehlt:
+                log.warning("comdirect-Schnittstelle: %d ausgewählte Konten nicht enthalten", len(fehlt))
+            bank = {**bank, "konten": [k for k in bank["konten"] if z.finden(k)]}
+            if self.art in ("abruf", "nachholen"):
+                self._umsaetze(z, bank)
+                self.ergebnis["ohne"] = fehlt
+            if self.art == "umsaetze":
+                self._alle_umsaetze(z, bank)
+            if self.art == "abruf":
+                self._abgewaehlte_umsaetze(z, bank)
+            if self.art in ("abruf", "einrichten", "umsaetze"):
+                self._salden(z, bank)
+        finally:
+            z.schliessen()
+
+    def _konten_ergaenzen(self, z):
+        """Bekannte Konten bleiben, wie sie sind (FinTS braucht ihre Angaben zum Überweisen); neue kommen dazu, abgewählt,
+        außer beim ersten Einrichten."""
+        konten = bank_laden(self.bank_id)["konten"]
+        erstes_mal, bekannt = not konten, [z.finden(k) for k in konten]
+        for a in z.konten():
+            if a in bekannt:
+                continue
+            nummer = a["nummer"] or a["iban"][12:22]
+            konten.append({"schluessel": a["iban"] or f"api:{a['id']}", "iban": a["iban"] or None, "bic": None, "accountnumber": nummer,
+                           "subaccount": a["art"] or None, "blz": a["iban"][4:12], "nur_api": True, "aktiv": erstes_mal,
+                           "name": _konto_name(SEPA(a["iban"], None, nummer, a["art"], ""))})
+        db.x("UPDATE banken SET konten=? WHERE id=?", (json.dumps(konten), self.bank_id))
 
     def _ueberweisen(self, f, bank):
         """Auftrag einreichen und jeden Ausgang als self.ergebnis festhalten (status, text). Nach dem Absenden wird nichts
@@ -562,7 +655,7 @@ class Job(threading.Thread):
         merker = f"saldo_tan_{self.bank_id}"
         if self.art == "einrichten":
             db.setze_einstellung(merker, None)  # neu verbunden: noch einmal versuchen
-        if db.einstellung(merker) or not hasattr(f, "get_balance"):
+        if (db.einstellung(merker) and not isinstance(f, comdirect.Zugang)) or not hasattr(f, "get_balance"):
             return
         fertig, self.meldung = self.meldung, "Lade Kontostände …"
         try:
@@ -673,6 +766,8 @@ def _sepa(k):
 
 def _speicherzeitraum(f):
     """Wie viele Tage die Bank Umsätze vorhält, laut ihren Parametern (HIKAZS bzw. HICAZS); sonst ein Jahr."""
+    if getattr(f, "speicher_tage", None):
+        return f.speicher_tage
     tage = []
     try:
         for s in f.bpd.find_segments("HIKAZS"):  # kennt python-fints nicht, daher der rohe letzte Block „Tage:J:N“
@@ -873,6 +968,7 @@ def _umsatz(t, konto):
         "gegenpartei": name, "gegen_roh": gegen, "zweck": re.sub(r"\s+", " ", zweck)[:300],
         "buchungstext": (d.get("posting_text") or "").strip(),
         "iban_gegen": (d.get("applicant_iban") or d.get("gvc_applicant_iban") or iban).replace(" ", "").upper(),
+        **({"api_ref": d["api_ref"]} if d.get("api_ref") else {}),
     }
 
 
@@ -880,10 +976,74 @@ def _referenzen(bank, umsaetze, praefix="bank"):
     """praefix „datei“ für CSV-Importe: so lassen sich Datei- und Bankabruf-Einträge desselben Kontos unterscheiden."""
     zaehler = {}
     for u in umsaetze:  # gegen_roh: Text der Bank samt IBAN, damit die Kennung schon übernommener Umsätze gleich bleibt
-        basis = "|".join(str(x) for x in (bank["id"], u["konto"], u["datum"], f"{u['betrag_konto']:.2f}",
-                                           u.get("gegen_roh", u["gegenpartei"]), u["zweck"]))
+        api = u.get("api_ref")  # Schnittstelle der Bank: deren eigene Kennung, falls sie eine nennt
+        teile = (("api", u["konto"], api) if api and api != "ohne" else
+                 (bank["id"], u["konto"], u["datum"], f"{u['betrag_konto']:.2f}", u.get("gegen_roh", u["gegenpartei"]), u["zweck"]))
+        basis = "|".join(str(x) for x in teile)
         zaehler[basis] = zaehler.get(basis, 0) + 1
-        u["ref"] = f"{praefix}{bank['id']}:" + hashlib.sha1(f"{basis}|{zaehler[basis]}".encode()).hexdigest()[:20]
+        u["ref"] = f"{praefix}{bank['id']}:{'api-' if api else ''}" + hashlib.sha1(f"{basis}|{zaehler[basis]}".encode()).hexdigest()[:20]
+    if praefix == "bank" and bank.get("vorlage") == "comdirect":
+        _weg_gewechselt(bank, umsaetze)
+
+
+def _weg_gewechselt(bank, umsaetze):
+    """FinTS und die Schnittstelle der Bank geben derselben Buchung verschiedene Kennungen. Kam sie schon auf dem anderen Weg,
+    gilt deren Kennung weiter: So bleiben Eintrag, Durchsicht und „gelöscht“ erhalten und nichts kommt doppelt. Die Zuordnung wird
+    gemerkt (bank_ref_gleich), damit sie bei jedem Abruf gleich ausfällt."""
+    eigene, fremde = f"bank{bank['id']}:", f"bank{bank['id']}:api-"
+    ist_api = lambda ref: ref.startswith(fremde)  # noqa: E731
+    if not umsaetze or not (any(u.get("api_ref") for u in umsaetze) or
+                            db.q1("SELECT 1 FROM kontoumsaetze WHERE ref LIKE ? LIMIT 1", (fremde + "%",))):
+        return
+    gemerkt = {r["ref"]: r["gilt"] for r in db.q("SELECT ref, gilt FROM bank_ref_gleich WHERE ref LIKE ?", (eigene + "%",))}
+    vergeben, offen = set(gemerkt.values()), []
+    for u in umsaetze:
+        if u["ref"] in gemerkt:
+            u["ref"] = gemerkt[u["ref"]]
+        elif any(db.q1(f"SELECT 1 FROM {t} WHERE {s}=?", (u["ref"],)) for t, s in
+                 (("kontoumsaetze", "ref"), ("eintraege", "quelle_ref"), ("bank_nachholen", "ref"))) or db.einstellung(f"geloescht:{u['ref']}"):
+            vergeben.add(u["ref"])
+        else:
+            offen.append(u)
+    if not offen:
+        return
+    von = (date.fromisoformat(min(u["datum"] for u in offen)) - timedelta(days=6)).isoformat()
+    # Alles, was der andere Weg gebracht hat: Umsatzliste, dazu ältere Einträge und Durchsicht (dort Betrag aus Sicht der Ausgabe)
+    da = {r["ref"]: r for r in db.q(
+        "SELECT ref, substr(datum,1,10) datum, betrag, name || ' ' || zweck text, schluessel FROM kontoumsaetze WHERE ref LIKE ? AND datum>=? "
+        "UNION ALL SELECT quelle_ref, substr(datum,1,10), -betrag, COALESCE(haendler_roh,'') || ' ' || COALESCE(notiz,''), NULL FROM eintraege "
+        "WHERE quelle_ref LIKE ? AND datum>=? AND quelle_ref NOT IN (SELECT ref FROM kontoumsaetze) "
+        "UNION ALL SELECT ref, datum, -betrag, COALESCE(gegenpartei,'') || ' ' || COALESCE(zweck,''), NULL FROM bank_nachholen "
+        "WHERE ref LIKE ? AND datum>=? AND ref NOT IN (SELECT ref FROM kontoumsaetze) AND ref NOT IN (SELECT quelle_ref FROM eintraege WHERE quelle_ref IS NOT NULL)",
+        (eigene + "%", von) * 3)}
+    neu = []
+
+    def suchen(u, tage, text_muss):
+        worte = _woerter(f"{u['gegenpartei']} {u['zweck']}")
+        treffer = []
+        for r in da.values():
+            if r["ref"] in vergeben or ist_api(r["ref"]) == ist_api(u["ref"]) or abs(r["betrag"] - u["betrag_konto"]) > 0.004 or \
+                    (r["schluessel"] and r["schluessel"] != f"bank{bank['id']}:{u['konto']}"):
+                continue
+            abstand = abs((date.fromisoformat(r["datum"]) - date.fromisoformat(u["datum"])).days)
+            gemeinsam = len(worte & _woerter(r["text"]))
+            if abstand <= tage and (gemeinsam or not text_muss):
+                treffer.append((-gemeinsam, abstand, r["ref"]))
+        return min(treffer)[2] if treffer else None
+
+    # erst sicher (gleicher Tag und ähnlicher Text), dann gleicher Tag, zuletzt wenige Tage daneben mit ähnlichem Text
+    for tage, text_muss in ((0, True), (0, False), (5, True)):
+        for u in list(offen):
+            alt = suchen(u, tage, text_muss)
+            if alt:
+                neu.append((u["ref"], alt))
+                vergeben.add(alt)
+                u["ref"] = alt
+                offen.remove(u)
+    for ref, gilt in neu:
+        db.x("INSERT OR REPLACE INTO bank_ref_gleich(ref, gilt) VALUES (?,?)", (ref, gilt))
+    if neu:
+        log.info("Bank %s: %d Umsätze schon vom anderen Weg bekannt", bank["id"], len(neu))
 
 
 def _eigene_ibans():

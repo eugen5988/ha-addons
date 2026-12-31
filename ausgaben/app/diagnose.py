@@ -49,8 +49,8 @@ def _geheimnisse():
     opt = optionen()
     werte |= {opt.get("anthropic_api_key"), opt.get("zugriffs_token")}
     try:
-        for b in db.q("SELECT pin, login, kunden_id FROM banken"):
-            werte |= {b["pin"], b["login"], b["kunden_id"]}
+        for b in db.q("SELECT pin, login, kunden_id, api_id, api_secret FROM banken"):
+            werte |= {b["pin"], b["login"], b["kunden_id"], b["api_id"], b["api_secret"]}
     except Exception:  # noqa: BLE001 - Tabelle fehlt ohne Banken
         pass
     tel = db.einstellung("tr_telefon") or ""
@@ -88,7 +88,7 @@ def erstellen(client=None, jahre=None, notizen=True, version=""):
     try:
         for b in db.q("SELECT * FROM banken ORDER BY id"):
             b = dict(b)
-            for k in ("pin", "login", "kunden_id"):
+            for k in ("pin", "login", "kunden_id", "api_id", "api_secret"):
                 b[k] = f"gesetzt ({len(b[k])} Zeichen)" if b.get(k) else "leer"
             b["zustand"] = "gespeichert" if b.get("zustand") else "leer"
             for k in ("konten", "tan_verfahren_liste"):

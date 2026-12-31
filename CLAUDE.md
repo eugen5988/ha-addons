@@ -42,6 +42,10 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   TAN-Abfragen sind nummeriert (`Job.tan_nr`); `tan_eingeben` stellt den Zustand sofort um, `auftragStarten` in `app.js` zeigt eine beantwortete
   Nummer nie erneut (Test: `tests/test_tan.py`). Fehlertext: nur 9xxx/3938 sind Fehler der Bank, sonst `_fehlertext`; genau ein zweiter Versuch
   nur bei Netzfehlern (`Job._noch_einmal`, Test: `tests/test_bankfehler.py`)
+- `comdirect.py` – comdirect über die REST API der Bank (`banken.api_id/api_secret`, `fints_sync.api_aktiv`), nur lesen: `Job._sitzung_api` nutzt `Zugang` wie einen
+  FinTS-Client, Überweisen bleibt bei FinTS. Nur Adressen aus `ERLAUBT`; fünf unbestätigte Freigaben sperren das Banking → `MAX_OFFEN`/`halt`, vor dem Anfordern zählen,
+  nie automatisch wiederholen. Token nur im Speicher. Kennungen `bank<id>:api-…`; `_weg_gewechselt` ordnet Umsätze vom anderen Weg zu (`bank_ref_gleich`), Tag = Wertstellung
+  wie bei FinTS (Test: `tests/test_comdirect.py`)
 - `umbuchung.py` – eigene Konten: `iban_trennen` (MT940 klebt die IBAN vor den Namen; `u["gegen_roh"]` = Text der Bank, nur daraus wird `ref`
   gebildet, sonst kämen alle Umsätze doppelt), Kontoinhaber aus der Anmeldung (`konto_inhaber`, nicht in die Diagnose), gemerkte Empfänger
   (`umbuchung_empfaenger`, `POST /api/eintraege/{id}/umbuchung`); gilt in `fints_sync._art` und `tr_sync._an_sich_selbst` (Test: `tests/test_umbuchung.py`)
@@ -180,6 +184,7 @@ python tests/test_mehrdeutig.py
 python tests/test_banken.py
 python tests/test_tan.py
 python tests/test_bankfehler.py
+python tests/test_comdirect.py
 python tests/test_bargeld.py
 python tests/test_umbuchung.py
 python tests/test_ueberweisung.py

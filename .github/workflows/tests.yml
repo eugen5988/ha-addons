@@ -20,6 +20,7 @@ jobs:
       - run: python tests/test_banken.py
       - run: python tests/test_tan.py
       - run: python tests/test_bankfehler.py
+      - run: python tests/test_comdirect.py
       - run: python tests/test_bargeld.py
       - run: python tests/test_umbuchung.py
       - run: python tests/test_ueberweisung.py

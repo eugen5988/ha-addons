@@ -5226,7 +5226,7 @@ async function kontenAnsicht() {
     ...fints.map(bankZeile),
     bo.eingerichtet ? zeile('id="b-bondora"', { icon: "🌱" }, "Bondora", ["Go & Grow", bo.meldung ? "Fehler" : bo.letzter_abruf ? "zuletzt " + kurzZeit(bo.letzter_abruf) : ""].filter(Boolean).join(" · "), bo.meldung ? achtung : "") : ""].join("");
   const pidFehlt = fints.length && !d.produkt_id;
-  const abrufbar = t.eingerichtet || bo.eingerichtet || (d.produkt_id && fints.some((b) => b.aktiv && b.pin_gespeichert)); // wie in allesAktualisieren
+  const abrufbar = t.eingerichtet || bo.eingerichtet || fints.some((b) => b.abrufbar && b.aktiv && b.pin_gespeichert); // wie in allesAktualisieren
   unterseite("Konten & Banken", `
     ${pidFehlt ? `<div class="hinweis" style="display:block"><b>Produkt-ID fehlt.</b> DKB, comdirect und andere Banken lassen den Abruf nur mit einer registrierten FinTS-Produkt-ID zu. Beantragen kannst du sie kostenlos auf fints.org unter Hersteller → Produktregistrierung. Trag sie unten ein, sobald die E-Mail da ist.</div>` : ""}
     ${offline ? '<div class="hinweis" style="display:block">Offline: Der Stand der Bankverbindungen ist gerade nicht abrufbar.</div>' : `<div class="abschnitt">Mit Bank verbunden</div>
@@ -5348,6 +5348,18 @@ async function bankHinzufuegen(start) {
   zeichnen();
 }
 
+// Zugang zur eigenen Schnittstelle von comdirect: Freigabe per Mitteilung, ohne photoTAN-Grafik
+const comdirectBlock = (b) => `<div class="abschnitt">Freigabe ohne Grafik</div>
+    ${b.api ? `<div class="mehr-liste"><div class="zeile">comdirect-Schnittstelle<span class="rechts">eingerichtet</span></div></div>
+    <p class="leise" style="font-size:13px;margin:8px 4px 12px">Umsätze und Kontostände gibst du mit einem Wisch in der photoTAN-App frei. Umbuchen und Überweisen läuft weiter mit der Grafik.</p>
+    <div class="knopfreihe"><button class="knopf zweit" id="cd-weg">Zugang entfernen</button></div>`
+    : `<p class="leise" style="font-size:13px;margin:-4px 4px 12px">Mit der eigenen Schnittstelle von comdirect kommt die Freigabe als Mitteilung in die photoTAN-App, alles auf einem Handy.
+      Dafür einmal auf der comdirect-Webseite im Persönlichen Bereich für die <b>REST API</b> registrieren und die beiden Angaben hier einfügen.</p>
+    <div class="gruppe"><label class="feld"><span>Client-ID</span><input id="cd-id" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+    <label class="feld"><span>Client-Secret</span><input id="cd-secret" type="password" autocomplete="new-password"></label></div>
+    <div class="knopfreihe"><button class="knopf zweit" id="cd-sichern">Sichern und verbinden</button></div>
+    <p class="leise" style="font-size:13px;margin:8px 4px 12px">Mit diesem Zugang und deiner PIN ließen sich auch Wertpapieraufträge vorbereiten. Die App liest nur, die Angaben liegen aber wie die PIN unverschlüsselt in der Datenbank und in Backups.</p>`}`;
+
 async function bankDetail(id) {
   const d = await api("banken");
   S.banken = d;
@@ -5358,7 +5370,8 @@ async function bankDetail(id) {
     ${checkZeile("bd-aktiv", !!b.aktiv, "<b>Bank aktiv</b>")}
     <p class="leise" style="font-size:13px;margin:-4px 4px 12px">${b.aktiv ? `Wird ${b.abruf_uhrzeit && b.pin_gespeichert ? `täglich um ${esc(b.abruf_uhrzeit)} Uhr und ` : ""}beim Herunterziehen abgerufen.${b.pin_gespeichert ? "" : " Dafür muss die PIN gespeichert sein."}`
       : "Deaktiviert: kein täglicher Abruf und kein Abruf beim Herunterziehen. Zugang und Einstellungen bleiben gespeichert; „Jetzt abrufen“ geht weiterhin zum Testen."}</p>
-    ${b.meldung ? `<div class="hinweis">${esc(b.meldung)}</div>` : ""}
+    ${b.meldung && b.meldung !== b.api_halt ? `<div class="hinweis">${esc(b.meldung)}</div>` : ""}
+    ${b.api_halt ? `<div class="hinweis" style="display:block"><p style="margin:0 0 10px">${esc(b.api_halt)}</p><button class="knopf zweit" id="cd-frei" style="width:100%">Wieder erlauben</button></div>` : ""}
     ${b.offen_nachholen ? `<button class="hinweis" id="bd-nach"><b>${b.offen_nachholen}</b><span>nachgeholte Umsätze warten auf Durchsicht</span><span style="margin-left:auto">›</span></button>` : ""}
     <div class="knopfreihe" style="margin-top:0"><button class="knopf" id="bd-abruf">Jetzt abrufen</button><button class="knopf zweit" id="bd-nachholen">Altbestand nachholen</button></div>
     <div class="abschnitt">Zugang</div>
@@ -5377,6 +5390,7 @@ async function bankDetail(id) {
     <label class="feld"><span>Bankleitzahl (Stellen 5–12 deiner IBAN – oder IBAN einfügen)</span><input id="bd-blz" value="${esc(b.blz)}" autocomplete="off" autocapitalize="characters"></label>
     <label class="feld"><span>PIN ändern bzw. speichern (leer lassen = unverändert)</span><input type="password" id="bd-pin" autocomplete="new-password"></label>
     <div class="knopfreihe"><button class="knopf zweit" id="bd-sichern">Einstellungen sichern</button></div>
+    ${b.vorlage === "comdirect" ? comdirectBlock(b) : ""}
     <div class="knopfreihe"><button class="knopf zweit" id="bd-einrichten">Konten neu laden</button>
       ${b.pin_gespeichert ? '<button class="knopf zweit" id="bd-pinweg">Gespeicherte PIN löschen</button>' : ""}</div>
     <div class="knopfreihe"><button class="knopf gefahr" id="bd-weg">Bank entfernen</button></div>
@@ -5415,6 +5429,19 @@ async function bankDetail(id) {
     }
     await api(`banken/${id}`, { method: "PUT", body }); toast(body.blz ? `Gesichert – BLZ ${body.blz}` : "Gesichert"); bankDetail(id);
   };
+  const apiSichern = async (body, text) => {
+    try { await api(`banken/${id}`, { method: "PUT", body }); toast(text); bankDetail(id); return true; }
+    catch (err) { toast(err.message); return false; }
+  };
+  $("#cd-frei")?.addEventListener("click", () => apiSichern({ api_freigeben: true }, "Abruf wieder erlaubt"));
+  $("#cd-sichern")?.addEventListener("click", async () => {
+    const api_id = $("#cd-id").value.trim(), api_secret = $("#cd-secret").value.trim();
+    if (!api_id || !api_secret) { toast("Client-ID und Client-Secret eintragen"); return; }
+    if (await apiSichern({ api_id, api_secret }, "Gesichert")) auftragStarten(id, { art: "einrichten" }, () => bankDetail(id), b.pin_gespeichert);
+  });
+  $("#cd-weg")?.addEventListener("click", () => {
+    if (confirm("Zugang entfernen? Der Abruf läuft dann wieder über FinTS mit photoTAN-Grafik.")) apiSichern({ api_id: "", api_secret: "" }, "Zugang entfernt");
+  });
   $("#bd-pinweg")?.addEventListener("click", async () => { await api(`banken/${id}`, { method: "PUT", body: { pin: "" } }); toast("PIN gelöscht"); bankDetail(id); });
   $("#bd-weg").onclick = async () => {
     if (!confirm(`${b.name} entfernen? Bereits übernommene Einträge bleiben erhalten.`)) return;
@@ -5895,7 +5922,7 @@ async function allesAktualisieren(danach = null) {
   try {
     if (!await abrufMoeglich()) return;
     const [d, tr, bo] = await Promise.all([api("banken"), api("tr"), api("bondora")]);
-    const banken = d.produkt_id ? d.banken.filter((b) => b.aktiv && b.pin_gespeichert) : [];
+    const banken = d.banken.filter((b) => b.abrufbar && b.aktiv && b.pin_gespeichert);
     const starten = () => api("aktualisieren", { method: "POST", zeitlimit: 60000 });
     if (!banken.length && !tr.eingerichtet && !bo.eingerichtet) { toast("Keine Bank mit gespeicherter PIN eingerichtet"); await metaLaden(); neuZeichnen(); return; }
     abrufBlatt({ banken, tr: tr.eingerichtet ? tr : null, bondora: bo.eingerichtet, starten, danach });
@@ -6037,7 +6064,7 @@ function abrufBlatt({ banken = [], tr = null, bondora = false, starten, danach =
     if (!j || (einzeln ? j.gestartet !== q.start : !aktiv(j) && j.gestartet === q.alt)) return; // neuer Auftrag noch nicht da
     q.gesehen = true;
     if (j.zustand === "tan_noetig" && j.tan_art === "code") {
-      if (q.gesendet !== j.tan_nr) setzen(q, { art: "tan", text: "", tan: { nr: j.tan_nr, text: j.tan_text, bild: j.tan_bild }, ...bankApp(j.app) });
+      if (q.gesendet !== j.tan_nr) setzen(q, { art: "tan", text: "", tan: { nr: j.tan_nr, text: j.tan_text, bild: j.tan_bild } });
     } else if (j.zustand === "tan_noetig" && j.tan_art === "empfaenger") {
       if (!q.beantwortet) setzen(q, { art: "tan", text: j.tan_text, frage: true });
     } else if (j.zustand === "tan_noetig") setzen(q, { art: "app", text: j.tan_text, ...bankApp(j.app), ...(j.art === "ueberweisung" ? { knopf: { text: "Abbrechen", zweit: true, fn: () => api(`banken/${q.key}/tan`, { method: "POST", body: { abbrechen: true } }).catch((err) => toast(err.message)) } } : {}) });
@@ -6046,7 +6073,7 @@ function abrufBlatt({ banken = [], tr = null, bondora = false, starten, danach =
     else if (j.art !== "abruf") { setzen(q, { art: "ok", kurz: "Fertig", text: j.meldung }); uebernehmen(q); }
     else {
       const e = j.ergebnis || {}, aus = [e.umbuchungen && `${e.umbuchungen} ${e.umbuchungen === 1 ? "Umbuchung" : "Umbuchungen"}`, e.gutschriften && `${e.gutschriften} sonstige ${e.gutschriften === 1 ? "Gutschrift" : "Gutschriften"}`].filter(Boolean);
-      setzen(q, { art: "ok", neu: e.neu || 0, text: [e.einnahmen ? `Davon ${e.einnahmen} ${e.einnahmen === 1 ? "Einnahme" : "Einnahmen"}.` : "", aus.length ? `${aus.join(" und ")} ausgelassen.` : ""].filter(Boolean).join(" ") });
+      setzen(q, { art: "ok", neu: e.neu || 0, text: [e.einnahmen ? `Davon ${e.einnahmen} ${e.einnahmen === 1 ? "Einnahme" : "Einnahmen"}.` : "", aus.length ? `${aus.join(" und ")} ausgelassen.` : "", e.ohne?.length ? `Nicht abrufbar über die comdirect-Schnittstelle: ${e.ohne.join(", ")}.` : ""].filter(Boolean).join(" ") });
       uebernehmen(q);
     }
   };

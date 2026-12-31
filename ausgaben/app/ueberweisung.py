@@ -170,7 +170,7 @@ def _bankkonten():
             yield {"iban": k["iban"].upper(), "name": s.get("eigener_name") or b["name"], "bank": b["name"],
                    "bank_id": b["id"], "schluessel": k["schluessel"], "bic": k.get("bic") or "", "konto_id": b["konto_id"], "ks_id": s.get("id"),
                    "betrag": s.get("betrag"), "waehrung": s.get("waehrung") or "EUR", "pin_gespeichert": bool(b["pin"]),
-                   "sepa": kk.get("sepa", True), "intern": bool(kk.get("intern")), "echtzeit": kk.get("echtzeit") if kk.get("sepa", True) else False, "inhaber": inhaber[0] if inhaber else ""}
+                   "sepa": kk.get("sepa", not k.get("nur_api")), "intern": bool(kk.get("intern")), "echtzeit": kk.get("echtzeit") if kk.get("sepa", True) else False, "inhaber": inhaber[0] if inhaber else ""}
 
 
 def _umsatz_empfaenger():
