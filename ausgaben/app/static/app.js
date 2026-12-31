@@ -3628,6 +3628,7 @@ async function fixVariabelAnsicht() {
 }
 
 async function wiederkehrendAnsicht() {
+  S.unterseiteNeu = { titel: "Wiederkehrend", fn: wiederkehrendAnsicht }; // nach Änderungen an einem Eintrag, nicht beim App-Wechsel
   unterseite("Wiederkehrend", '<div class="leer">Analysiere die letzten zwei Jahre …</div>');
   const alle = await zweiJahreLaden();
   const ignoriert = wkIgnoriert();
@@ -5143,6 +5144,7 @@ function doppelteFinden(eintraege, maxTage) {
 async function doppelteAnsicht() {
   S.dup ??= { monate: 6, nurQuellen: false, tage: 2 };
   const o = S.dup;
+  S.unterseiteNeu = { titel: "Doppelte Einträge", fn: doppelteAnsicht };
   unterseite("Doppelte Einträge", '<div class="leer">Suche …</div>');
   const von = o.monate ? isoTag(new Date(new Date().getFullYear(), new Date().getMonth() - o.monate, 1)) : "";
   const alle = [];
@@ -6138,7 +6140,14 @@ function tabWechseln(tab, neuBeginnen = false) {
     ansicht.innerHTML = `<div class="leer">${esc(!S.meta && e.offline ? OHNE_DATEN : e.message)}</div>`;
   });
 }
+// Getipptes, das ein Neuzeichnen löschen würde (Suchfelder merken sich ihren Text selbst)
+const eingabeOffen = () => $$("input, textarea", ansicht).some((x) => !["checkbox", "radio", "search", "file"].includes(x.type) && x.value !== x.defaultValue);
+const unterseiteOffen = () => S.tab === "mehr" && !!$(".kopf > #zurueck");
 function neuZeichnen() {
+  if (unterseiteOffen()) { // nie zurück auf „Mehr“ springen: Unterseiten ohne eigenes Neuzeichnen bleiben einfach stehen
+    if (eingabeOffen()) return;
+    if (!S.unterseiteAktiv) { if (S.unterseiteNeu?.titel === SEITEN.aktuell) S.unterseiteNeu.fn(); return; }
+  }
   const y = rolle.y;
   // Einträge: gleich viele Einträge wieder laden und am obersten sichtbaren Eintrag festhalten,
   // damit man nach einem App-Wechsel exakt an derselben Stelle steht (auch wenn oben Neues dazukam)
@@ -6453,7 +6462,7 @@ async function fassungPruefen() {
   neuLadenWennRuhig(20000);
 }
 function neuLadenWennRuhig(ruhe) {
-  if (!veraltet || document.visibilityState !== "visible" || !$("#sheet").hidden || S.auswahl || S.nach || gesperrt || $("#sperre") || abrufBlatt.laeuft || Date.now() - letzteBeruehrung < ruhe) return;
+  if (!veraltet || document.visibilityState !== "visible" || !$("#sheet").hidden || S.auswahl || S.nach || gesperrt || $("#sperre") || abrufBlatt.laeuft || unterseiteOffen() || Date.now() - letzteBeruehrung < ruhe) return;
   if (document.activeElement?.matches("input, textarea, select")) return;
   try {
     if (JSON.parse(sessionStorage.getItem(FASSUNG_TAB) || "{}").fassung === veraltet) return; // schon versucht: keine Schleife
@@ -6468,7 +6477,7 @@ document.addEventListener("visibilitychange", async () => {
   if (document.visibilityState !== "visible") return;
   fassungPruefen();
   if (S.offline) { wiederverbinden(); return; }
-  if ($("#sheet").hidden && S.meta) { await metaLaden(); neuZeichnen(); }
+  if ($("#sheet").hidden && S.meta) { await metaLaden(); if (!unterseiteOffen() || S.unterseiteAktiv) neuZeichnen(); }
   else offlineBestandAuffrischen();
 });
 // ---------------------------------------------------------------- App-Sperre (PIN, Face ID)

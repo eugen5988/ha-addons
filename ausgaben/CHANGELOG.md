@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.87.1
+
+- App-Wechsel: Wer aus einer anderen App zurückkommt, bleibt auf der geöffneten Unterseite, auch an derselben Stelle. Bisher sprang die App oft auf „Mehr“ zurück
+- App-Wechsel: Schon eingetippte Angaben, zum Beispiel ein Zugang bei der Bank, bleiben stehen
+
 ## 1.87.0
 
 - comdirect ohne Grafik: Umsätze und Kontostände lassen sich über die eigene Schnittstelle von comdirect abrufen. Die Freigabe kommt als Mitteilung in die photoTAN-App, ein Handy genügt (einrichten unter Mehr → Konten & Banken → comdirect)

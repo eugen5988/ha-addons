@@ -151,6 +151,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - Tesla-Browser: `leertasteFuerTesla()` in `app.js` blendet im fokussierten Textfeld den Knopf `#leertaste` ein (`IST_TESLA`)
 - Scrollposition beim Zurück: `seitenwechsel(schluessel)` + `scrollSetzen(y)` in `app.js` (Stapel `SEITEN`); neue Seiten,
   die nicht über `unterseite()` laufen, müssen das selbst aufrufen (siehe `pruefenAnsicht`, `mehrAnsicht`)
+- App-Wechsel: `neuZeichnen` springt von Unterseiten unter „Mehr“ nie weg. `S.unterseiteAktiv` = neu zeichnen, sonst bleibt die Seite stehen; mit offener Eingabe
+  (`eingabeOffen`) immer. `S.unterseiteNeu` nur nach Änderungen an Einträgen. Kein Selbst-Neuladen auf Unterseiten
 - Zurück-Geste vom linken Rand und Animation des „‹“-Knopfs: `zurueckGeste`/`zurueckAnimiert` in `app.js`; greift auf
   `.kopf > #zurueck` mit `onclick` (Handler immer per `.onclick =` setzen). Darunter liegt das Abbild der vorherigen Seite
   aus `SEITEN.stapel[].bild`. `html, body { overflow-x: clip }` und `minimum-scale=1` nicht entfernen: Sonst verkleinert iOS beim
