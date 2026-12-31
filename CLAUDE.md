@@ -97,7 +97,7 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - Übersicht: Balken antippen zeigt darunter `balkenTop` (Top 3, „Weitere Ausgaben“ → Einträge); gewählter Balken in `S.balkenOffen`
 - Überschriften: `.abschnitt` über dem Kasten (Textfarbe, rechts `.neben`), im Kasten `.kd-titel`/`.block h2` und bei Tagen `.tag-kopf` in Grau. Nie eine Abschnittsüberschrift in den Kasten
 - Tabs: uebersicht, eintraege, bilanz (`fixVariabelAnsicht`, Seite `FV_SEITE`), mehr. Verlauf ist Unterseite von „Mehr“ (oder `S.tab = "verlauf"` aus der Übersicht)
-- Haushaltsbilanz oben: `fvKopf(d)`, zwei Säulen; Betrag im Teil, unter 44 px Höhe daneben mit Linie (`.bk-daneben`); Farben `--fix`/`--variabel`
+- Haushaltsbilanz oben: `fvKopf(d)`, zwei Säulen; Betrag im Teil, unter 44 px Höhe daneben mit Linie (`.bk-daneben`; fehlt etwas, zwischen den Säulen: `.bk-mitte`); Farben `--fix`/`--variabel`
 - Haushaltsbilanz: stehende Zeitraumzeile `.fv-fest`; Teile immer in `fvMitAnker(() => …)` einsetzen (hält Abschnitt bzw. offene Kategorie über
   `data-anker` an ihrem Platz), nach jedem `await` `fvNr` prüfen; offene Kategorien in `S.fv.offen`
 - App-Sperre am Ende von `app.js` (`sperre()`, `pinFeld`, `sperreZeigen`): nur iOS, nur im Browser (`ausgaben_sperre`, PBKDF2), reiner Sichtschutz; Face ID über

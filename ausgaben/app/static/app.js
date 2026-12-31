@@ -3264,26 +3264,30 @@ function fvKopf(d) {
   if (max <= 0.01) return kopf + liste + fuss;
   const H = 264, PLATZ = 44, ZEILE = 40; // Höhe der Säulen, Mindesthöhe für Text darin, Höhe einer Beschriftung daneben
   const text = (t) => `<span>${t.name}${pz(t.n) ? `, ${pz(t.n)}` : ""}</span><b class="zahl">${geld(t.n)}</b>`;
-  const stueck = (t) => (t.h < 0.5 ? "" : `<div class="${t.klasse}${t.h < 20 ? " flach" : ""}" style="height:${t.h.toFixed(1)}px">${t.h < PLATZ || (t === fehlt && aussen.length) ? "" : text(t)}</div>`);
+  const stueck = (t) => (t.h < 0.5 ? "" : `<div class="${t.klasse}${t.h < 20 ? " flach" : ""}" style="height:${t.h.toFixed(1)}px">${t.h < PLATZ || (t === fehlt && fehltAussen) ? "" : text(t)}</div>`);
   const teil = (klasse, name, n, h = n) => ({ klasse, name, n, h: Math.max(0, h) / max * H });
   const teile = [...(!laedt && rest > 0.004 ? [teil("bk-offen", "Übrig", rest)] : []), teil("bk-var", "Variabel", d.va), teil("bk-fix", "Fixkosten", d.fix)];
   const fehlt = minus ? teil("bk-offen fehlt", "Fehlt", -rest) : null;
-  // Beschriftungen daneben: möglichst auf Höhe ihres Teils, ohne sich zu überdecken
+  // Beschriftungen daneben: möglichst auf Höhe ihres Teils, ohne sich zu überdecken. Fehlt etwas (linke Säule), stehen
+  // sie zwischen den Säulen: „Fehlt“ mit Linie nach links, kleine Ausgaben-Teile mit Linie nach rechts
   let oben = H - teile.reduce((sum, t) => sum + t.h, 0);
   teile.forEach((t) => { t.mitte = oben + t.h / 2; oben += t.h; });
-  const aussen = teile.filter((t) => t.h < PLATZ);
+  const kleine = teile.filter((t) => t.h < PLATZ);
+  const fehltAussen = !!fehlt && (fehlt.h < PLATZ || kleine.length > 0);
+  if (fehlt) fehlt.mitte = fehlt.h / 2;
+  const aussen = fehltAussen ? [fehlt, ...kleine] : kleine;
   aussen.forEach((t, i) => { t.y = Math.max(t.mitte - ZEILE / 2, i ? aussen[i - 1].y + ZEILE + 4 : 0); });
   for (let i = aussen.length - 1; i >= 0; i--) aussen[i].y = Math.min(aussen[i].y, i === aussen.length - 1 ? H - ZEILE : aussen[i + 1].y - ZEILE - 4);
-  const linien = aussen.map((t) => {
+  const linien = (liste, spiegeln) => `<svg class="${spiegeln ? "gespiegelt" : ""}" width="18" height="${H}" viewBox="0 0 18 ${H}" aria-hidden="true">${liste.map((t) => {
     const a = Math.min(H - 1.5, Math.max(1.5, t.mitte)).toFixed(1), b = (t.y + ZEILE / 2).toFixed(1);
     return `<path class="${t.klasse}" d="M1 ${a}C10 ${a} 8 ${b} 17 ${b}"/>`;
-  }).join("");
-  const daneben = aussen.length ? `<div class="bk-daneben"><svg width="18" height="${H}" viewBox="0 0 18 ${H}" aria-hidden="true">${linien}</svg>${aussen.map((t) =>
-    `<div class="${t.klasse}" style="top:${t.y.toFixed(1)}px">${text(t)}</div>`).join("")}</div>` : "";
-  return `<div class="${daneben ? "bk-schmal" : ""}">${kopf}
+  }).join("")}</svg>`;
+  const daneben = aussen.length ? `<div class="bk-daneben">${fehltAussen ? linien([fehlt]) + linien(kleine, true) : linien(kleine)}${aussen.map((t) =>
+    `<div class="${t.klasse}${fehltAussen && t !== fehlt ? " nach-rechts" : ""}" style="top:${t.y.toFixed(1)}px">${text(t)}</div>`).join("")}</div>` : "";
+  const rechts = `<div class="bk-saeule">${teile.map(stueck).join("")}</div>`;
+  return `<div class="${daneben ? `bk-schmal${fehltAussen ? " bk-mitte" : ""}` : ""}">${kopf}
     <div class="bk-zwei bk-saeulen"><div class="bk-saeule">${fehlt ? stueck(fehlt) : ""}${ein > 0 ? `<div class="bk-ein" style="height:${(ein / max * H).toFixed(1)}px"></div>` : ""}</div>
-      <div class="bk-saeule">${teile.map(stueck).join("")}</div>${daneben}</div></div>
-    ${fehlt && (fehlt.h < PLATZ || aussen.length) ? `<p class="bk-fuss">Mehr ausgegeben als eingenommen: <b class="zahl bk-minus">${geld(-rest)}</b></p>` : ""}${fuss}`;
+      ${fehltAussen ? daneben + rechts : rechts + daneben}</div></div>${fuss}`;
 }
 async function fixVariabelAnsicht() {
   const nr = ++fvNr;

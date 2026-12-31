@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.85.2
+
+- Haushaltsbilanz: Mehr ausgegeben als eingenommen – ist der fehlende Teil zu flach für seinen Betrag, steht dieser jetzt zwischen den Säulen, mit einer Linie
+
 ## 1.85.1
 
 - Haushaltsbilanz: Die Säulen sind jetzt die feste Ansicht, der Umschalter und die Balken sind weg

@@ -568,7 +568,6 @@ details.version li { margin: 4px 0; overflow-wrap: anywhere; }
 /* Haushaltsbilanz oben: Einnahmen gegen Ausgaben als Säulen (fvKopf in app.js) */
 .fv-kopf { background: var(--flaeche); border-radius: var(--radius); padding: 16px; margin: 14px 0 10px; }
 .bk-gross { font-family: var(--anzeige); font-size: 34px; line-height: 42px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
-.bk-minus { color: var(--pruefen); }
 .bk-balken { display: flex; margin-top: 12px; gap: 2px; height: 26px; border-radius: 9px; overflow: hidden; position: relative; }
 .bk-balken.duenn { margin: 0; height: 12px; border-radius: 5px; }
 .bk-balken i, .bk-saeule i { display: block; }
@@ -605,6 +604,14 @@ details.version li { margin: 4px 0; overflow-wrap: anywhere; }
 .bk-schmal .bk-saeulen { grid-template-columns: minmax(0, .62fr) minmax(0, 1.12fr) minmax(0, 1fr); gap: 10px; }
 .bk-schmal .bk-saeule > div { padding: 0 min(8px, 1.6vw); font-size: min(13px, 3.3vw); }
 .bk-schmal .bk-saeule > div b { font-size: min(15px, 3.9vw); }
+/* „Fehlt“ steht links oben: Beschriftungen zwischen den Säulen */
+.bk-schmal.bk-mitte .bk-zwei { grid-template-columns: minmax(0, .6fr) minmax(0, .95fr) minmax(0, 1.25fr); gap: 10px; }
+.bk-mitte .bk-zwei > :first-child:not(.bk-saeule) { grid-column: 1 / 3; }
+.bk-mitte .bk-summe { font-size: min(21px, 5.3vw); }
+.bk-mitte .bk-daneben { margin-right: -7px; }
+.bk-daneben svg.gespiegelt { left: auto; right: 0; transform: scaleX(-1); }
+.bk-daneben > div.nach-rechts { left: auto; right: 22px; text-align: right; }
+.bk-daneben path.bk-offen.fehlt { stroke: var(--pruefen); }
 .bk-daneben { position: relative; margin-left: -7px; min-width: 0; }
 .bk-daneben svg { position: absolute; left: 0; top: 0; }
 .bk-daneben path { fill: none; stroke-width: 2; stroke-linecap: round; }
@@ -615,6 +622,7 @@ details.version li { margin: 4px 0; overflow-wrap: anywhere; }
 .bk-daneben > div span { color: var(--leise); }
 .bk-daneben > div b { font-size: min(16px, 4.1vw); line-height: 20px; }
 .bk-daneben > div.bk-offen b { color: var(--gutschrift); }
+.bk-daneben > div.bk-offen.fehlt b { color: var(--pruefen); }
 .bk-schnitt { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 10px; font-size: 15px; }
 .bk-schnitt b { text-align: right; }
 /* Kontostand */
