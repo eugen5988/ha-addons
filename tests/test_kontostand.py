@@ -164,6 +164,11 @@ with TestClient(app) as c:
     abruf(bid)
     neu = lesen(k1)[0]
     pruef("Laufender Abruf ergänzt die Liste, mit Eintrag", len(lesen(k1)) == 3 and neu["name"] == "Laden Neu" and neu["eintrag"])
+    ueberall = lesen("alle")
+    pruef("Alle Konten in einer Liste, neueste zuerst, mit Konto", len(ueberall) == len(lesen(k1)) + len(lesen(k2))
+          and {u["konto"] for u in ueberall} == {k1, k2} and [u["datum"][:10] for u in ueberall] == sorted((u["datum"][:10] for u in ueberall), reverse=True)
+          and next(u for u in ueberall if u["name"] == "Laden Neu")["eintrag"] == neu["eintrag"])
+    pruef("Auch ungepackt", len(c.get("/api/kontostand/alle/umsaetze", headers={**H, "Accept-Encoding": "identity"}).json()["umsaetze"]) == len(ueberall))
     pruef("Eintrag dazu lesbar", c.get(f"/api/eintraege/{neu['eintrag']}", headers=H).json()["betrag"] == 12.5)
     pruef("Abgewähltes Konto bleibt aktuell, ohne Einträge", lesen(k2)[0]["name"] == "Zinsen" and not lesen(k2)[0]["eintrag"])
     pruef("Unbekanntes Konto: 404", c.get("/api/kontostand/999/umsaetze", headers=H).status_code == 404)

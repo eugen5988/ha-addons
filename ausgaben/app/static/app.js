@@ -3742,6 +3742,7 @@ async function kontostandAnsicht() {
     ${besitz.length > 1 ? `<div class="band" role="img" aria-label="Aufteilung: ${besitz.map((c) => `${KLASSEN[c].name} ${Math.round(wert(c) / summeBesitz * 100)} %`).join(", ")}">${besitz.map((c) => `<i style="flex-grow:${wert(c)};background:${KLASSEN[c].farbe}"></i>`).join("")}</div>` : ""}
     ${da.length > 1 ? `<div class="fv-kacheln">${da.map(kachel).join("")}</div>` : ""}
     ${monate ? `<div class="block vm-reicht"><span aria-hidden="true">🛟</span><span><b>Reicht für ${monate >= 1 ? "etwa " : ""}${reicht}</b><br><small class="leise">Verfügbares Geld bei <span class="zahl">${geld(d.ausgaben_monat, "EUR", 0)}</span> Ausgaben im Monat (Schnitt der letzten vollen Monate, höchstens 12)</small></span></div>` : ""}
+    ${d.konten.some((k) => !k.hand && !k.bondora && !k.depot) ? alleUmsaetzeZeile : ""}
     ${da.map((c) => `<div class="abschnitt vm-abschnitt"><span>${KLASSEN[c].name}</span><span class="zahl">${geld(wert(c))}</span></div><div class="mehr-liste">${d.konten.filter((k) => k.klasse === c).map(zeile).join("")}</div>`).join("")}
     ${knoepfe}
     <div class="knopfreihe"><button class="knopf zweit" id="ks-abrufen">Konten jetzt abrufen</button></div>
@@ -3760,6 +3761,7 @@ async function kontostandAnsicht() {
   $("#vm-bondora")?.addEventListener("click", () => { bondoraVon = kontostandAnsicht; bondoraAnmelden(); });
   $("#vm-umbuchen")?.addEventListener("click", () => ueberweisen("umbuchung"));
   $("#vm-ueberweisen")?.addEventListener("click", () => ueberweisen("ueberweisung"));
+  $("#ku-alle")?.addEventListener("click", () => alleUmsaetze(kontostandAnsicht));
   if (!d.konten.length) return;
   const auge = $("#vm-auge");
   const augeZeigen = () => {
@@ -4321,21 +4323,40 @@ function postenBearbeiten(k, klasse) {
     try { await api(`kontostand/${k.id}`, { method: "DELETE" }); await fertig("Gelöscht"); } catch (e) { toast(e.message); }
   });
 }
-// Alle Buchungen eines Kontos – nur zum Nachsehen, sie zählen in keiner Auswertung.
+// Alle Buchungen eines Kontos (kid) oder aller Konten (kid = "alle") – nur zum Nachsehen, sie zählen in keiner Auswertung.
 const KU_SEITE = 200;
+let alleUmsaetzeVon = null; // wohin „‹“ aus „Alle Umsätze“ führt
+const alleUmsaetze = (von) => { alleUmsaetzeVon = von; S.ku = null; kontoUmsaetze("alle"); };
+const alleUmsaetzeZeile = '<div class="mehr-liste"><button id="ku-alle"><span class="ic">🧾</span><span style="flex:1;min-width:0">Alle Umsätze<br><small class="leise">aller Konten in einer Liste</small></span></button></div>';
 async function kontoUmsaetze(kid) {
+  const jedes = kid === "alle";
   const nr = ansichtNr;
   const [liste, d] = await Promise.all([api("kontostand"), api(`kontostand/${kid}/umsaetze`)]);
   if (nr !== ansichtNr) return; // inzwischen woanders hin
-  const k = liste.konten.find((x) => x.id === kid);
-  if (!k) { kontostandAnsicht(); return; }
+  const k = jedes ? null : liste.konten.find((x) => x.id === kid);
+  if (!k && !jedes) { kontostandAnsicht(); return; }
   if (d.depot) { depotAnsicht(k, d.depot); return; }
-  const U = (S.ku ??= { q: "", zeigen: KU_SEITE });
-  const alle = d.umsaetze, titel = k.eigener_name || k.name;
+  const U = (S.ku ??= { q: "", zeigen: KU_SEITE, richtung: "" });
+  const alle = d.umsaetze, titel = jedes ? "Alle Umsätze" : k.eigener_name || k.name;
+  const kontoVon = new Map(liste.konten.map((x) => [x.id, x]));
+  // Kurz, damit in der Zeile noch Platz bleibt: eigener Name, sonst Bank; bei mehreren Konten dazu „Tagesgeld“ bzw. die letzten Ziffern
+  const kontoKurz = (x) => {
+    if (x.eigener_name) return x.eigener_name;
+    const mit = liste.konten.filter((y) => !y.hand && !y.depot && y.bank === x.bank);
+    if (mit.length < 2) return x.bank || x.name;
+    const art = (y) => y.name.match(/\(([^)]+)\)\s*$/)?.[1] || "", ende = x.name.replace(/\([^)]*\)\s*$/, "").match(/(\d{2,4})\s*$/)?.[1];
+    const eindeutig = art(x) && mit.filter((y) => art(y) === art(x)).length === 1;
+    return [x.bank, art(x), eindeutig ? "" : ende].filter(Boolean).join(" ") + (art(x) || ende ? "" : ` ${x.name}`);
+  };
+  const kontoName = (u) => { const x = jedes && kontoVon.get(u.konto); return x ? kontoKurz(x) : ""; };
   const name = (u) => u.name || u.zweck.slice(0, 60) || u.art || "Umsatz";
   const betrag = (u) => `<span class="wert zahl ${u.betrag > 0 ? "gut" : ""}">${u.betrag > 0 ? "+" : ""}${geld(u.betrag, u.waehrung)}</span>`;
   const seit = alle.length ? ausIso(alle.at(-1).datum).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }) : "";
-  unterseite(titel, `
+  unterseite(titel, jedes ? `
+    ${alle.length ? `<div class="segment" id="ku-richtung">${[["", "Alle"], ["aus", "Ausgänge"], ["ein", "Eingänge"]].map(([w, t]) => `<button data-w="${w}" class="${U.richtung === w ? "aktiv" : ""}">${t}</button>`).join("")}</div>
+    <p class="leise" style="font-size:13px;margin:8px 4px 0">${alle.length.toLocaleString("de-DE")} ${alle.length === 1 ? "Umsatz" : "Umsätze"} seit ${seit}, auch Umbuchungen zwischen deinen Konten. Ältere holst du auf der Seite des Kontos mit „Alle abrufen“.</p>`
+    : '<div class="leer">Noch keine Umsätze geladen. Sie kommen beim nächsten Abruf deiner Konten.</div>'}
+    <div id="ku-liste"></div>` : `
     <div class="block ks-gesamt"><div class="leise">${esc(k.bank)}${k.eigener_name ? ` · ${esc(k.name)}` : ""}</div>
       <div class="fv-wert zahl${k.betrag < 0 ? " ks-minus" : ""}">${geld(k.betrag, k.waehrung)}</div>
       <div class="leise">${alle.length ? `${alle.length.toLocaleString("de-DE")} ${alle.length === 1 ? "Umsatz" : "Umsätze"} seit ${seit}` : "Noch keine Umsätze geladen"}</div></div>
@@ -4344,14 +4365,15 @@ async function kontoUmsaetze(kid) {
     ${alle.length ? "" : `<p class="leise" style="font-size:13px;margin:12px 4px">${d.bank_id ? "Holt für alle Konten dieser Bank, was sie noch bereithält. Dafür kann je Konto eine Freigabe in der Banking-App nötig sein." : "Holt die ganze Zeitleiste von Trade Republic, auch Käufe und Zinsen."} Die Umsätze sind nur zum Nachsehen, deine Ausgaben ändern sich dadurch nicht.</p>`}
     ${k.klasse === "anlage" ? '<div class="abschnitt">Verlauf</div><div class="block kv" id="kv"></div>' : ""}
     <div id="ku-liste"></div>`);
-  $("#zurueck").onclick = () => kontostandAnsicht();
+  $("#zurueck").onclick = () => ((jedes && alleUmsaetzeVon) || kontostandAnsicht)();
   S.unterseiteAktiv = () => kontoUmsaetze(kid);
-  if (d.bank_id !== 0) $(".kopf").ziehen = () => kontoAktualisieren(d.bank_id, () => kontoUmsaetze(kid));
+  if (jedes) $(".kopf").ziehen = () => allesAktualisieren(() => kontoUmsaetze(kid));
+  else if (d.bank_id !== 0) $(".kopf").ziehen = () => kontoAktualisieren(d.bank_id, () => kontoUmsaetze(kid));
   if ($("#kv")) kontoVerlauf($("#kv"), k);
   $("#ku-umbuchen")?.addEventListener("click", () => ueberweisen("umbuchung", kid));
   $("#ku-ueberweisen")?.addEventListener("click", () => ueberweisen("ueberweisung", kid));
-  $("#ku-bearbeiten").onclick = () => kontostandBearbeiten(k, () => kontoUmsaetze(kid));
-  $("#ku-laden").onclick = async (ev) => {
+  if (k) $("#ku-bearbeiten").onclick = () => kontostandBearbeiten(k, () => kontoUmsaetze(kid));
+  if (k) $("#ku-laden").onclick = async (ev) => {
     const neu = () => kontoUmsaetze(kid);
     if (!d.bank_id) { trUmsaetzeLaden(ev.currentTarget, neu); return; }
     const b = (S.banken = await api("banken")).banken.find((x) => x.id === d.bank_id);
@@ -4359,19 +4381,20 @@ async function kontoUmsaetze(kid) {
   };
   if (!alle.length) return;
   $(".kopf").insertAdjacentHTML("beforeend", `<div class="suchfeld"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--leise)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <input id="ku-q" type="search" placeholder="Suchen: Name, Zweck, 22€, März 2024" value="${esc(U.q)}" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Umsätze durchsuchen">
+    <input id="ku-q" type="search" placeholder="${jedes ? "Suchen: Name, Konto, 22€, März 2024" : "Suchen: Name, Zweck, 22€, März 2024"}" value="${esc(U.q)}" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Umsätze durchsuchen">
     <button type="button" class="such-weg" id="ku-weg" aria-label="Suche löschen" ${U.q ? "" : "hidden"}>✕</button></div>`);
   const box = $("#ku-liste");
   const zeile = (u) => {
     const e = u.eintrag ? kat(u.kategorie_id) : null, zeit = u.datum.slice(11, 16);
-    const unter = [e?.name, zeit, u.name ? u.zweck : "", u.name || u.zweck ? u.art : ""].filter(Boolean).join(" · ");
+    const unter = [kontoName(u), e?.name, zeit, u.name ? u.zweck : "", u.name || u.zweck ? u.art : ""].filter(Boolean).join(" · ");
     return `<button class="eintrag" data-u="${esc(u.ref)}"><span class="ic" style="${icFarbe(e?.farbe || "#9AA3AE")}">${esc(e?.icon || (u.betrag > 0 ? "↓" : "↑"))}</span>
       <span style="min-width:0"><span class="titel"><span class="titel-text">${esc(name(u))}</span></span><span class="unter">${esc(unter)}</span></span>${betrag(u)}</button>`;
   };
   const zeichnen = () => {
     const such = U.q.trim() ? sucheZerlegen(U.q) : null;
-    const treffer = such ? alle.filter((u) => suchePasst(such, { tag: u.datum.slice(0, 10), titel: name(u), betrag: Math.abs(u.betrag),
-      text: [name(u), u.zweck, u.art, u.iban, u.bezeichnung, kat(u.kategorie_id)?.name].join(" ") })) : alle;
+    const auswahl = U.richtung ? alle.filter((u) => (U.richtung === "ein") === u.betrag > 0) : alle;
+    const treffer = such ? auswahl.filter((u) => suchePasst(such, { tag: u.datum.slice(0, 10), titel: name(u), betrag: Math.abs(u.betrag),
+      text: [name(u), u.zweck, u.art, u.iban, u.bezeichnung, kat(u.kategorie_id)?.name, kontoName(u)].join(" ") })) : auswahl;
     const tage = [];
     for (const u of treffer.slice(0, U.zeigen)) {
       const t = u.datum.slice(0, 10);
@@ -4380,16 +4403,21 @@ async function kontoUmsaetze(kid) {
     }
     const summe = (f) => treffer.filter((u) => u.waehrung === "EUR" && f(u.betrag)).reduce((s, u) => s + u.betrag, 0);
     const ein = summe((b) => b > 0), aus = summe((b) => b < 0);
-    box.innerHTML = (such ? `<div class="summenzeile"><span>${treffer.length} von ${alle.length} Umsätzen</span><span class="zahl">${[ein ? `<span class="gut-text">+${geld(ein)}</span>` : "", aus ? geld(aus) : ""].filter(Boolean).join(" · ")}</span></div>` : "")
-      + (treffer.length ? tage.map((g) => `<div class="tag-kopf"><span>${tagLabel(g.t)}</span></div><div class="liste">${g.l.map(zeile).join("")}</div>`).join("") : '<div class="leer">Kein Umsatz passt zu dieser Suche.</div>')
+    box.innerHTML = (such || U.richtung ? `<div class="summenzeile"><span>${treffer.length.toLocaleString("de-DE")} von ${alle.length.toLocaleString("de-DE")} Umsätzen</span><span class="zahl">${[ein ? `<span class="gut-text">+${geld(ein)}</span>` : "", aus ? geld(aus) : ""].filter(Boolean).join(" · ")}</span></div>` : "")
+      + (treffer.length ? tage.map((g) => `<div class="tag-kopf"><span>${tagLabel(g.t)}</span></div><div class="liste">${g.l.map(zeile).join("")}</div>`).join("") : '<div class="leer">Kein Umsatz passt dazu.</div>')
       + (treffer.length > U.zeigen ? `<div class="knopfreihe"><button class="knopf zweit" id="ku-mehr">Weitere anzeigen (${(treffer.length - U.zeigen).toLocaleString("de-DE")})</button></div>` : "");
   };
   zeichnen();
   box.onclick = (ev) => {
     const b = ev.target.closest("button");
     if (b?.id === "ku-mehr") { U.zeigen += KU_SEITE; zeichnen(); }
-    else if (b?.dataset.u) kontoUmsatzZeigen(alle.find((u) => u.ref === b.dataset.u), name, betrag);
+    else if (b?.dataset.u) kontoUmsatzZeigen(alle.find((u) => u.ref === b.dataset.u), name, betrag, kontoName);
   };
+  $$("#ku-richtung button").forEach((b) => (b.onclick = () => {
+    U.richtung = b.dataset.w; U.zeigen = KU_SEITE;
+    $$("#ku-richtung button").forEach((x) => x.classList.toggle("aktiv", x === b));
+    zeichnen();
+  }));
   const feld = $("#ku-q"), weg = $("#ku-weg");
   let timer;
   const suchen = () => { clearTimeout(timer); if (feld.value === U.q) return; U.q = feld.value; U.zeigen = KU_SEITE; zeichnen(); rolle.zu(0); };
@@ -4420,12 +4448,12 @@ function depotAnsicht(k, d) {
   $("#dp-bearbeiten").onclick = () => kontostandBearbeiten(k, () => kontoUmsaetze(k.id));
   kontoVerlauf($("#kv"), k, () => kontoUmsaetze(k.id));
 }
-function kontoUmsatzZeigen(u, name, betrag) {
+function kontoUmsatzZeigen(u, name, betrag, kontoName) {
   const e = u.eintrag ? kat(u.kategorie_id) : null, zeit = u.datum.slice(11, 16);
   const feld = (t, w) => w ? `<div class="ku-feld"><small class="leise">${t}</small><div>${esc(w)}</div></div>` : "";
   sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Schließen</button><h3>Umsatz</h3><span style="width:60px"></span></div>
     <div class="ku-kopf"><b>${esc(name(u))}</b>${betrag(u)}</div>
-    <div class="block ku-felder">${feld("Datum", tagLabel(u.datum) + (zeit ? `, ${zeit} Uhr` : ""))}${feld("Verwendungszweck", u.zweck)}${feld("Art", u.art)}${feld("IBAN", u.iban.replace(/(.{4})(?=.)/g, "$1 "))}${feld("Als Eintrag erfasst", u.eintrag ? [e?.name, u.bezeichnung].filter(Boolean).join(" · ") : "")}</div>
+    <div class="block ku-felder">${feld("Datum", tagLabel(u.datum) + (zeit ? `, ${zeit} Uhr` : ""))}${feld("Konto", kontoName(u))}${feld("Verwendungszweck", u.zweck)}${feld("Art", u.art)}${feld("IBAN", u.iban.replace(/(.{4})(?=.)/g, "$1 "))}${feld("Als Eintrag erfasst", u.eintrag ? [e?.name, u.bezeichnung].filter(Boolean).join(" · ") : "")}</div>
     ${u.eintrag ? '<div class="knopfreihe"><button class="knopf zweit" id="ku-eintrag">Eintrag öffnen</button></div>' : ""}`);
   $("#ku-eintrag")?.addEventListener("click", async () => {
     try { const x = await api(`eintraege/${u.eintrag}`); sheetSchliessen(); erfassen(x); } catch (err) { toast(err.message); }
@@ -5242,7 +5270,8 @@ async function kontenAnsicht() {
     ${pidFehlt ? `<div class="hinweis" style="display:block"><b>Produkt-ID fehlt.</b> DKB, comdirect und andere Banken lassen den Abruf nur mit einer registrierten FinTS-Produkt-ID zu. Beantragen kannst du sie kostenlos auf fints.org unter Hersteller → Produktregistrierung. Trag sie unten ein, sobald die E-Mail da ist.</div>` : ""}
     ${offline ? '<div class="hinweis" style="display:block">Offline: Der Stand der Bankverbindungen ist gerade nicht abrufbar.</div>' : `<div class="abschnitt">Mit Bank verbunden</div>
     <div class="mehr-liste">${banken || '<div class="leer">Noch keine Bank verbunden.</div>'}</div>
-    <div class="knopfreihe">${abrufbar ? '<button class="knopf" id="b-alle">Alle abrufen</button>' : ""}<button class="knopf zweit" id="b-neu">Bank hinzufügen</button></div>`}
+    <div class="knopfreihe">${abrufbar ? '<button class="knopf" id="b-alle">Alle abrufen</button>' : ""}<button class="knopf zweit" id="b-neu">Bank hinzufügen</button></div>
+    ${banken ? alleUmsaetzeZeile : ""}`}
     <div class="abschnitt">${offline ? "Konten" : "Selbst geführt"}</div>
     <div class="mehr-liste">${eigene.map((k) => zeile(`data-k="${k.id}"`, k, k.name, k.archiviert ? "archiviert" : "", "", k.archiviert)).join("") || '<div class="leer">Keine weiteren Konten.</div>'}</div>
     <div class="knopfreihe"><button class="knopf zweit" id="k-neu">Konto anlegen</button></div>
@@ -5260,6 +5289,7 @@ async function kontenAnsicht() {
     <p class="leise" style="font-size:13px;margin:12px 4px">Gespeicherte PINs und Passwörter liegen unverschlüsselt in der Add-on-Datenbank und damit in deinen Home-Assistant-Backups.</p>`}`);
   S.unterseiteAktiv = kontenAnsicht;
   $("#k-neu").onclick = kontoAnlegen;
+  $("#ku-alle")?.addEventListener("click", () => alleUmsaetze(kontenAnsicht));
   $$("[data-k]").forEach((x) => (x.onclick = () => kontoBearbeiten(konten.find((k) => k.id === +x.dataset.k))));
   if (offline) return;
   $("#b-neu").onclick = () => bankHinzufuegen();

@@ -65,7 +65,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   `tr_sync._guthaben` holen sie in der Sitzung des Umsatzabrufs, Fehler dort nie weiterreichen; verlangt die Bank eine TAN,
   Einstellung `saldo_tan_<bank>`. Alle Konten des Zugangs, auch nicht übernommene; Summe in `/api/meta`. Nicht in die Diagnose-Datei.
   Umsatzliste je Konto in `kontoumsaetze` (`ref` = `eintraege.quelle_ref`), nie in Auswertungen; Vollabruf `Job._alle_umsaetze`
-  (`art: umsaetze`, Tage aus `_speicherzeitraum`) bzw. `tr_sync.alle_umsaetze_starten`; Seite `kontoUmsaetze` in `app.js`.
+  (`art: umsaetze`, Tage aus `_speicherzeitraum`) bzw. `tr_sync.alle_umsaetze_starten`; Seite `kontoUmsaetze(kid)` in `app.js`,
+  `kid = "alle"` = alle Konten (`GET /api/kontostand/alle/umsaetze`, gepackt; Einstieg `alleUmsaetze(von)`).
   Depot: `tr_sync._depot` (compactPortfolioByType → instrument → ticker, Namen/Handelsplatz aus `depot_positionen` wiederverwendet),
   Kontozeile `tr-depot` mit `klasse='anlage'`; fehlt ein Kurs, gilt der letzte. Anleihen: Kurs in Prozent (`_kurs_bereinigt`)
   Seite „Vermögen“ (`kontostandAnsicht`): `klasse` je Zeile (konto/anlage/sachwert/schuld), eigene Posten `bank_id=0` (NULL = Trade

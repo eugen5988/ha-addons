@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.89.0
+
+- Alle Umsätze: Überweisungen, Lastschriften und Gutschriften aller Konten in einer Liste, mit Suche und Filter nach Ausgängen und Eingängen. Zu finden unter Mehr → Vermögen und Mehr → Konten & Banken
+
 ## 1.88.1
 
 - Eigenanteil: Eine Regel ändert Einträge aus Next nie mehr, dort steht schon der eigene Betrag

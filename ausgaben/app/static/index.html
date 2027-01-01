@@ -15,8 +15,8 @@
 <script>if (window.self !== window.top) document.documentElement.classList.add("eingebettet");</script>
 <script>if (navigator.standalone === true && window.self === window.top) document.documentElement.classList.add("rolle"); /* iPhone-/iPad-Web-App, siehe „rolle“ in app.js */</script>
 <script>(function(){try{var d=JSON.parse(localStorage.getItem("ausgaben_design")||"null");if(!d||!d.hell)return;var dk=d.modus==="dunkel"||(d.modus!=="hell"&&matchMedia("(prefers-color-scheme: dark)").matches);var v=dk?d.dunkel:d.hell,st=document.documentElement.style;for(var k in v)st.setProperty("--"+k,v[k]);st.colorScheme=dk?"dark":"light";var c=document.documentElement.classList;if(d.layout==="ios")c.add("ios");if(dk)c.add("dunkel");}catch(e){}})();</script>
-<link rel="stylesheet" href="static/app.css?v=176">
-<link rel="stylesheet" href="static/ios.css?v=176">
+<link rel="stylesheet" href="static/app.css?v=177">
+<link rel="stylesheet" href="static/ios.css?v=177">
 <title>Ausgaben</title>
 </head>
 <body>
@@ -34,6 +34,6 @@
 <section id="sheet" role="dialog" aria-modal="true" hidden></section>
 <div id="toast" role="status" hidden></div>
 
-<script src="static/app.js?v=176"></script>
+<script src="static/app.js?v=177"></script>
 </body>
 </html>

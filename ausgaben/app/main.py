@@ -1,5 +1,6 @@
 """Ausgaben - Webserver (Ingress in Home Assistant + optional direkter Port fuer die iPhone-Web-App)."""
 import asyncio
+import gzip
 import hmac
 import json
 import logging
@@ -925,6 +926,15 @@ def _vermoegen(aktion, *args):
     except ValueError as e:
         raise HTTPException(422, str(e))
     return kontostand.liste()
+
+
+@app.get("/api/kontostand/alle/umsaetze")
+def kontoumsaetze_alle(request: Request):
+    """Über Jahre kommen viele Zeilen zusammen: gepackt ausliefern, sonst dauert es unterwegs."""
+    daten = json.dumps(kontostand.alle_umsaetze(), ensure_ascii=False, separators=(",", ":")).encode()
+    if "gzip" not in request.headers.get("accept-encoding", ""):
+        return Response(daten, media_type="application/json")
+    return Response(gzip.compress(daten, 5), media_type="application/json", headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
 
 
 @app.get("/api/kontostand/{kid}/umsaetze")

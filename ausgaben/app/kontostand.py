@@ -256,6 +256,14 @@ def umsaetze(kid):
         "WHERE u.schluessel=? ORDER BY u.datum DESC, u.rowid", (r["schluessel"],))}
 
 
+def alle_umsaetze():
+    """Buchungen aller Konten in einer Liste, neueste zuerst; `konto` = Zeile in `kontostaende`."""
+    return {"bank_id": None, "umsaetze": db.q(
+        "SELECT u.ref, u.datum, u.betrag, u.waehrung, u.name, u.zweck, u.art, u.iban, e.id eintrag, e.kategorie_id, "
+        "e.bezeichnung, k.id konto FROM kontoumsaetze u LEFT JOIN eintraege e ON e.quelle_ref=u.ref "
+        "LEFT JOIN kontostaende k ON k.schluessel=u.schluessel ORDER BY substr(u.datum,1,10) DESC, k.id, u.datum DESC, u.rowid")}
+
+
 def entfernen(bank_id=None):
     """Bank bzw. (ohne bank_id) Trade Republic getrennt."""
     wo, args = ("bank_id=?", (bank_id,)) if bank_id is not None else ("bank_id IS NULL", ())

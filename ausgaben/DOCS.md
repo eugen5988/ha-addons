@@ -83,7 +83,7 @@ eine eigene Freigabe, fragt die App ihn nicht weiter ab.
 
 Alle Werte liegen unverschlüsselt in der Datenbank und damit auch in Backups.
 
-Antippen eines Kontos zeigt seine Umsätze. „Alle abrufen“ holt alles, was die Bank noch bereithält; je Konto kann
+„Alle Umsätze“ (auch unter Konten & Banken) zeigt die Buchungen aller Konten in einer Liste. Antippen eines Kontos zeigt seine Umsätze. „Alle abrufen“ holt alles, was die Bank noch bereithält; je Konto kann
 dafür eine Freigabe in der Banking-App nötig sein. Diese Umsätze zählen in keiner Auswertung.
 
 Kontostände und Umsätze (auch Gehalt, Empfänger und IBANs) liegen wie alles andere unverschlüsselt in der
