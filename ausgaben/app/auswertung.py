@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 import httpx
 
-from . import db
+from . import db, kategorisierung
 from .einstellungen import optionen
 
 log = logging.getLogger("ausgaben.ha")
@@ -220,6 +220,68 @@ def einnahmen(von, bis, einheit="monat"):
     reihe = db.q(f"SELECT {gruppe} periode, ROUND(-SUM(COALESCE(e.betrag_eur,0)),2) summe {basis} "
                  "GROUP BY periode ORDER BY periode", (von, bis))
     return {"gesamt": round(sum(k["summe"] or 0 for k in kats), 2), "kategorien": kats, "reihe": reihe}
+
+
+def _einnahmen_zeilen(von="0000", bis="9999-12-30"):
+    """Einnahmen mit ihrer Quelle: eigener Name („Gehalt Firma A“), sonst Absender, sonst Konto."""
+    zeilen = db.q("SELECT e.id, e.datum, -COALESCE(e.betrag_eur,0) betrag, e.bezeichnung, e.haendler_roh, e.konto_id, e.kategorie_id, "
+                  "k.name kategorie, ko.name konto FROM eintraege e JOIN kategorien k ON k.id=e.kategorie_id "
+                  f"LEFT JOIN konten ko ON ko.id=e.konto_id WHERE {NUR_EINNAHMEN} AND substr(e.datum,1,10) BETWEEN ? AND ? "
+                  "ORDER BY e.datum, e.id", (von, bis))
+    for z in zeilen:
+        name, norm = (z["bezeichnung"] or "").strip(), kategorisierung.normalisiere
+        z["absender"] = kategorisierung.einnahme_absender(z["haendler_roh"], z["kategorie"], z["konto_id"])
+        if name and norm(name) != norm(z["kategorie"]):
+            art, z["benannt"] = f"name:{name.lower()}", True
+        else:
+            art, z["benannt"] = z["absender"], False
+            name = (z["haendler_roh"] or "").strip() if art.startswith("abs:") else z["konto"] or "Ohne Angabe"
+        z["quelle"], z["name"] = f"{z['kategorie_id']}|{art}", name
+    return zeilen
+
+
+def einnahmen_verlauf(von, bis, einheit="monat"):
+    """Einnahmen je Monat/Jahr und Quelle, dazu je Quelle Summe, Anzahl und letzte Zahlung."""
+    reihe, quellen = {}, {}
+    for z in _einnahmen_zeilen(von, bis):
+        p = (z["datum"][:4 if einheit == "jahr" else 7], z["quelle"])
+        r = reihe.setdefault(p, {"periode": p[0], "quelle": p[1], "summe": 0, "anzahl": 0})
+        q = quellen.setdefault(z["quelle"], {"quelle": z["quelle"], "kategorie_id": z["kategorie_id"], "summe": 0, "anzahl": 0, "absender": []})
+        q.update(name=z["name"], benannt=z["benannt"], letzte={"datum": z["datum"][:10], "betrag": round(z["betrag"], 2)})
+        roh = (z["haendler_roh"] or "").strip()
+        if roh and roh not in q["absender"]:
+            q["absender"] = (q["absender"] + [roh])[-3:]
+        for x in (r, q):
+            x["summe"] = round(x["summe"] + z["betrag"], 2); x["anzahl"] += 1
+    return {"reihe": list(reihe.values()), "quellen": sorted(quellen.values(), key=lambda q: -q["summe"])}
+
+
+def einnahme_quelle_benennen(quelle, name):
+    """Allen Einnahmen einer Quelle einen Namen geben und ihn für künftige merken. Gibt den Stand davor zurück."""
+    zeilen = [z for z in _einnahmen_zeilen() if z["quelle"] == quelle]
+    if not zeilen:
+        raise KeyError("Quelle nicht gefunden")
+    kid, absender = zeilen[0]["kategorie_id"], sorted({z["absender"] for z in zeilen})
+    alt = {r["absender"]: r["name"] for r in db.q("SELECT absender, name FROM einnahme_quellen WHERE kategorie_id=?", (kid,))}
+
+    def schreiben(c):
+        c.executemany("UPDATE eintraege SET bezeichnung=?, geaendert=? WHERE id=?", [(name, db.jetzt_iso(), z["id"]) for z in zeilen])
+        c.executemany("INSERT OR REPLACE INTO einnahme_quellen(kategorie_id, absender, name) VALUES (?,?,?)", [(kid, a, name) for a in absender])
+
+    db.transaktion(schreiben)
+    return {"anzahl": len(zeilen), "vorher": [[z["id"], z["bezeichnung"]] for z in zeilen],
+            "quellen": [[kid, a, alt.get(a)] for a in absender]}
+
+
+def einnahme_quelle_zurueck(vorher, quellen):
+    def schreiben(c):
+        c.executemany("UPDATE eintraege SET bezeichnung=? WHERE id=?", [(n, int(i)) for i, n in vorher])
+        for kid, a, name in quellen:
+            c.execute("DELETE FROM einnahme_quellen WHERE kategorie_id=? AND absender=?", (kid, a))
+            if name:
+                c.execute("INSERT INTO einnahme_quellen(kategorie_id, absender, name) VALUES (?,?,?)", (kid, a, name))
+    db.transaktion(schreiben)
+    return {"anzahl": len(vorher)}
 
 
 def nach_kategorien(p):

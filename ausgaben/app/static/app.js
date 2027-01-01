@@ -599,7 +599,7 @@ function skala(max, text = (w) => w.toLocaleString("de-DE", { maximumFractionDig
   return { max: werte.at(-1), rand, linien: (y, b) => werte.map((w) => `<line class="gitter" x1="0" x2="${b - rand}" y1="${y(w).toFixed(1)}" y2="${y(w).toFixed(1)}"/><text class="achse" x="${b}" y="${(y(w) + 4).toFixed(1)}" text-anchor="end">${esc(text(w))}</text>`).join("") };
 }
 function balken(daten, opt = {}) {
-  // daten: [{label, wert, schluessel}]
+  // daten: [{label, wert, schluessel}], gestapelt mit teile: [{wert, farbe}] (Summe = wert)
   const ios = istIos();
   const ganz = Math.round(Math.max(opt.breite ? 220 : 280, Math.min(728, opt.breite || ansicht.clientWidth - 64))), h = opt.hoehe || (ios ? 176 : 150), unten = 18, oben = 8;
   let max = Math.max(opt.mindestMax ?? 1, ...daten.map((d) => d.wert));
@@ -610,9 +610,20 @@ function balken(daten, opt = {}) {
   const mittel = werte.length ? werte.reduce((x, y) => x + y, 0) / werte.length : 0;
   const y = (w) => oben + (h - unten - oben) * (1 - w / max);
   const jedes = Math.ceil(n / Math.min(opt.maxLabels || 12, Math.floor(b / 34)));
-  let svg = `<svg class="diagramm" viewBox="0 0 ${ganz} ${h}" role="img" aria-label="${esc(opt.titel || "Diagramm")}">${achse ? achse.linien(y, ganz) : ""}`;
+  let svg = `<svg class="diagramm ${opt.gestapelt ? "gestapelt" : ""}" viewBox="0 0 ${ganz} ${h}" role="img" aria-label="${esc(opt.titel || "Diagramm")}">${achse ? achse.linien(y, ganz) : ""}`;
   daten.forEach((d, i) => {
-    const x = i * slot + (slot - breite) / 2, hoehe = Math.max(d.wert > 0 ? 2 : 1.5, h - unten - y(d.wert));
+    const x = i * slot + (slot - breite) / 2;
+    if (d.teile?.length) {
+      let unter = 0;
+      for (const t of d.teile) {
+        const yo = y(unter + t.wert), hh = Math.max(1, y(unter) - yo - (unter + t.wert < d.wert - 0.005 ? 1 : 0)); // 1 px Fuge
+        svg += `<rect class="bar" data-i="${i}" x="${x.toFixed(1)}" y="${(y(unter) - hh).toFixed(1)}" width="${breite.toFixed(1)}" height="${hh.toFixed(1)}" rx="${Math.min(2, breite / 4).toFixed(1)}" style="fill:${t.farbe}"/>`;
+        unter += t.wert;
+      }
+      if (i % jedes === (opt.versatz || 0) % jedes) svg += `<text x="${(i * slot + slot / 2).toFixed(1)}" y="${h - 4}" text-anchor="middle">${esc(d.kurz ?? d.label)}</text>`;
+      return;
+    }
+    const hoehe = Math.max(d.wert > 0 ? 2 : 1.5, h - unten - y(d.wert));
     svg += `<rect class="bar ${d.wert > 0 ? "" : "leer"} ${d.aktiv ? "aktiv" : ""}" data-i="${i}" x="${x.toFixed(1)}" y="${(h - unten - hoehe).toFixed(1)}" width="${breite.toFixed(1)}" height="${hoehe.toFixed(1)}" rx="${Math.min(4, breite / 3).toFixed(1)}"><title>${esc(d.label)}: ${(opt.format || geld)(d.wert)}</title></rect>`;
     if (i % jedes === (opt.versatz || 0) % jedes) svg += `<text x="${(i * slot + slot / 2).toFixed(1)}" y="${h - 4}" text-anchor="middle">${esc(d.kurz ?? d.label)}</text>`;
   });
@@ -629,15 +640,15 @@ function balkenKlicks(container, daten, info, oeffnen, format = geld, gewaehlt =
     r.addEventListener("click", () => {
       const d = daten[+r.dataset.i];
       $$("rect.bar", container).forEach((x) => x.classList.remove("aktiv"));
-      if (auswahl === r) {
+      if (auswahl === r.dataset.i) {
         auswahl = null;
         vorher.forEach((x) => x.classList.add("aktiv"));
         info.innerHTML = anfang;
         gewaehlt?.(null);
         return;
       }
-      auswahl = r;
-      r.classList.add("aktiv");
+      auswahl = r.dataset.i;
+      $$(`rect.bar[data-i="${auswahl}"]`, container).forEach((x) => x.classList.add("aktiv")); // gestapelt: alle Teile
       info.innerHTML = `${esc(d.label)}: <b class="zahl">${format(d.wert)}</b>${oeffnen ? ' <button class="knopf zweit klein" style="margin-left:8px">Anzeigen</button>' : ""}`;
       if (oeffnen) $("button", info).onclick = () => oeffnen(d);
       gewaehlt?.(d);
@@ -689,8 +700,10 @@ async function einnahmenBlock(z, ausgaben) {
     <div class="ein-balken fv-ein-balken" aria-hidden="true"><span class="fx" style="width:${Math.min(100, ausgaben / r.gesamt * 100).toFixed(1)}%"></span></div>
     <div class="leise" style="font-size:12.5px;margin:-2px 0 4px">${Math.round(ausgaben / r.gesamt * 100)} % der Einnahmen ausgegeben</div>
     <div class="ein-kats">${r.kategorien.map((k) => `<button class="katzeile-ein" data-k="${k.id}"><span>${esc(k.icon)} ${esc(k.name)}</span><span class="zahl">${geld(k.summe)}</span></button>`).join("")}</div>
+    <button class="knopf zweit klein kd-knopf" id="ein-verlauf">Verlauf der Einnahmen</button>
     ${schnitt}
   </div>`;
+  $("#ein-verlauf").onclick = () => { S.verlauf = { einheit: z.einheit === "jahr" ? "jahr" : "monat", kategorie: "", art: "einnahmen" }; tabWechseln("verlauf"); };
   $$(".katzeile-ein", el).forEach((b) => (b.onclick = () => {
     Object.assign(S.suche, { q: "", kategorie: b.dataset.k, konto: "", pruefen: false, offen: false, von: z.von, bis: z.bis });
     tabWechseln("eintraege");
@@ -2690,10 +2703,13 @@ async function verlaufAnsicht() {
   if (ausMehr) ansichtNr++;
   const v = S.verlauf, heute = new Date();
   const von = { tag: isoTag(tagPlus(heute, -29)), woche: isoTag(tagPlus(heute, -7 * 15 - ((heute.getDay() + 6) % 7))), monat: isoTag(new Date(heute.getFullYear() - 1, heute.getMonth() - 11, 1)), jahr: "2000-01-01" }[v.einheit];
-  const vKat = v.kategorie ? kat(+v.kategorie) : null;
+  const vKat = v.kategorie ? kat(+v.kategorie) : null, ein = v.art === "einnahmen";
+  const proJahr = ein && v.einheit === "jahr";
   ansicht.innerHTML = `<div class="kopf"><button class="rund" id="zurueck" aria-label="Zurück">‹</button><h1>Verlauf</h1></div>
-    <div class="segment">${["tag", "woche", "monat", "jahr"].map((e) => `<button data-e="${e}" class="${v.einheit === e ? "aktiv" : ""}">${{ tag: "Tage", woche: "Wochen", monat: "Monate", jahr: "Jahre" }[e]}</button>`).join("")}</div>
-    <div class="chips"><button class="chip ${vKat ? "aktiv" : ""}" id="v-kat">${vKat ? `${esc(vKat.icon)} ${esc(vKat.name)}` : "Alle Kategorien"} ▾</button>${vKat ? '<button class="chip" id="v-kat-weg">✕ Alle</button>' : ""}</div>
+    <div class="segment" id="v-art"><button data-art="" class="${ein ? "" : "aktiv"}">Ausgaben</button><button data-art="einnahmen" class="${ein ? "aktiv" : ""}">Einnahmen</button></div>
+    ${ein ? `<div class="segment"><button data-e="monat" class="${proJahr ? "" : "aktiv"}">Monate</button><button data-e="jahr" class="${proJahr ? "aktiv" : ""}">Jahre</button></div>
+    <div class="chips" id="v-chips"></div>` : `<div class="segment">${["tag", "woche", "monat", "jahr"].map((e) => `<button data-e="${e}" class="${v.einheit === e ? "aktiv" : ""}">${{ tag: "Tage", woche: "Wochen", monat: "Monate", jahr: "Jahre" }[e]}</button>`).join("")}</div>
+    <div class="chips"><button class="chip ${vKat ? "aktiv" : ""}" id="v-kat">${vKat ? `${esc(vKat.icon)} ${esc(vKat.name)}` : "Alle Kategorien"} ▾</button>${vKat ? '<button class="chip" id="v-kat-weg">✕ Alle</button>' : ""}</div>`}
     <div id="vinhalt"><div class="leer">Lade …</div></div>`;
   $("#zurueck").onclick = ausMehr ? mehrAnsicht : () => tabWechseln("uebersicht");
   $(".kopf").ziehen = () => allesAktualisieren();
@@ -2702,12 +2718,14 @@ async function verlaufAnsicht() {
   scrollSetzen(y);
   if (neu && SEITEN.stapel.length) hereinschieben();
   const nr = ansichtNr, einheit = v.einheit, kategorie = v.kategorie;
-  $$(".segment button").forEach((b) => (b.onclick = () => { v.einheit = b.dataset.e; verlaufAnsicht(); }));
+  $$(".segment [data-e]").forEach((b) => (b.onclick = () => { v.einheit = b.dataset.e; verlaufAnsicht(); }));
+  $$("#v-art button").forEach((b) => (b.onclick = () => { v.art = b.dataset.art; verlaufAnsicht(); }));
+  if (ein) return verlaufEinnahmen(nr, proJahr ? "jahr" : "monat");
   $("#v-kat").onclick = () => kategorieAuswahl(v.kategorie, (k) => { v.kategorie = k; verlaufAnsicht(); }, true);
   $("#v-kat-weg")?.addEventListener("click", () => { v.kategorie = ""; verlaufAnsicht(); });
 
   const reihe = await api("auswertung/zeitreihe?" + qs({ von, bis: isoTag(heute), einheit: v.einheit, kategorie: v.kategorie }));
-  if (nr !== ansichtNr || v.einheit !== einheit || v.kategorie !== kategorie || !$("#vinhalt")) return; // inzwischen woanders hin
+  if (nr !== ansichtNr || v.art === "einnahmen" || v.einheit !== einheit || v.kategorie !== kategorie || !$("#vinhalt")) return; // inzwischen woanders hin
   const map = Object.fromEntries(reihe.map((r) => [r.periode, r]));
   const daten = [];
   if (v.einheit === "tag") for (let d = ausIso(von); d <= heute; d = tagPlus(d, 1)) { const k = isoTag(d); daten.push({ schluessel: k, label: tagLabel(k), kurz: String(d.getDate()), wert: map[k]?.summe || 0, n: map[k]?.anzahl || 0 }); }
@@ -2735,6 +2753,88 @@ async function verlaufAnsicht() {
   $$("#vinhalt [data-s]").forEach((b) => (b.onclick = () => oeffnen(daten.find((d) => d.schluessel === b.dataset.s))));
 }
 
+// Verlauf der Einnahmen, gestapelt nach Quelle (Arbeitgeber, Familienkasse …). Farben hängen an der Quelle, nicht am Filter.
+const QUELLEN_FARBEN = 5;
+async function verlaufEinnahmen(nr, einheit) {
+  const v = S.verlauf, heute = new Date(), jahr = einheit === "jahr";
+  const von = jahr ? "2000-01-01" : isoTag(new Date(heute.getFullYear() - 1, heute.getMonth() - 11, 1));
+  const r = await api("einnahmen/verlauf?" + qs({ von, bis: isoTag(heute), einheit }));
+  if (nr !== ansichtNr || v.art !== "einnahmen" || (v.einheit === "jahr") !== jahr || !$("#vinhalt")) return; // inzwischen woanders hin
+  r.quellen.forEach((q, i) => (q.farbe = `var(--q${i < QUELLEN_FARBEN ? i + 1 : "-rest"})`));
+  const je = new Map(r.quellen.map((q) => [q.quelle, q]));
+  if (!je.has(v.quelle)) v.quelle = "";
+  const kats = S.meta.kategorien.filter((k) => r.quellen.some((q) => q.kategorie_id === k.id));
+  if (!kats.some((k) => String(k.id) === v.einKat)) v.einKat = "";
+  const gewaehlt = je.get(v.quelle);
+  const zeichne = (werte) => { Object.assign(v, werte); verlaufAnsicht(); };
+  $("#v-chips").innerHTML = gewaehlt ? `<button class="chip aktiv" data-weg>✕ ${esc(gewaehlt.name)}</button>`
+    : kats.length > 1 ? `<button class="chip ${v.einKat ? "" : "aktiv"}" data-k="">Alle</button>${kats.map((k) => `<button class="chip ${String(k.id) === v.einKat ? "aktiv" : ""}" data-k="${k.id}">${esc(k.icon)} ${esc(k.name)}</button>`).join("")}` : "";
+  $$("#v-chips [data-k]").forEach((b) => (b.onclick = () => zeichne({ einKat: b.dataset.k })));
+  $("#v-chips [data-weg]")?.addEventListener("click", () => zeichne({ quelle: "" }));
+  $("#v-chips .aktiv")?.scrollIntoView({ inline: "center", block: "nearest" });
+  if (!r.quellen.length) { $("#vinhalt").innerHTML = '<div class="leer">Noch keine Einnahmen erfasst. Einrichten unter Mehr → Einnahmen.</div>'; return; }
+
+  const quellen = gewaehlt ? [gewaehlt] : r.quellen.filter((q) => !v.einKat || String(q.kategorie_id) === v.einKat);
+  const dabei = new Set(quellen.map((q) => q.quelle)), perioden = new Map();
+  for (const x of r.reihe) if (dabei.has(x.quelle)) { if (!perioden.has(x.periode)) perioden.set(x.periode, new Map()); perioden.get(x.periode).set(x.quelle, x); }
+  const daten = [];
+  const dazu = (k, label, kurz) => {
+    const m = perioden.get(k), teile = quellen.filter((q) => m?.get(q.quelle)?.summe > 0).map((q) => ({ name: q.name, farbe: q.farbe, wert: m.get(q.quelle).summe }));
+    daten.push({ schluessel: k, label, kurz, teile, wert: teile.reduce((a, t) => a + t.wert, 0), n: m ? [...m.values()].reduce((a, x) => a + x.anzahl, 0) : 0 });
+  };
+  if (jahr) for (let j = +r.reihe.map((x) => x.periode).sort()[0]; j <= heute.getFullYear(); j++) dazu(String(j), String(j), "'" + String(j).slice(2));
+  else for (let d = ausIso(von); d <= heute; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) dazu(isoTag(d).slice(0, 7), `${MONATE[d.getMonth()]} ${d.getFullYear()}`, d.getMonth() === 0 ? String(d.getFullYear()) : MON_KURZ[d.getMonth()]);
+  const { svg, mittel } = balken(daten, { hoehe: 190, maxLabels: 8, titel: "Verlauf der Einnahmen", gestapelt: true, versatz: jahr ? 0 : Math.max(0, daten.findIndex((d) => d.schluessel.endsWith("-01"))) });
+  const summe = daten.reduce((a, d) => a + d.wert, 0), titel = gewaehlt ? gewaehlt.name : v.einKat ? kat(+v.einKat)?.name : "Alle Einnahmen";
+  const tag = (t) => ausIso(t).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
+  $("#vinhalt").innerHTML = `<div class="abschnitt"><span style="min-width:0;overflow-wrap:anywhere">${esc(titel)}</span><span class="neben">Ø ${geld(mittel)}</span></div>
+    <div class="block">${svg}<div class="diagramm-info" id="vinfo">Tippe auf einen Balken für Details</div><div id="v-teile"></div></div>
+    ${gewaehlt ? `<div class="mehr-liste">
+      <div class="zeile">Kategorie<span class="rechts">${esc(kat(gewaehlt.kategorie_id)?.icon || "")} ${esc(kat(gewaehlt.kategorie_id)?.name || "")}</span></div>
+      <div class="zeile">Letzte Zahlung<span class="rechts zahl">${geld(gewaehlt.letzte.betrag)}<br><small>${tag(gewaehlt.letzte.datum)}</small></span></div>
+      <div class="zeile">Ø je Zahlung<span class="rechts zahl">${geld(gewaehlt.summe / gewaehlt.anzahl)}<br><small>${gewaehlt.anzahl.toLocaleString("de-DE")} ${gewaehlt.anzahl === 1 ? "Zahlung" : "Zahlungen"}</small></span></div>
+      <div class="zeile">Summe<span class="rechts zahl">${geld(summe)}</span></div>
+    </div><div class="knopfreihe"><button class="knopf zweit" id="v-name">Name ändern</button></div>`
+    : `<div class="abschnitt">Woher<span class="neben">${geld(summe)}</span></div>
+    <div class="mehr-liste">${quellen.map((q, i) => `<button data-q="${i}"><i class="quell-punkt" style="background:${q.farbe}"></i><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(q.name)}<br><small class="leise">${esc([kat(q.kategorie_id)?.name, `zuletzt ${geld(q.letzte.betrag)}`].filter(Boolean).join(" · "))}</small></span><span class="rechts zahl">${geld(q.summe)}</span></button>`).join("")}</div>
+    <p class="leise" style="font-size:13px;margin:-10px 4px 18px">Antippen zeigt nur diese Quelle. Dort kannst du ihr auch einen Namen geben, z. B. „Gehalt Arbeitgeber 1“.</p>`}
+    <div class="abschnitt">${jahr ? "Jahre" : "Monate"}</div>
+    <div class="mehr-liste">${[...daten].reverse().filter((d) => d.n).map((d) => `<button data-s="${d.schluessel}">${esc(d.label)}<span class="rechts zahl">${geld(d.wert)}<br><small>${d.n} ${d.n === 1 ? "Eintrag" : "Einträge"}</small></span></button>`).join("")}</div>`;
+  const oeffnen = (d) => {
+    const a = jahr ? new Date(+d.schluessel, 0, 1) : ausIso(d.schluessel + "-01"), bis = jahr ? new Date(a.getFullYear(), 11, 31) : new Date(a.getFullYear(), a.getMonth() + 1, 0);
+    Object.assign(S.suche, { q: gewaehlt?.benannt ? `„${gewaehlt.name}“` : "", kategorie: gewaehlt ? String(gewaehlt.kategorie_id) : v.einKat || einnahmeIds(), konto: "", herkunft: "", pruefen: false, offen: false, von: isoTag(a), bis: isoTag(bis) });
+    tabWechseln("eintraege");
+  };
+  balkenKlicks($("#vinhalt"), daten, $("#vinfo"), oeffnen, geld, (d) => {
+    $("#v-teile").innerHTML = !gewaehlt && d?.teile.length > 1 ? [...d.teile].reverse().map((t) => `<div class="quell-teil"><i class="quell-punkt" style="background:${t.farbe}"></i><span>${esc(t.name)}</span><span class="zahl">${geld(t.wert)}</span></div>`).join("") : "";
+  });
+  $$("#vinhalt [data-s]").forEach((b) => (b.onclick = () => oeffnen(daten.find((d) => d.schluessel === b.dataset.s))));
+  $$("#vinhalt [data-q]").forEach((b) => (b.onclick = () => { zeichne({ quelle: quellen[+b.dataset.q].quelle }); rolle.zu(0); }));
+  $("#v-name")?.addEventListener("click", () => quelleBenennen(gewaehlt));
+}
+function quelleBenennen(q) {
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Name ändern</h3><button class="fett" id="qu-ok">Sichern</button></div>
+    <label class="feld"><span>Name</span><input id="qu-name" value="${esc(q.benannt ? q.name : `${kat(q.kategorie_id)?.name || ""} `)}" maxlength="120" autocomplete="off" enterkeyhint="done"></label>
+    <p class="leise" style="font-size:13px;margin:4px 4px 12px">${q.absender.length ? `Absender laut Bank: <b>${q.absender.map(esc).join(", ")}</b>. ` : ""}Der Name gilt für alle bisherigen und künftigen Einnahmen dieser Quelle. Zwei Quellen mit gleichem Namen werden zusammengefasst.</p>`);
+  const feld = $("#qu-name");
+  setTimeout(() => { feld.focus(); feld.setSelectionRange(feld.value.length, feld.value.length); }, 250);
+  const fertig = () => { S.unterseiteNeu = true; bestandBald(); verlaufAnsicht(); };
+  const sichern = async () => {
+    const name = feld.value.trim();
+    if (!name) { toast("Bitte einen Namen eingeben"); return; }
+    try {
+      const r = await api("einnahmen/quelle", { method: "POST", body: { quelle: q.quelle, name } });
+      S.verlauf.quelle = `${q.kategorie_id}|name:${name.toLowerCase()}`;
+      sheetSchliessen(); fertig();
+      toast(`Heißt jetzt „${name}“`, { label: "Rückgängig", fn: async () => {
+        try { await api("einnahmen/quelle", { method: "POST", body: { vorher: r.vorher, quellen: r.quellen } }); S.verlauf.quelle = q.quelle; fertig(); } catch (err) { toast(err.message); }
+      } });
+    } catch (err) { toast(err.message); }
+  };
+  $("#qu-ok").onclick = sichern;
+  feld.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); sichern(); } };
+}
+
 // ---------------------------------------------------------------- Mehr
 async function mehrAnsicht() {
   S.unterseiteAktiv = null;
@@ -2756,7 +2856,7 @@ async function mehrAnsicht() {
       <button id="m-dup"><span class="ic">👯</span>Doppelte Einträge finden</button>
       <button id="m-einnahmen"><span class="ic">💶</span>Einnahmen<span class="rechts">${m.einstellungen.einnahmen_erfassen ? "werden erfasst" : "aus"}</span></button>
       <button id="m-kontostand"><span class="ic">💰</span>Vermögen<span class="rechts zahl">${m.kontostand?.anzahl ? geld(m.kontostand.gesamt) : "Konten, Werte, Schulden"}</span></button>
-      <button id="m-verlauf"><span class="ic">📊</span>Verlauf<span class="rechts">Tage, Wochen, Monate, Jahre</span></button>
+      <button id="m-verlauf"><span class="ic">📊</span>Verlauf<span class="rechts">Ausgaben, Einnahmen</span></button>
       <button id="m-wk"><span class="ic">🔁</span>Wiederkehrende Ausgaben<span class="rechts">Abos, Lastschriften</span></button>
       <button id="m-regeln"><span class="ic">🧠</span>Gelernte Zuordnungen</button>
       <button id="m-anteile"><span class="ic">➗</span>Eigenanteile</button>

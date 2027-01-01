@@ -145,6 +145,9 @@ def _spalten_ergaenzen(c):
     for name in ("ha_entitaeten", "ab"):  # Anteil aus Home Assistant
         if name not in regel_spalten:
             c.execute(f"ALTER TABLE anteil_regeln ADD COLUMN {name} TEXT")
+    # Eigener Name je Absender einer Einnahme (z. B. zwei Arbeitgeber), siehe kategorisierung.einnahme_absender
+    c.execute("CREATE TABLE IF NOT EXISTS einnahme_quellen (kategorie_id INTEGER NOT NULL, absender TEXT NOT NULL, "
+              "name TEXT NOT NULL, PRIMARY KEY (kategorie_id, absender))")
     c.execute("CREATE TABLE IF NOT EXISTS ha_monatswerte (muster TEXT NOT NULL, monat TEXT NOT NULL, wert REAL NOT NULL, "
               "teile TEXT, stand TEXT, PRIMARY KEY (muster, monat))")
     if "ausblenden" not in {r[1] for r in c.execute("PRAGMA table_info(kategorien)")}:

@@ -1215,7 +1215,7 @@ def _laufend_speichern(bank, roh, von):
             k = kategorisierung.einnahme_kategorie(u["gegenpartei"], u["zweck"], u["buchungstext"])
             einnahmen.append({"datum": u["datum"] + "T00:00:00", "betrag": round(-u["betrag_konto"], 2),
                               "waehrung": u["waehrung"], "haendler_roh": _haendler(u), "notiz": u["zweck"][:160],
-                              "quelle_ref": u["ref"], "kategorie_id": k["id"], "bezeichnung": k["name"],
+                              "quelle_ref": u["ref"], "kategorie_id": k["id"], "bezeichnung": kategorisierung.einnahme_name(k, _haendler(u), bank["konto_id"]),
                               "kategorisiert_durch": "regel", "ki_sicherheit": 1.0, "pruefen": 0, "dup": None})
             continue
         if art != "ausgabe":
@@ -1296,7 +1296,7 @@ def _nachholen_speichern(bank, roh, job=None, nur_einnahmen=False, aus_datei=Fal
         u["betrag"] = round(-u["betrag_konto"], 2)
         if u["art"] == "einnahme":
             k = kategorisierung.einnahme_kategorie(u["gegenpartei"], u["zweck"], u["buchungstext"])
-            u.update(kategorie_id=k["id"], bezeichnung=k["name"], kategorisiert_durch="regel", ki_sicherheit=1.0)
+            u.update(kategorie_id=k["id"], bezeichnung=kategorisierung.einnahme_name(k, _haendler(u), bank.get("konto_id")), kategorisiert_durch="regel", ki_sicherheit=1.0)
         elif u["art"] == "gutschrift":
             u.update(kategorie_id=sonstige["id"], bezeichnung=(u["gegenpartei"] or sonstige["name"])[:120],
                      kategorisiert_durch="regel", ki_sicherheit=0.3)

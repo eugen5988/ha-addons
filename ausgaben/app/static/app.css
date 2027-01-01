@@ -15,6 +15,7 @@
   --pruefen-zart: #F6E4DA;
   --gutschrift: #2E7D5B;
   --einnahme-linie: var(--gutschrift);
+  --q1: #2A78D6; --q2: #1BAF7A; --q3: #E39A00; --q4: #7A4FC9; --q5: #D9538A; --q-rest: #98A19D; /* Quellen der Einnahmen */
   --fix: #DB7440; --variabel: #F2BE92; /* Ausgaben in der Haushaltsbilanz */
   --auf-akzent: #FFFFFF;
   --radius-gross: 22px;
@@ -40,6 +41,7 @@
     --pruefen-zart: #3A2519;
     --gutschrift: #6FD0A4;
     --einnahme-linie: var(--gutschrift);
+    --q1: #4A94EA; --q2: #2FB886; --q3: #DDA62B; --q4: #A387EC; --q5: #E2779F; --q-rest: #7C8783;
     --fix: #E58F5A; --variabel: #F3C79B;
     --auf-akzent: #08130F;
     color-scheme: dark;
@@ -217,6 +219,12 @@ button { cursor: pointer; }
 .diagramm .bar { fill: var(--akzent); }
 .diagramm .bar.leer { fill: var(--flaeche-2); }
 .diagramm .bar.aktiv { fill: var(--pruefen); }
+.diagramm.gestapelt:has(.bar.aktiv) .bar:not(.aktiv) { opacity: .32; }
+.quell-punkt { flex: none; width: 12px; height: 12px; border-radius: 4px; }
+.quell-teil { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 14px; }
+.quell-teil > :nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.segment + .segment { margin-top: 8px; }
+#vinhalt .abschnitt .neben { flex: none; white-space: nowrap; }
 .diagramm text { fill: var(--leise); font-size: 11px; font-family: var(--schrift); }
 .diagramm .mittel { pointer-events: none; stroke: var(--leise); stroke-dasharray: 3 4; stroke-width: 1; }
 .diagramm-info { font-size: 13px; color: var(--leise); min-height: 18px; margin-top: 4px; }

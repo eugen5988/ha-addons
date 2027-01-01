@@ -31,6 +31,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   `auswertung.OHNE_AUSGEBLENDETE` aus, `/api/einnahmen` liefert sie getrennt
 - Einnahmen von Trade Republic: `tr_sync._einnahme` (Überweisungen, Zinsen, Dividenden; `_ist_ertrag`). Frühere: `alle_umsaetze_starten(einnahmen=True)` sucht
   (`_funde`, nur im Speicher), `GET/POST /api/tr/einnahmen` zeigt und übernimmt; sie dürfen vor „Laufend übernehmen ab“ liegen (`_VOR_AB`)
+- Quellen der Einnahmen (Arbeitgeber 1/2): `auswertung._einnahmen_zeilen` (eigener Name → Absender → Konto), Namen in `einnahme_quellen`, neue Einnahmen bekommen ihn über
+  `kategorisierung.einnahme_name`; `GET /api/einnahmen/verlauf`, `POST /api/einnahmen/quelle`. `app.js`: `verlaufEinnahmen`, gestapelte Balken über `teile` in `balken()`, Farben `--q1`…`--q5`
 - `anteile.py` – Eigenanteil je Eintrag (`eintraege.anteil`) und Regeln je Händler; Summen über `auswertung.BETRAG`.
   Regeln gelten ab `anteil_regeln.ab` und nie für `quelle='next'` (`OHNE_NEXT`, dort steht schon der eigene Betrag)
 - Anteil aus HA: `anteil_regeln.art='ha'` mit `ha_entitaeten` (Summe) und `ab`; `anteile.ha_lesen_und_merken` (Sensor-Schleife)

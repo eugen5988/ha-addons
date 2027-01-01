@@ -639,6 +639,25 @@ def einnahmen(von: str, bis: str, einheit: str = "monat"):
     return auswertung.einnahmen(von, bis, "jahr" if einheit == "jahr" else "monat")
 
 
+@app.get("/api/einnahmen/verlauf")
+def einnahmen_verlauf(von: str, bis: str, einheit: str = "monat"):
+    return auswertung.einnahmen_verlauf(von[:10], bis[:10], "jahr" if einheit == "jahr" else "monat")
+
+
+@app.post("/api/einnahmen/quelle")
+def einnahme_quelle(d: dict = Body(...)):
+    """{"quelle", "name"}: Absender benennen → {"anzahl", "vorher", "quellen"}; {"vorher", "quellen"} macht es rückgängig."""
+    if d.get("vorher") is not None:
+        return auswertung.einnahme_quelle_zurueck(d["vorher"], d.get("quellen") or [])
+    name = (d.get("name") or "").strip()[:120]
+    if not name:
+        raise HTTPException(422, "Bitte einen Namen eingeben")
+    try:
+        return auswertung.einnahme_quelle_benennen(d.get("quelle"), name)
+    except KeyError:
+        raise HTTPException(404, "Diese Quelle gibt es nicht mehr")
+
+
 @app.get("/api/auswertung/kategorien")
 def kategorien_auswertung(request: Request):
     return auswertung.nach_kategorien(dict(request.query_params))
@@ -896,6 +915,7 @@ def kategorie_zusammenfuehren(kid: int, d: dict = Body(...)):
     def ausfuehren(c):
         c.execute("UPDATE eintraege SET kategorie_id=? WHERE kategorie_id=?", (ziel, kid))
         c.execute("UPDATE regeln SET kategorie_id=? WHERE kategorie_id=?", (ziel, kid))
+        c.execute("UPDATE OR IGNORE einnahme_quellen SET kategorie_id=? WHERE kategorie_id=?", (ziel, kid))
         c.execute("DELETE FROM kategorien WHERE id=?", (kid,))
 
     db.transaktion(ausfuehren)

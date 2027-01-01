@@ -157,4 +157,28 @@ with TestClient(app) as c:
     # Kategorie-Begriffe pflegen
     r = c.put(f"/api/kategorien/{kats['Sonstige Einnahmen']['id']}", headers=H, json={"begriffe": "Bundeskasse; Rente\nBUNDESKASSE"})
     pruef("Begriffe bereinigt", r.json()["begriffe"] == "bundeskasse, rente")
+    # Quellen: zwei Arbeitgeber unterscheiden, benennen, für künftige merken
+    db.x("DELETE FROM eintraege")
+    db.setze_einstellung("einnahmen_erfassen", "1")
+    g, z = kats["Gehalt"]["id"], kats["Zinsen"]["id"]
+    for d, b, k, n, roh in [("2025-01-28", 3000, g, "Gehalt", "FIRMA A GMBH"), ("2025-02-26", 3100, g, "Gehalt", "Firma A GmbH"), ("2025-02-27", 2000, g, "Gehalt", "Firma B"),
+                            ("2025-02-01", 5, z, "Zinsen", "Zinsen")]:
+        db.x("INSERT INTO eintraege(datum, betrag, waehrung, betrag_eur, kategorie_id, bezeichnung, haendler_roh, konto_id, quelle) VALUES (?,?,'EUR',?,?,?,?,?,'bank')",
+             (d + "T00:00:00", -b, -b, k, n, roh, konto))
+    lesen = lambda **p: c.get("/api/einnahmen/verlauf", headers=H, params={"von": "2025-01-01", "bis": "2025-12-31", **p}).json()
+    v = lesen()
+    pruef("Zwei Arbeitgeber getrennt, Zinsen nach Konto", [(q["name"], q["summe"], q["benannt"]) for q in v["quellen"]] == [("Firma A GmbH", 6100, False), ("Firma B", 2000, False), ("Bargeld", 5, False)])
+    pruef("Je Monat und je Jahr", len(v["reihe"]) == 4 and len(lesen(einheit="jahr")["reihe"]) == 3)
+    nennen = lambda **d: c.post("/api/einnahmen/quelle", headers=H, json=d)
+    r = nennen(quelle=v["quellen"][0]["quelle"], name="Gehalt Eins").json()
+    pruef("Quelle benannt", r["anzahl"] == 2 and lesen()["quellen"][0]["name"] == "Gehalt Eins" and lesen()["quellen"][0]["benannt"])
+    fints_sync._laufend_speichern(bank, [umsatz("FIRMA A GMBH", "LOHN/GEHALT 01", 3200.0, "q1"), umsatz("Firma C", "Gehalt", 900.0, "q2")], date(2026, 1, 1))
+    pruef("Künftige bekommen den Namen, andere nicht", [db.q1("SELECT bezeichnung b FROM eintraege WHERE betrag=?", (x,))["b"] for x in (-3200, -900)] == ["Gehalt Eins", "Gehalt"])
+    nennen(vorher=r["vorher"], quellen=r["quellen"])
+    pruef("Rückgängig", lesen()["quellen"][0]["name"] == "Firma A GmbH" and not db.q("SELECT 1 FROM einnahme_quellen"))
+    pruef("Ungültiges abgelehnt", (nennen(quelle="x", name="y").status_code, nennen(quelle="x", name=" ").status_code) == (404, 422))
+    nennen(quelle=v["quellen"][0]["quelle"], name="Gehalt"); nennen(quelle=v["quellen"][1]["quelle"], name="Lohn"); nennen(quelle=v["quellen"][0]["quelle"], name="Lohn")
+    pruef("Gleicher Name fasst zusammen", [(q["name"], q["summe"]) for q in lesen()["quellen"]] == [("Lohn", 8100), ("Bargeld", 5)])
+    pruef("TR-Zinsen: Name je Konto", kategorisierung.einnahme_absender("Zinsen", "Zinsen", 7) == "konto:7")
+
 print("Alle Einnahmen-Tests bestanden")

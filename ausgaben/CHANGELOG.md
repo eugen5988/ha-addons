@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.92.0
+
+- Verlauf: Oben zwischen Ausgaben und Einnahmen umschalten. Einnahmen je Monat oder Jahr, auch nur Gehalt oder nur Zinsen
+- Verlauf der Einnahmen: farbig getrennt nach Quelle, also zum Beispiel nach Arbeitgeber. Jede Quelle lässt sich einzeln ansehen
+- Quellen benennen, zum Beispiel „Gehalt Arbeitgeber 1“: gilt für alle bisherigen und künftigen Einnahmen dieses Absenders
+- Übersicht: „Verlauf der Einnahmen“ direkt aus dem Kasten Einnahmen
+
 ## 1.91.0
 
 - Einnahmen: neue Kategorie „Zinsen“. Zinsen von Trade Republic werden ab jetzt von selbst übernommen, ebenso Zinsgutschriften der Banken

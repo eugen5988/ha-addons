@@ -602,7 +602,7 @@ def _verarbeiten(items, grenze):
         if _an_sich_selbst(it, typ, wert):
             continue
         (einnahmen if einnahme else neue).append({
-            **({"kategorie_id": einnahme["id"], "bezeichnung": einnahme["name"], "kategorisiert_durch": "regel",
+            **({"kategorie_id": einnahme["id"], "bezeichnung": kategorisierung.einnahme_name(einnahme, it.get("title"), konto), "kategorisiert_durch": "regel",
                 "ki_sicherheit": 1.0, "pruefen": 0} if einnahme else {}),
             "datum": zeit.astimezone().replace(tzinfo=None, microsecond=0).isoformat(),
             "betrag": round(-float(wert), 2),  # Ausgaben positiv, Erstattungen negativ

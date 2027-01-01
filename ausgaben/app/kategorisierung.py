@@ -521,3 +521,17 @@ def einnahme_kategorie(*texte):
         if any(b and b in text for b in (x.strip().lower() for x in k["begriffe"].split(","))):
             return k
     return None
+
+
+def einnahme_absender(haendler_roh, kategorie, konto_id):
+    """Woran eine Einnahme wiedererkannt wird: am Absender, und wo der nichts sagt („Zinsen“) am Konto."""
+    n = normalisiere(haendler_roh)
+    return f"abs:{n}" if n and n != normalisiere(kategorie) else f"konto:{konto_id or 0}"
+
+
+def einnahme_name(k, haendler_roh, konto_id):
+    """Bezeichnung einer neuen Einnahme: der Name, den der Nutzer diesem Absender gegeben hat, sonst die Kategorie."""
+    r = db.q1("SELECT name FROM einnahme_quellen WHERE kategorie_id=? AND absender=?",
+              (k["id"], einnahme_absender(haendler_roh, k["name"], konto_id))) or \
+        db.q1("SELECT bezeichnung name FROM regeln WHERE muster=? AND kategorie_id=?", (normalisiere(haendler_roh), k["id"]))
+    return (r and r["name"]) or k["name"]
