@@ -360,6 +360,7 @@ html.ios .sheet-kopf button { min-height: 44px; font-size: 17px; }
 html.ios .sheet-kopf button.fett { padding: 0 18px; border-radius: 22px; background: var(--akzent); color: var(--auf-akzent); font-weight: 600; box-shadow: inset 0 1px 1px rgba(255, 255, 255, .45), 0 4px 14px color-mix(in srgb, var(--akzent) 26%, transparent); }
 html.ios .sheet-kopf button:disabled { opacity: .4; }
 html.ios .sheet-kopf button.symbol { --i: var(--i-zu); width: 44px; height: 44px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+html.ios .sheet-kopf button.symbol.zurueck { --i: var(--i-zurueck); --ig: 24px; }
 html.ios .sheet-kopf button.symbol.ok { --i: var(--i-ok); --ig: 25px; }
 html.ios :is(#sheet, .blatt) > p { margin-left: 16px !important; margin-right: 16px !important; font-size: 15px; line-height: 20px; }
 html.ios :is(#cn-form, #cn-ergebnis, #pp-block) > p { margin-left: 16px !important; margin-right: 16px !important; line-height: 1.35; }

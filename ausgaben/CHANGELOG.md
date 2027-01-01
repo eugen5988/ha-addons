@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.89.1
+
+- Aufteilen: Oben links geht es jetzt zurück zum Eintrag statt ganz heraus. Noch nicht gesicherte Änderungen am Eintrag bleiben dabei stehen
+
 ## 1.89.0
 
 - Alle Umsätze: Überweisungen, Lastschriften und Gutschriften aller Konten in einer Liste, mit Suche und Filter nach Ausgängen und Eingängen. Zu finden unter Mehr → Vermögen und Mehr → Konten & Banken

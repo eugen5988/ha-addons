@@ -2428,6 +2428,7 @@ async function vorschlaegeZeigen(box, q, passtNoch, waehlen) {
   $$("button", box).forEach((b) => (b.onclick = () => { box.innerHTML = ""; waehlen(v[+b.dataset.i]); }));
 }
 function aufteilen(e) {
+  const zurueck = blattMerken(); // der Eintrag samt ungesicherter Änderungen
   const kats = S.meta.kategorien.filter((k) => !k.archiviert);
   const teile = [{ betrag: e.betrag, kategorie_id: e.kategorie_id, bezeichnung: e.bezeichnung }, { betrag: 0, kategorie_id: null, bezeichnung: "" }];
   const wert = (t) => teilLesen(t.betrag, e.betrag).betrag;
@@ -2441,7 +2442,7 @@ function aufteilen(e) {
   };
   const zeichnen = () => {
     const rest = restJetzt();
-    sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Aufteilen</h3><button class="fett" id="ok" ${Math.abs(rest) > 0.004 ? "disabled" : ""}>Sichern</button></div>
+    sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zurueck>Zurück</button><h3>Aufteilen</h3><button class="fett" id="ok" ${Math.abs(rest) > 0.004 ? "disabled" : ""}>Sichern</button></div>
       <p class="leise" style="font-size:14px;margin:4px 2px">${esc(e.bezeichnung || e.haendler_roh)} über ${geld(e.betrag, e.waehrung)} auf mehrere Kategorien verteilen, als Betrag oder als Anteil (50 %, 1/3 oder 0,5).</p>
       ${teile.map((t, i) => `<div class="teil" data-i="${i}">
         <input placeholder="Bezeichnung" data-f="bezeichnung" value="${esc(t.bezeichnung || "")}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done"><small class="teil-info leise">${infoText(t)}</small>
@@ -2452,6 +2453,7 @@ function aufteilen(e) {
         <div class="teil-chips" data-i="${i}">${[["25%", "25 %"], ["1/3", "1/3"], ["50%", "50 %"], ["75%", "75 %"], ["", "%"]].map(([w, text]) => `<button type="button" class="chip" data-anteil="${w}" ${w ? "" : 'aria-label="Eingegebene Zahl als Prozent"'}>${text}</button>`).join("")}</div>`).join("")}
       <div class="summenzeile"><span>Rest</span><span class="zahl" style="color:${Math.abs(rest) > 0.004 ? "var(--pruefen)" : "var(--gutschrift)"}">${geld(rest, e.waehrung)}</span></div>
       <div class="knopfreihe"><button class="knopf zweit" id="plusteil">Teil hinzufügen</button><button class="knopf zweit" id="rest" ${Math.abs(rest) > 0.004 ? "" : "hidden"}>Rest in letzten Teil</button></div>`);
+    $("#sheet [data-zurueck]").onclick = zurueck;
     const restZeigen = () => {
       const r = restJetzt();
       $$("#sheet .teil").forEach((z) => ($(".teil-info", z).textContent = infoText(teile[+z.dataset.i])));
@@ -5769,6 +5771,16 @@ function sheetSchliessen() {
   s.hidden = true; hg.hidden = true; s.innerHTML = "";
   document.body.style.overflow = "";
 }
+// Das offene Blatt beiseitelegen, bevor ein anderes an seine Stelle tritt → Funktion, die es unverändert zurückholt
+// (dieselben Elemente, also mit Eingaben, Klicks und Scrollstand). Knopf dafür: data-zurueck
+function blattMerken() {
+  const s = $("#sheet"), y = s.scrollTop, klasse = s.className, stil = s.style.cssText, inhalt = [...s.childNodes];
+  s.replaceChildren();
+  return () => {
+    s.replaceChildren(...inhalt);
+    s.className = klasse; s.style.cssText = stil; s.scrollTop = y;
+  };
+}
 // Auswahlliste über einem offenen Blatt (#sheet bleibt darunter stehen), im iOS-Layout als Menü am Knopf
 function zweitesBlatt(html, anker) {
   zweitesBlattZu();
@@ -5792,6 +5804,7 @@ function zweitesBlattZu() {
 function iosBlatt(s, hg, anker) {
   $$(".sheet-kopf > button", s).forEach((b) => {
     if (b.hasAttribute("data-zu")) b.classList.add("symbol", "zu");
+    else if (b.hasAttribute("data-zurueck")) b.classList.add("symbol", "zu", "zurueck");
     else if (["Sichern", "Fertig"].includes(b.textContent.trim())) b.classList.add("symbol", "ok");
   });
   const r = anker?.getBoundingClientRect();
