@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.91.0
+
+- Einnahmen: neue Kategorie „Zinsen“. Zinsen von Trade Republic werden ab jetzt von selbst übernommen, ebenso Zinsgutschriften der Banken
+- Einnahmen: „Frühere Einnahmen holen“ gibt es jetzt auch für Trade Republic, mit Übersicht vor dem Übernehmen
+- Dividenden von Trade Republic werden übernommen, sobald eine Einnahme-Kategorie den Begriff „dividende“ hat
+- Einnahmen: Banken stehen dort mit ihrem eigenen Logo und Namen
+
 ## 1.90.0
 
 - Einträge: „Verlauf ▾“ klappt bei jeder Suche und jedem Filter ein Diagramm über den Treffern auf, je Monat oder je Jahr

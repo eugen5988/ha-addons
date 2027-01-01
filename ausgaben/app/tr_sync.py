@@ -28,6 +28,7 @@ _sync_lock = threading.Lock()
 status = {"zustand": "unbekannt", "letzter_abruf": None, "letzte_meldung": "", "neu_letzter_abruf": 0,
           "typen_letzter_abruf": {}}
 umsaetze_status = {"zustand": "inaktiv", "gelesen": 0, "meldung": "", "phase": ""}
+_funde = None  # gefundene frühere Einnahmen bis zur Übernahme
 login_status = {"zustand": "inaktiv", "meldung": ""}
 _login_api = None
 nach_abruf = None  # Rueckruf aus main.py: nach_abruf(liste_neuer_eintrag_ids)
@@ -97,12 +98,17 @@ def _ab_iso():
     return ab[:19] if ab else None
 
 
+# Nur Ausgaben: nachgeholte Einnahmen (Zinsen …) stehen nicht in den Next-Daten und dürfen älter sein
+_VOR_AB = ("quelle='tr' AND datum < ? AND (kategorie_id IS NULL OR kategorie_id NOT IN "
+           "(SELECT id FROM kategorien WHERE einnahme=1))")
+
+
 def vor_stichtag():
     """Anzahl TR-Eintraege vor „Laufend übernehmen ab“ (z. B. nach einem Abruf vor dem Next-Import)."""
     ab = _ab_iso()
     if not ab:
         return 0
-    return db.q1("SELECT COUNT(*) n FROM eintraege WHERE quelle='tr' AND datum < ?", (ab,))["n"]
+    return db.q1(f"SELECT COUNT(*) n FROM eintraege WHERE {_VOR_AB}", (ab,))["n"]
 
 
 def vor_stichtag_entfernen():
@@ -110,7 +116,7 @@ def vor_stichtag_entfernen():
     ab = _ab_iso()
     if not ab:
         return 0
-    return db.x("DELETE FROM eintraege WHERE quelle='tr' AND datum < ?", (ab,))[1]
+    return db.x(f"DELETE FROM eintraege WHERE {_VOR_AB}", (ab,))[1]
 
 
 def konfig():
@@ -449,17 +455,24 @@ def synchronisiere(voll=False, manuell=False):
         _sync_lock.release()
 
 
-def alle_umsaetze_starten(depot=False):
+def alle_umsaetze_starten(depot=False, einnahmen=False):
     """Die ganze Zeitleiste für die Umsatzliste unter Kontostand holen (Hintergrund); legt keine Einträge an.
-    Mit `depot` danach den früheren Depotwert nachrechnen."""
+    Mit `depot` danach den früheren Depotwert nachrechnen, mit `einnahmen` frühere Einnahmen suchen (einnahmen_vorschau)."""
+    global _funde
+    if einnahmen:
+        _funde = None
     if umsaetze_status["zustand"] != "laeuft":
         umsaetze_status.update(zustand="laeuft", gelesen=0, meldung="", phase="")
-        threading.Thread(target=_alle_umsaetze, args=(depot,), daemon=True).start()
+        threading.Thread(target=_alle_umsaetze, args=(depot, einnahmen), daemon=True).start()
     return umsaetze_status
 
 
-async def _zeitleiste_und_depot(tr, depot):
+async def _zeitleiste_und_depot(tr, depot, einnahmen=False):
+    global _funde
     items = await _timeline(tr, datetime(2000, 1, 1, tzinfo=timezone.utc), 1000)
+    if einnahmen:
+        _funde = _einnahmen_suchen(items)
+        return f"{len(_funde)} frühere Einnahmen gefunden" if _funde else "Keine weiteren Einnahmen gefunden"
     if not depot:
         return f"{umsaetze_status['gelesen']} Ereignisse gelesen"
     umsaetze_status["phase"] = "kurse"
@@ -467,7 +480,7 @@ async def _zeitleiste_und_depot(tr, depot):
     return "Verlauf geladen" if tage else "Für die Zeit davor gibt es keine Werte"
 
 
-def _alle_umsaetze(depot=False):
+def _alle_umsaetze(depot=False, einnahmen=False):
     if not _sync_lock.acquire(timeout=120):
         umsaetze_status.update(zustand="fehler", meldung="Es läuft gerade ein anderer Abruf – bitte gleich noch einmal")
         return
@@ -478,7 +491,7 @@ def _alle_umsaetze(depot=False):
             status.update(zustand="login_noetig", letzte_meldung="Sitzung abgelaufen - bitte neu anmelden")
             umsaetze_status.update(zustand="login_noetig", meldung="Anmeldung bei Trade Republic abgelaufen")
             return
-        meldung = asyncio.run(asyncio.wait_for(_zeitleiste_und_depot(tr, depot), 1200))
+        meldung = asyncio.run(asyncio.wait_for(_zeitleiste_und_depot(tr, depot, einnahmen), 1200))
         umsaetze_status.update(zustand="fertig", meldung=meldung)
     except Exception as e:  # noqa: BLE001
         log.exception("TR-Umsätze")
@@ -495,14 +508,52 @@ def _handeintrag_gleich(betrag, datum):
     return r["id"] if r else None
 
 
+def _ist_ertrag(it, typ):
+    """Zinsen und Dividenden. Der Ereignistyp fehlt bei manchen Einträgen, dann entscheiden Titel und Untertitel."""
+    return typ == "CREDIT" or any(w in typ for w in ("INTEREST", "DIVIDEND", "CORPORATE_ACTION")) or \
+        (it.get("title") or "").strip().lower() == "zinsen" or "dividende" in (it.get("subtitle") or "").lower()
+
+
 def _einnahme(it, typ):
-    """Eingehende Überweisung, die eine Einnahme-Kategorie erkennt (z. B. Gehalt) – sonst None."""
+    """Eingehende Überweisung, Zinsen oder Dividende, die eine Einnahme-Kategorie erkennt (z. B. Gehalt) – sonst None."""
     wert = (it.get("amount") or {}).get("value")
     if not (isinstance(wert, (int, float)) and wert > 0):
         return None
-    if not any(w in typ.upper() for w in ("INCOMING", "INBOUND")) or not kategorisierung.einnahmen_erfassen():
+    if not kategorisierung.einnahmen_erfassen():
+        return None
+    if not any(w in typ.upper() for w in ("INCOMING", "INBOUND")) and not _ist_ertrag(it, typ.upper()):
         return None
     return kategorisierung.einnahme_kategorie(it.get("title"), it.get("subtitle"))
+
+
+def _einnahmen_suchen(items):
+    """Frühere Einnahmen aus der ganzen Zeitleiste, die noch nicht erfasst sind (auch nicht von Hand oder über eine Bank)."""
+    funde = []
+    for it in items:
+        k, ref = _einnahme(it, it.get("eventType") or ""), f'tr:{it.get("id")}'
+        if not k or it.get("deleted") or it.get("hidden") or (it.get("status") or "").upper() in ABBRUCH_STATUS:
+            continue
+        if db.q1("SELECT 1 FROM eintraege WHERE quelle_ref=?", (ref,)) or db.einstellung(f"geloescht:{ref}"):
+            continue
+        tag, betrag = _zeit(it["timestamp"]).astimezone().date(), round(float(it["amount"]["value"]), 2)
+        if db.q1("SELECT 1 FROM eintraege WHERE quelle<>'tr' AND ABS(betrag + ?) < 0.005 AND datum >= ? AND datum < ?",
+                 (betrag, (tag - timedelta(days=2)).isoformat(), (tag + timedelta(days=3)).isoformat())):
+            continue
+        funde.append({"it": it, "datum": tag.isoformat(), "betrag": betrag, "kategorie": k["name"]})
+    return sorted(funde, key=lambda f: f["datum"])
+
+
+def einnahmen_vorschau():
+    """Was „Frühere Einnahmen holen“ gefunden hat; None = noch nicht gesucht."""
+    return None if _funde is None else [{x: f[x] for x in ("datum", "betrag", "kategorie")} for f in _funde]
+
+
+def einnahmen_uebernehmen(ab):
+    """Gefundene Einnahmen ab einem Tag als Einträge anlegen."""
+    global _funde
+    funde, _funde = _funde or [], None
+    with _sync_lock:
+        return _verarbeiten([f["it"] for f in funde if f["datum"] >= ab], datetime(2000, 1, 1, tzinfo=timezone.utc))
 
 
 def _an_sich_selbst(it, typ, wert):

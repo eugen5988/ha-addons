@@ -173,6 +173,14 @@ def _initialbefuellung(c):
         c.executemany("INSERT OR IGNORE INTO kategorien(name, icon, farbe, sortierung, einnahme, begriffe) "
                       "VALUES (?,?,?,?,1,?)", STANDARD_EINNAHMEN)
         c.execute("INSERT OR REPLACE INTO einstellungen(schluessel, wert) VALUES ('einnahmen_angelegt', '1')")
+    # „Zinsen“ kam später dazu: einmalig ergänzen, außer eine Einnahme-Kategorie erkennt Zinsen schon
+    if not c.execute("SELECT 1 FROM einstellungen WHERE schluessel='zinsen_angelegt'").fetchone():
+        if not c.execute("SELECT 1 FROM kategorien WHERE einnahme=1 AND LOWER(COALESCE(begriffe,'')) LIKE '%zins%'").fetchone():
+            begriffe = "zinsen, zinszahlung, zinsgutschrift"
+            c.execute("INSERT OR IGNORE INTO kategorien(name, icon, farbe, sortierung, einnahme, begriffe) "
+                      "VALUES ('Zinsen', '🪙', '#52A388', 925, 1, ?)", (begriffe,))
+            c.execute("UPDATE kategorien SET begriffe=? WHERE name='Zinsen' AND einnahme=1 AND COALESCE(begriffe,'')=''", (begriffe,))
+        c.execute("INSERT OR REPLACE INTO einstellungen(schluessel, wert) VALUES ('zinsen_angelegt', '1')")
 
 
 def q(sql, params=()):

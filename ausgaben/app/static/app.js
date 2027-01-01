@@ -4328,7 +4328,7 @@ async function kontoVerlauf(box, k, neu) {
     : "Die App kennt den Depotwert erst seit dem ersten Abruf. Die Zeit davor kann sie aus deinen Käufen und den damaligen Kursen ungefähr nachrechnen.";
   box.innerHTML = `${punkte.length > 1 ? '<div class="kv-delta"></div><div class="kv-kurve"></div>' : '<div class="leise">Die Kurve erscheint, sobald Werte von zwei Tagen da sind.</div>'}
     ${hinweis ? `<p class="leise kv-hinweis">${hinweis}</p><button class="knopf zweit klein kv-laden">${v.geschaetzt ? "Neu berechnen" : "Früheren Verlauf laden"}</button>` : ""}`;
-  $(".kv-laden", box)?.addEventListener("click", (ev) => trUmsaetzeLaden(ev.currentTarget, neu, true));
+  $(".kv-laden", box)?.addEventListener("click", (ev) => trUmsaetzeLaden(ev.currentTarget, neu, "depot"));
   if (punkte.length < 2) return;
   const delta = $(".kv-delta", box);
   werteKurve($(".kv-kurve", box), punkte, {
@@ -4607,9 +4607,10 @@ function kontoUmsatzZeigen(u, name, betrag, kontoName) {
   });
 }
 // Trade Republic: ganze Zeitleiste im Hintergrund holen und den Stand am Knopf zeigen
-function trUmsaetzeLaden(knopf, fertig, depot = false) {
-  abrufBlatt({ tr: {}, danach: fertig, titel: depot ? "Verlauf laden" : null, starten: async (melden) => {
-    let r = await api(`tr/umsaetze${depot ? "?depot=true" : ""}`, { method: "POST" });
+// art: "" = nur Umsatzliste, "depot" = danach Depotverlauf, "einnahmen" = danach frühere Einnahmen suchen
+function trUmsaetzeLaden(knopf, fertig, art = "") {
+  abrufBlatt({ tr: {}, danach: fertig, titel: { depot: "Verlauf laden", einnahmen: "Einnahmen suchen" }[art] || null, weiter: art === "einnahmen" ? "Weiter" : null, starten: async (melden) => {
+    let r = await api(`tr/umsaetze${art ? `?${art}=true` : ""}`, { method: "POST" });
     while (r.zustand === "laeuft") {
       melden(r.phase === "kurse" ? "Kurse werden geladen …" : r.gelesen ? `${r.gelesen.toLocaleString("de-DE")} Ereignisse gelesen …` : "Wird geladen …");
       await new Promise((ok) => setTimeout(ok, 1500));
@@ -4641,11 +4642,15 @@ async function einnahmenEinstellungen() {
   const jahr = new Date().getFullYear();
   let summe = null;
   try { summe = await api("einnahmen?" + qs({ von: `${jahr}-01-01`, bis: `${jahr}-12-31`, einheit: "jahr" })); } catch (_) { /* offline */ }
-  let banken = [];
-  try { banken = (await api("banken")).banken.filter((b) => b.konten?.length); } catch (_) { /* offline */ }
+  let banken = [], tr = null;
+  try { const [b, t] = await Promise.all([api("banken"), api("tr")]); banken = b.banken.filter((x) => x.konten?.length); tr = t.eingerichtet ? t : null; } catch (_) { /* offline */ }
+  // Name und Logo wie unter „Konten & Banken“
+  const quelle = (attr, k, name) => `<button ${attr}>${kontoSymbol(k || { icon: "🏦" })}<span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(k?.name || name)}</span><span class="rechts">Nachholen<i class="nur-klassisch"> ›</i></span></button>`;
+  const quellen = [tr ? quelle('id="ei-tr"', S.meta.konten.find((k) => k.typ === "auto_tr"), "Trade Republic") : "",
+    ...banken.map((b) => quelle(`data-nb="${b.id}"`, S.meta.konten.find((k) => k.id === b.konto_id), b.name))].join("");
   unterseite("Einnahmen", `
     <p class="leise" style="font-size:14px;margin:0 4px 10px">Einnahmen zählen nie als Ausgabe. Sie stehen getrennt daneben, z. B. um zu sehen, was nach Fixkosten und variablen Ausgaben übrig bleibt.</p>
-    ${checkZeile("ei-erfassen", e.einnahmen_erfassen, "<b>Einnahmen von Banken und Trade Republic übernehmen</b> – nur Gutschriften, die eine Einnahme-Kategorie an ihren Begriffen erkennt (z. B. „Familienkasse“ → Kindergeld). Rückzahlungen von Freunden u. Ä. werden nicht übernommen.")}
+    ${checkZeile("ei-erfassen", e.einnahmen_erfassen, "<b>Einnahmen von Banken und Trade Republic übernehmen</b> – nur Gutschriften, die eine Einnahme-Kategorie an ihren Begriffen erkennt (z. B. „Familienkasse“ → Kindergeld, „Zinsen“ → Zinsen). Rückzahlungen von Freunden u. Ä. werden nicht übernommen.")}
     ${checkZeile("ei-uebersicht", e.einnahmen_uebersicht, "<b>In der Übersicht zeigen</b> – Einnahmen und was übrig bleibt")}
     ${checkZeile("ei-eintraege", e.einnahmen_eintraege, "<b>Unter „Einträge“ zeigen</b>")}
     <div class="abschnitt">Einnahme-Kategorien${summe ? ` · ${jahr}: ${geld(summe.gesamt)}` : ""}</div>
@@ -4654,8 +4659,7 @@ async function einnahmenEinstellungen() {
       return `<button data-k="${k.id}"><span class="ic" style="${icFarbe(k.farbe)}">${esc(k.icon)}</span><span style="min-width:0">${esc(k.name)}<br><small class="leise">${k.begriffe ? "erkennt: " + esc(k.begriffe) : "nur von Hand"}</small></span><span class="rechts zahl">${s ? geld(s.summe) : ""}</span></button>`;
     }).join("") || '<div class="leer">Noch keine Einnahme-Kategorie.</div>'}</div>
     <div class="knopfreihe"><button class="knopf zweit" id="ei-neu">Einnahme-Kategorie anlegen</button></div>
-    ${banken.length ? `<div class="abschnitt">Frühere Einnahmen von der Bank holen</div>
-    <div class="mehr-liste">${banken.map((b) => `<button data-nb="${b.id}"><span class="ic">🏦</span>${esc(b.name)}<span class="rechts">Einnahmen nachholen<i class="nur-klassisch"> ›</i></span></button>`).join("")}</div>` : ""}
+    ${quellen ? `<div class="abschnitt">Frühere Einnahmen holen</div><div class="mehr-liste">${quellen}</div>` : ""}
     <p class="leise" style="font-size:13px;margin:10px 4px">Von Hand erfassen: „+“ → oben „Einnahme“ wählen. Antippen einer Kategorie ändert Name und Begriffe – z. B. den Absender deines Gehalts ergänzen.</p>`);
   $("#zurueck").onclick = mehrAnsicht;
   for (const [id, schluessel] of [["ei-erfassen", "einnahmen_erfassen"], ["ei-uebersicht", "einnahmen_uebersicht"], ["ei-eintraege", "einnahmen_eintraege"]]) {
@@ -4667,6 +4671,39 @@ async function einnahmenEinstellungen() {
   $$("[data-k]").forEach((b) => (b.onclick = () => kategorieBearbeiten(kat(+b.dataset.k), einnahmenEinstellungen)));
   $("#ei-neu").onclick = () => kategorieBearbeiten(null, einnahmenEinstellungen, { einnahme: 1, icon: "💶" });
   $$("[data-nb]").forEach((x) => (x.onclick = () => nachholenStarten(banken.find((b) => b.id === +x.dataset.nb), true)));
+  $("#ei-tr")?.addEventListener("click", (ev) => {
+    if (!e.einnahmen_erfassen) { toast("Bitte oben erst „Einnahmen übernehmen“ einschalten"); return; }
+    trUmsaetzeLaden(ev.currentTarget, trEinnahmenZeigen, "einnahmen");
+  });
+}
+// Gefundene frühere Einnahmen von Trade Republic: nach Kategorie zusammengefasst, erst nach „Übernehmen“ werden es Einträge
+async function trEinnahmenZeigen() {
+  let funde;
+  try { funde = (await api("tr/einnahmen")).funde; } catch (err) { toast(err.message); return; }
+  if (!funde?.length) { einnahmenEinstellungen(); return; } // nichts gefunden oder Abruf fehlgeschlagen (stand schon im Fenster)
+  sheetOeffnen(`<div class="griff"></div><div class="sheet-kopf"><button data-zu>Abbrechen</button><h3>Frühere Einnahmen</h3><span style="width:60px"></span></div>
+    <p class="leise" style="font-size:14px;margin:4px 4px 12px">Bei Trade Republic gefunden und noch nicht erfasst. Was du schon gelöscht hast, bleibt weg.</p>
+    <div class="gruppe"><label class="feld"><span>Übernehmen ab</span><input type="date" id="te-ab" value="${funde[0].datum}" min="${funde[0].datum}" max="${funde.at(-1).datum}"></label></div>
+    <div class="mehr-liste" id="te-liste"></div>
+    <div class="knopfreihe"><button class="knopf" id="te-ok"></button></div>`);
+  const gewaehlt = () => funde.filter((f) => f.datum >= ($("#te-ab").value || ""));
+  const zeigen = () => {
+    const l = gewaehlt(), map = new Map();
+    for (const f of l) { const x = map.get(f.kategorie) || { n: 0, summe: 0 }; x.n++; x.summe += f.betrag; map.set(f.kategorie, x); }
+    $("#te-liste").innerHTML = [...map].map(([name, x]) => `<div class="zeile"><span class="ic">${esc(S.meta.kategorien.find((k) => k.name === name)?.icon || "💶")}</span><span>${esc(name)}<br><small class="leise">${x.n === 1 ? "1 Buchung" : `${x.n.toLocaleString("de-DE")} Buchungen`}</small></span><span class="rechts zahl">+${geld(x.summe)}</span></div>`).join("") || '<div class="leer">Nichts in diesem Zeitraum.</div>';
+    $("#te-ok").textContent = l.length === 1 ? "1 Einnahme übernehmen" : `${l.length.toLocaleString("de-DE")} Einnahmen übernehmen`;
+    $("#te-ok").disabled = !l.length;
+  };
+  $("#te-ab").oninput = zeigen; zeigen();
+  $("#te-ok").onclick = async () => {
+    $("#te-ok").disabled = true;
+    try {
+      const r = await api("tr/einnahmen", { method: "POST", body: { ab: $("#te-ab").value } });
+      S._zweiJahre = S._zehnJahre = null; S.unterseiteNeu = true;
+      sheetSchliessen(); toast(r.neu === 1 ? "1 Einnahme übernommen" : `${r.neu} Einnahmen übernommen`);
+      einnahmenEinstellungen();
+    } catch (err) { toast(err.message); $("#te-ok").disabled = false; }
+  };
 }
 
 // Gedrückt halten und ziehen: Reihenfolge ändern (Kategorien-Liste und Kategorie-Raster beim Erfassen).

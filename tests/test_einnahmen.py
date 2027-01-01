@@ -57,6 +57,37 @@ with TestClient(app) as c:
     pruef("TR: Gehalt übernommen, Pizza-Rückzahlung nicht",
           db.q1("SELECT 1 FROM eintraege WHERE quelle_ref='tr:t1'") and not db.q1("SELECT 1 FROM eintraege WHERE quelle_ref='tr:t2'"))
 
+    # Trade Republic: Zinsen laufend und frühere (danach wieder entfernt, damit die Summen unten stimmen)
+    def ereignis(i, typ, titel, unter, wert, zeit, status="EXECUTED"):
+        return {"id": i, "eventType": typ, "timestamp": zeit, "title": titel, "subtitle": unter,
+                "amount": {"value": wert, "currency": "EUR"}, "status": status}
+    pruef("Kategorie Zinsen angelegt", kats["Zinsen"]["einnahme"] == 1 and "zinsen" in kats["Zinsen"]["begriffe"])
+    jetzt = datetime.now(timezone.utc).isoformat()
+    name = lambda ref: (db.q1("SELECT k.name FROM eintraege e JOIN kategorien k ON k.id=e.kategorie_id WHERE quelle_ref=?", (ref,)) or {}).get("name")
+    tr_sync._verarbeiten([ereignis("z1", "INTEREST_PAYOUT", "Zinsen", "2 % p.a.", 5.5, jetzt), ereignis("z2", None, "Zinsen", "", 4.5, jetzt),
+                          ereignis("z3", "INTEREST_CHARGE", "Zinsen", "", -3, jetzt), ereignis("z4", "CREDIT", "Muster AG", "Bardividende", 7, jetzt),
+                          ereignis("z5", "TRADE_INVOICE", "Zinsen ETF", "Verkaufsorder", 90, jetzt)], datetime(2026, 1, 1, tzinfo=timezone.utc))
+    pruef("TR: Zinsen übernommen, auch ohne Ereignistyp", name("tr:z1") == name("tr:z2") == "Zinsen")
+    pruef("TR: Sollzinsen, Dividende ohne Begriff und Verkauf nicht", not any(name(f"tr:{z}") for z in ("z3", "z4", "z5")))
+    db.x("UPDATE kategorien SET begriffe=begriffe || ', dividende' WHERE name='Zinsen'")
+    pruef("TR: Dividende mit Begriff", tr_sync._einnahme(ereignis("z4", "CREDIT", "Muster AG", "Bardividende", 7, jetzt), "CREDIT")["name"] == "Zinsen")
+    db.x("DELETE FROM eintraege WHERE quelle_ref IN ('tr:z1','tr:z2')")
+
+    alt = [ereignis(f"y{m}", "INTEREST_PAYOUT", "Zinsen", "", 10 + m, f"2024-0{m}-01T08:00:00.000+0000") for m in range(1, 6)]
+    alt += [ereignis("y9", "INTEREST_PAYOUT", "Zinsen", "", 99, "2024-08-01T08:00:00.000+0000", "CANCELED")]
+    db.setze_einstellung("geloescht:tr:y1", "1")
+    db.x("INSERT INTO eintraege(datum, betrag, waehrung, betrag_eur, kategorie_id, bezeichnung, quelle) VALUES ('2024-02-02T10:00:00', -12, 'EUR', -12, ?, 'Zinsen', 'manuell')", (kats["Zinsen"]["id"],))
+    pruef("Vorschau ohne Suche", c.get("/api/tr/einnahmen", headers=H).json()["funde"] is None)
+    tr_sync._funde = tr_sync._einnahmen_suchen(alt)
+    f = c.get("/api/tr/einnahmen", headers=H).json()["funde"]
+    pruef("Frühere: ohne Gelöschte, Abgebrochene und von Hand Erfasste", [(x["datum"][:7], x["betrag"]) for x in f] == [("2024-03", 13), ("2024-04", 14), ("2024-05", 15)])
+    db.setze_einstellung("tr_import_ab", "2026-01-01T00:00:00")
+    pruef("Frühere ab Datum übernommen", c.post("/api/tr/einnahmen", headers=H, json={"ab": "2024-04-01"}).json()["neu"] == 2 and not name("tr:y3"))
+    pruef("… und nicht als „vor dem Stichtag“ gemeldet oder entfernt", tr_sync.vor_stichtag() == 0 and tr_sync.vor_stichtag_entfernen() == 0 and name("tr:y5") == "Zinsen")
+    pruef("Zweites Übernehmen legt nichts doppelt an", c.post("/api/tr/einnahmen", headers=H, json={}).json()["neu"] == 0)
+    db.x("DELETE FROM eintraege WHERE datum < '2025-01-01'")
+    db.setze_einstellung("tr_import_ab", "")
+
     # Auswertungen: Einnahmen zählen nie als Ausgabe
     m = c.get("/api/meta", headers=H).json()
     pruef("Monat zählt nur Ausgaben", m["kennzahlen"]["monat"][0] == 40.0)

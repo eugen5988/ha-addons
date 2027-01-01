@@ -960,10 +960,26 @@ def kontoverlauf(kid: int):
 
 
 @app.post("/api/tr/umsaetze")
-def tr_umsaetze_laden(depot: bool = False):
+def tr_umsaetze_laden(depot: bool = False, einnahmen: bool = False):
     if not tr_sync.eingerichtet():
         raise HTTPException(422, "Trade Republic ist nicht eingerichtet")
-    return tr_sync.alle_umsaetze_starten(depot)
+    return tr_sync.alle_umsaetze_starten(depot, einnahmen)
+
+
+@app.get("/api/tr/einnahmen")
+def tr_einnahmen_vorschau():
+    return JSONResponse({"funde": tr_sync.einnahmen_vorschau()}, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/tr/einnahmen")
+def tr_einnahmen_uebernehmen(d: dict = Body(...)):
+    try:
+        ab = date.fromisoformat(str(d.get("ab") or "2000-01-01")[:10])
+    except ValueError:
+        raise HTTPException(422, "Datum ungültig")
+    neue = tr_sync.einnahmen_uebernehmen(ab.isoformat())
+    sensoren_aktualisieren()
+    return {"neu": len(neue)}
 
 
 @app.get("/api/tr/umsaetze")
