@@ -94,15 +94,21 @@ def alle_regeln():
     return db.q("SELECT * FROM anteil_regeln ORDER BY LENGTH(muster) DESC")
 
 
+# Aus Next übernommene Einträge enthalten schon den eigenen Betrag: Regeln fassen sie nie an, nur eine Änderung am Eintrag selbst
+OHNE_NEXT = "COALESCE(quelle,'') <> 'next'"
+
+
 def neue_anwenden():
     """Setzt den Anteil fuer alle noch ungeprueften Eintraege. Gibt die Zahl geaenderter Eintraege zurueck."""
-    offen = db.q("SELECT id, betrag, haendler_roh, bezeichnung FROM eintraege WHERE anteil IS NULL")
+    offen = db.q("SELECT id, datum, quelle, betrag, haendler_roh, bezeichnung FROM eintraege WHERE anteil IS NULL")
     if not offen:
         return 0
     regeln = alle_regeln()
     werte = []
     for e in offen:
-        r = regel_fuer(e, regeln) if regeln else None
+        r = regel_fuer(e, regeln) if regeln and e["quelle"] != "next" else None
+        if r and r["art"] != "ha" and r["ab"] and e["datum"][:10] < r["ab"]:
+            r = None  # nachgeholter Umsatz aus der Zeit vor der Regel
         if r and r["art"] == "ha":
             continue  # kommt aus Home Assistant, sobald der Monatswert da ist (ha_anwenden)
         werte.append((faktor(r["art"], r["wert"], e["betrag"]) if r else 1.0, e["id"]))
@@ -117,18 +123,19 @@ def regel_setzen(e, art, wert, rueckwirkend=False):
 
     Die Regel gilt fuer neue Eintraege. Bestehende Eintraege behalten ihren gespeicherten Anteil,
     ausser denen ab dem Datum dieses Eintrags (z. B. bereits gebuchte spaetere Monate).
-    Mit rueckwirkend=True werden alle Eintraege des Haendlers umgestellt.
+    Mit rueckwirkend=True werden alle Eintraege des Haendlers umgestellt. Eintraege aus Next bleiben immer, wie sie sind.
     """
     muster = schluessel(e)
     if not muster:
         raise ValueError("Für diesen Eintrag lässt sich kein Händler erkennen")
     name = e.get("bezeichnung") or e.get("haendler_roh") or muster
-    db.x("INSERT INTO anteil_regeln(muster, name, art, wert, geaendert) VALUES (?,?,?,?,?) "
+    db.x("INSERT INTO anteil_regeln(muster, name, art, wert, geaendert, ab) VALUES (?,?,?,?,?,?) "
          "ON CONFLICT(muster) DO UPDATE SET art=excluded.art, wert=excluded.wert, name=excluded.name, "
-         "geaendert=excluded.geaendert, ha_entitaeten=NULL, ab=NULL", (muster, name, art, wert, db.jetzt_iso()))
-    sql, args = "SELECT id, betrag, haendler_roh, bezeichnung FROM eintraege", ()
+         "geaendert=excluded.geaendert, ha_entitaeten=NULL, ab=excluded.ab",
+         (muster, name, art, wert, db.jetzt_iso(), None if rueckwirkend else e["datum"][:10]))
+    sql, args = f"SELECT id, betrag, haendler_roh, bezeichnung FROM eintraege WHERE {OHNE_NEXT}", ()
     if not rueckwirkend:
-        sql, args = sql + " WHERE datum >= ?", (e["datum"],)
+        sql, args = sql + " AND datum >= ?", (e["datum"],)
     werte = [(faktor(art, wert, x["betrag"]), x["id"]) for x in db.q(sql, args) if _passt(muster, schluessel(x))]
     db.transaktion(lambda c: c.executemany("UPDATE eintraege SET anteil=?, anteil_info=NULL WHERE id=?", werte))
     return muster
@@ -146,8 +153,20 @@ def regel_loeschen(rid, rueckwirkend=False):
         db.transaktion(lambda c: c.executemany("UPDATE eintraege SET anteil=1 WHERE id=?", ids))
 
 
+def _next_geteilt(muster):
+    return [x["id"] for x in db.q("SELECT id, haendler_roh, bezeichnung FROM eintraege WHERE quelle='next' AND anteil < 1") if _passt(muster, schluessel(x))]
+
+
+def next_voll(rid):
+    """Einträge aus Next zu dieser Regel wieder voll zählen (bis 1.88.0 hat eine Regel sie mit umgestellt). Die Regel bleibt."""
+    r = db.q1("SELECT muster FROM anteil_regeln WHERE id=?", (rid,))
+    ids = _next_geteilt(r["muster"]) if r else []
+    db.transaktion(lambda c: c.executemany("UPDATE eintraege SET anteil=1, anteil_info=NULL WHERE id=?", [(i,) for i in ids]))
+    return len(ids)
+
+
 def regeln_liste():
-    aus = [{**r, "text": text(r["art"], r["wert"], r.get("ha_entitaeten"))} for r in alle_regeln()]
+    aus = [{**r, "text": text(r["art"], r["wert"], r.get("ha_entitaeten")), "next_geteilt": len(_next_geteilt(r["muster"]))} for r in alle_regeln()]
     return sorted(aus, key=lambda r: (r["name"] or r["muster"]).lower())
 
 
@@ -237,7 +256,7 @@ def ha_anwenden():
     for r in ha_regeln():
         monate = {m["monat"]: m["wert"] for m in db.q("SELECT monat, wert FROM ha_monatswerte WHERE muster=?", (r["muster"],))}
         for e in db.q("SELECT id, datum, betrag, haendler_roh, bezeichnung, anteil, anteil_info FROM eintraege "
-                      "WHERE (anteil IS NULL OR anteil_info LIKE 'HA %') AND betrag > 0"):
+                      f"WHERE (anteil IS NULL OR anteil_info LIKE 'HA %') AND betrag > 0 AND {OHNE_NEXT}"):
             if not _passt(r["muster"], schluessel(e)):
                 continue
             if r["ab"] and e["datum"][:10] < r["ab"]:
@@ -275,7 +294,7 @@ def ha_regel_setzen(e, entitaeten):
          "geaendert=excluded.geaendert, ha_entitaeten=excluded.ha_entitaeten, ab=excluded.ab",
          (muster, name, "ha", 0, db.jetzt_iso(), ",".join(entitaeten), e["datum"][:10]))
     # dieser Eintrag (und spätere) werden neu berechnet, auch wenn ihr Anteil von Hand gesetzt war
-    ids = [(x["id"],) for x in db.q("SELECT id, haendler_roh, bezeichnung FROM eintraege WHERE datum >= ?", (e["datum"][:10],))
+    ids = [(x["id"],) for x in db.q(f"SELECT id, haendler_roh, bezeichnung FROM eintraege WHERE datum >= ? AND {OHNE_NEXT}", (e["datum"][:10],))
            if _passt(muster, schluessel(x))]
     db.transaktion(lambda c: c.executemany("UPDATE eintraege SET anteil=NULL, anteil_info=NULL WHERE id=?", ids))
     db.x("DELETE FROM ha_monatswerte WHERE muster=?", (muster,))

@@ -113,7 +113,7 @@ enthalten Beträge und Händlernamen und laufen über den gewählten Dienst, bei
 
 Zahlst du etwas komplett, bekommst aber Geld von anderen zurück (z. B. ein geteiltes Abo), trägst du
 im Eintrag unter **„Mein Anteil“** z. B. `1/6`, `50 %` oder `2,67` ein. Das gilt nur für diesen Eintrag. Mit dem Häkchen „Ab jetzt für alle Einträge …“ gilt es ab diesem Eintrag
-für alle Einträge des Händlers; frühere behalten ihren Anteil, außer du hakst „Auch alle bisherigen“ an. Auswertungen und Sensoren rechnen dann nur mit deinem Anteil.
+für alle Einträge des Händlers; frühere behalten ihren Anteil, außer du hakst „Auch frühere Einträge umstellen“ an. Einträge aus Next ändert eine Regel nie. Auswertungen und Sensoren rechnen dann nur mit deinem Anteil.
 
 ## Web-App auf dem iPhone
 

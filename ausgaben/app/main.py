@@ -365,6 +365,13 @@ def anteil_ha_setzen(eid: int, d: dict = Body(...)):
     return {"eintrag": _eintrag_laden(eid), "summe": summe}
 
 
+@app.post("/api/anteile/{rid}/next_voll")
+def anteil_next_voll(rid: int):
+    n = anteile.next_voll(rid)
+    sensoren_aktualisieren()
+    return {"anzahl": n}
+
+
 @app.delete("/api/anteile/{rid}")
 def anteil_loeschen(rid: int, rueckwirkend: bool = False):
     anteile.regel_loeschen(rid, rueckwirkend)

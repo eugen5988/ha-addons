@@ -1936,7 +1936,7 @@ function erfassen(e = null) {
       <p class="leise" style="font-size:12.5px;margin:2px 4px 8px">Schickt einen PayPal.me-Link mit dem Betrag, z. B. per WhatsApp. ${S.meta.einstellungen.paypal_me ? `Name: ${esc(S.meta.einstellungen.paypal_me)} · <a href="#" id="pp-aendern">ändern</a>` : ""}</p>
     </div>
     ${(e && (e.haendler_roh || e.bezeichnung)) || neu ? `<div id="anteil-optionen">${checkZeile("anteil-regel", false, `<span id="anteil-regel-text"></span>`)}
-      <div style="margin-left:28px">${checkZeile("anteil-alle", false, "Auch alle bisherigen Einträge umstellen")}</div></div>` : ""}
+      <div style="margin-left:28px">${checkZeile("anteil-alle", false, "Auch frühere Einträge umstellen")}</div></div>` : ""}
     <label class="feld" id="kurs-feld" hidden><span>Kurs (EUR je 1 Einheit, leer = automatisch)</span><input id="kurs" inputmode="decimal" value="${e?.kurs && e.waehrung !== "EUR" ? String(e.kurs).replace(".", ",") : ""}"></label>
     ${herkunft}
     ${!neu && e.haendler_roh && !e.mehrdeutig ? `${checkZeile("regel", false, "<b>Künftig genauso einordnen</b> – …")}` : ""}
@@ -2236,7 +2236,7 @@ function erfassen(e = null) {
         ? `Ab jetzt für alle Einträge von „${name || "diesem Händler"}“ übernehmen`
         : `Regel für „${name || "diesem Händler"}“ entfernen`;
       $("#anteil-alle").closest(".check-zeile").parentElement.style.display = $("#anteil-regel").checked ? "" : "none";
-      $("#anteil-alle").nextElementSibling.textContent = t ? "Auch alle bisherigen Einträge umstellen" : "Auch bisherige Einträge wieder voll zählen";
+      $("#anteil-alle").nextElementSibling.textContent = t ? "Auch frühere Einträge umstellen" : "Auch bisherige Einträge wieder voll zählen";
     }
     let info = "", pp = null;
     const m = t.replace(/\s|€/g, "").replace(",", ".");
@@ -2265,7 +2265,11 @@ function erfassen(e = null) {
   $("#anteil").addEventListener("input", anteilZeigen);
   $("#pp-aendern")?.addEventListener("click", (ev) => { ev.preventDefault(); $("#pp-einrichten").hidden = false; $("#pp-name").focus(); });
   $("#pp-anfordern").onclick = () => paypalAnfordern(S.ppAnforderung, $("#bezeichnung").value.trim(), $("#waehrung").value);
-  $("#anteil-regel")?.addEventListener("change", anteilZeigen);
+  $("#anteil-regel")?.addEventListener("change", () => { if (!$("#anteil-regel").checked) $("#anteil-alle").checked = false; anteilZeigen(); });
+  $("#anteil-alle")?.addEventListener("change", (ev) => { // ändert Auswertungen vergangener Monate: nie aus Versehen
+    const t = $("#anteil").value.trim(), name = (e && (e.bezeichnung || e.haendler_roh)) || $("#bezeichnung").value.trim();
+    if (ev.target.checked && t && !confirm(`Wirklich auch alle früheren Einträge von „${name}“ auf ${t} umstellen?\n\nAuswertungen vergangener Monate ändern sich dadurch. Aus Next übernommene Einträge bleiben unverändert.`)) ev.target.checked = false;
+  });
   betragFeld.addEventListener("input", anteilZeigen);
   $("#bezeichnung").addEventListener("input", anteilZeigen);
   anteilZeigen();
@@ -4801,7 +4805,12 @@ async function monatsberichtAnsicht() {
 async function anteileAnsicht() {
   const r = await api("anteile");
   unterseite("Eigenanteile", `<p class="leise" style="font-size:14px;margin:0 4px 8px">Für diese Händler zählt nur dein Anteil, etwa bei einem geteilten Abo. Festlegen kannst du das in einem Eintrag unter „Mein Anteil“ mit dem Haken „Ab jetzt für alle Einträge …“. Ohne Haken gilt ein Anteil nur für den einen Eintrag und steht nicht hier.</p>
-    <div class="mehr-liste">${r.map((x) => `<div class="zeile"><span style="min-width:0"><b>${esc(x.name || x.muster)}</b><br><small class="leise">${x.art === "bruch" ? `Anteil ${esc(x.text)}` : x.art === "ha" ? `🏠 ${esc(x.text)}: ${esc((x.ha_entitaeten || "").split(",").join(" + "))}` : `fest ${esc(x.text)}`}</small></span><button class="knopf gefahr klein rechts" data-a="${x.id}" style="width:auto">Entfernen</button></div>`).join("") || '<div class="leer">Noch keine Eigenanteile festgelegt.</div>'}</div>`);
+    <div class="mehr-liste">${r.map((x) => `<div class="zeile"><span style="min-width:0"><b>${esc(x.name || x.muster)}</b><br><small class="leise">${x.art === "bruch" ? `Anteil ${esc(x.text)}` : x.art === "ha" ? `🏠 ${esc(x.text)}: ${esc((x.ha_entitaeten || "").split(",").join(" + "))}` : `fest ${esc(x.text)}`}</small></span><button class="knopf gefahr klein rechts" data-a="${x.id}" style="width:auto">Entfernen</button></div>`).join("") || '<div class="leer">Noch keine Eigenanteile festgelegt.</div>'}</div>
+    ${r.filter((x) => x.next_geteilt).map((x) => `<div class="hinweis" style="display:block"><p style="margin:0 0 10px"><b>${esc(x.name || x.muster)}:</b> ${x.next_geteilt === 1 ? "1 Eintrag aus Next zählt" : `${x.next_geteilt} Einträge aus Next zählen`} nur anteilig, obwohl dort meist schon dein eigener Betrag steht.</p><button class="knopf zweit" data-next="${x.id}" style="width:100%">Wieder voll zählen</button></div>`).join("")}`);
+  $$("[data-next]").forEach((b) => (b.onclick = async () => {
+    const { anzahl } = await api(`anteile/${b.dataset.next}/next_voll`, { method: "POST" });
+    S._zweiJahre = S._zehnJahre = null; toast(`${anzahl} ${anzahl === 1 ? "Eintrag zählt" : "Einträge zählen"} wieder voll`); await metaLaden(); anteileAnsicht();
+  }));
   $$("[data-a]").forEach((b) => (b.onclick = async () => {
     const zurueck = confirm("Sollen auch die bisherigen Einträge dieses Händlers wieder mit dem vollen Betrag zählen?\n\nOK = ja, Abbrechen = nur künftige Einträge");
     await api(`anteile/${b.dataset.a}?rueckwirkend=${zurueck}`, { method: "DELETE" }); toast("Eigenanteil entfernt"); anteileAnsicht();

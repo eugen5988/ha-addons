@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.88.1
+
+- Eigenanteil: Eine Regel ändert Einträge aus Next nie mehr, dort steht schon der eigene Betrag
+- Eigenanteil: „Auch frühere Einträge umstellen“ fragt jetzt nach, bevor vergangene Monate geändert werden
+- Eigenanteil: Nachgeholte Umsätze aus der Zeit vor der Regel zählen voll
+- Eigenanteile (unter Mehr): Wurden Einträge aus Next mit umgestellt, lassen sie sich dort wieder auf den vollen Betrag setzen, die Regel bleibt
+
 ## 1.88.0
 
 - PayPal: Bei Abbuchungen vom Bankkonto liest die App jetzt den Händler aus dem Verwendungszweck (zum Beispiel Netflix). Damit geht dort auch „Künftig genauso einordnen“, je Händler getrennt

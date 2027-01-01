@@ -105,4 +105,31 @@ with TestClient(app) as c:
     rid = c.get("/api/anteile", headers=H).json()[0]["id"]
     pruef("API: Regel loeschen", c.delete(f"/api/anteile/{rid}?rueckwirkend=true", headers=H).json()["ok"])
 
+# Einträge aus Next: Regeln fassen sie nie an
+db.x("DELETE FROM eintraege"); db.x("DELETE FROM anteil_regeln")
+wert = lambda i: round(db.q1("SELECT anteil FROM eintraege WHERE id=?", (i,))["anteil"] or -1, 3)  # noqa: E731
+n1, n2 = eintrag(6, None, "Musterflix", "2026-10-28T00:00:00", "next"), eintrag(6, None, "Musterflix", "2026-11-28T00:00:00", "next")
+b1 = eintrag(18, "PayPal *Musterflix.com", "Musterflix", "2026-11-29T00:00:00", "bank")
+b2 = eintrag(18, "PayPal *Musterflix.com", "Musterflix", "2026-12-29T00:00:00", "bank")
+anteile.neue_anwenden()
+with TestClient(app) as c:
+    setzen = lambda i, **k: c.put(f"/api/eintraege/{i}", headers=H, json={"anteil_text": "1/3", **k})  # noqa: E731
+    setzen(b2)
+    pruef("Ohne Haken: nur dieser Eintrag", [wert(i) for i in (n1, n2, b1, b2)] == [1, 1, 1, .333])
+    setzen(b2, anteil_regel=True)
+    pruef("Mit Regel: frühere unverändert", [wert(i) for i in (n1, n2, b1, b2)] == [1, 1, 1, .333])
+    spaet, frueh = eintrag(18, "PayPal *Musterflix.com", "Musterflix", "2027-01-29T00:00:00", "bank"), eintrag(18, "PayPal *Musterflix.com", "Musterflix", "2026-08-29T00:00:00", "bank")
+    n3 = eintrag(6, None, "Musterflix", "2027-01-28T00:00:00", "next")
+    anteile.neue_anwenden()
+    pruef("Künftige anteilig, nachgeholte von früher und neu eingelesene aus Next voll", [wert(i) for i in (spaet, frueh, n3)] == [.333, 1, 1])
+    setzen(b2, anteil_regel=True, anteil_rueckwirkend=True)
+    pruef("Rückwirkend: frühere ja, Next nie", [wert(i) for i in (n1, n2, n3, b1, frueh)] == [1, 1, 1, .333, .333])
+    # Reparatur für Einträge, die eine ältere Version umgestellt hat
+    db.x("UPDATE eintraege SET anteil=1.0/3 WHERE id IN (?,?)", (n1, n2))
+    r = c.get("/api/anteile", headers=H).json()[0]
+    pruef("Betroffene werden gezählt", r["next_geteilt"] == 2)
+    pruef("Wieder voll, Regel und übrige Einträge bleiben", c.post(f"/api/anteile/{r['id']}/next_voll", headers=H).json()["anzahl"] == 2
+          and [wert(i) for i in (n1, n2, b2)] == [1, 1, .333] and len(c.get("/api/anteile", headers=H).json()) == 1)
+    setzen(n1)
+    pruef("Von Hand am Next-Eintrag selbst geht weiter", wert(n1) == .333)
 print("ALLE TESTS OK")

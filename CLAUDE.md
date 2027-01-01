@@ -29,7 +29,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
 - Einnahmen: Kategorien mit `kategorien.einnahme=1` (Betrag negativ gespeichert), Erkennung von Gutschriften über
   `kategorien.begriffe` (`kategorisierung.einnahme_kategorie`); alle Ausgaben-Summen schließen sie über
   `auswertung.OHNE_AUSGEBLENDETE` aus, `/api/einnahmen` liefert sie getrennt
-- `anteile.py` – Eigenanteil je Eintrag (`eintraege.anteil`) und Regeln je Händler; Summen über `auswertung.BETRAG`
+- `anteile.py` – Eigenanteil je Eintrag (`eintraege.anteil`) und Regeln je Händler; Summen über `auswertung.BETRAG`.
+  Regeln gelten ab `anteil_regeln.ab` und nie für `quelle='next'` (`OHNE_NEXT`, dort steht schon der eigene Betrag)
 - Anteil aus HA: `anteil_regeln.art='ha'` mit `ha_entitaeten` (Summe) und `ab`; `anteile.ha_lesen_und_merken` (Sensor-Schleife)
   speichert je Regel den Wert als Vormonat in `ha_monatswerte`, `ha_anwenden` setzt `eintraege.anteil` + `anteil_info`
   („HA JJJJ-MM: Wert“) für Buchungen im Folgemonat; Handänderung löscht `anteil_info`. Core-Zugriff `anteile._core_get`
