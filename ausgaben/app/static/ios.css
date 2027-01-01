@@ -225,6 +225,10 @@ html.ios .summenzeile { font-size: 13px; margin: 6px 16px 0; }
 html.ios .summenzeile > :first-child { flex: none; }
 html.ios .summenzeile > :last-child { text-align: right; }
 html.ios .massen-knopf { font-size: 15px; font-weight: 400; margin-right: 16px; }
+html.ios .such-aktionen #sv-knopf { margin-left: 16px; }
+html.ios .sv { margin: 4px 0 22px; }
+html.ios .sv .segment { flex: none; }
+html.ios .sv .segment button { flex: none; overflow: visible; padding: 0 14px; font-size: 14px; }
 html.ios :is(.vorschlagsliste, .such-vorschlaege .vorschlagsliste) { border-radius: 24px; margin-top: 8px; }
 html.ios .such-vorschlaege { padding: 0; left: 16px; right: 16px; }
 html.ios .such-vorschlaege .vorschlagsliste { border: 0; padding: 6px; background: var(--glas-dicht); -webkit-backdrop-filter: var(--glas-filter); backdrop-filter: var(--glas-filter);

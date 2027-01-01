@@ -198,6 +198,18 @@ def zeitreihe(p, einheit):
         f"GROUP BY periode ORDER BY periode", args)
 
 
+def suchverlauf(p, einheit="monat"):
+    """Treffer der Einträge-Liste je Monat (oder Tag): dieselben Filter und dieselbe Rechnung wie dort, also auch mit
+    ausgeblendeten Kategorien; Einnahmen getrennt (positiv)."""
+    where, args = filter_sql(p)
+    gruppe = {"tag": "date(e.datum)", "monat": "strftime('%Y-%m', e.datum)"}[einheit]
+    return db.q(
+        f"SELECT {gruppe} periode, ROUND(SUM(CASE WHEN {NUR_EINNAHMEN} THEN 0 ELSE {BETRAG} END),2) ausgaben, "
+        f"ROUND(SUM(CASE WHEN {NUR_EINNAHMEN} THEN -COALESCE(e.betrag_eur,0) ELSE 0 END),2) einnahmen, "
+        f"COUNT(*) anzahl, SUM(CASE WHEN {NUR_EINNAHMEN} THEN 1 ELSE 0 END) anzahl_ein "
+        f"FROM eintraege e LEFT JOIN kategorien k ON k.id=e.kategorie_id WHERE {where} GROUP BY periode ORDER BY periode", args)
+
+
 def einnahmen(von, bis, einheit="monat"):
     """Einnahmen im Zeitraum: Summe, je Kategorie und je Monat/Jahr (positiv gerechnet)."""
     gruppe = {"monat": "strftime('%Y-%m', e.datum)", "jahr": "strftime('%Y', e.datum)"}[einheit]

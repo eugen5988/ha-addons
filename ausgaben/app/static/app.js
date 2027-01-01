@@ -614,7 +614,7 @@ function balken(daten, opt = {}) {
   daten.forEach((d, i) => {
     const x = i * slot + (slot - breite) / 2, hoehe = Math.max(d.wert > 0 ? 2 : 1.5, h - unten - y(d.wert));
     svg += `<rect class="bar ${d.wert > 0 ? "" : "leer"} ${d.aktiv ? "aktiv" : ""}" data-i="${i}" x="${x.toFixed(1)}" y="${(h - unten - hoehe).toFixed(1)}" width="${breite.toFixed(1)}" height="${hoehe.toFixed(1)}" rx="${Math.min(4, breite / 3).toFixed(1)}"><title>${esc(d.label)}: ${(opt.format || geld)(d.wert)}</title></rect>`;
-    if (i % jedes === 0) svg += `<text x="${(i * slot + slot / 2).toFixed(1)}" y="${h - 4}" text-anchor="middle">${esc(d.kurz ?? d.label)}</text>`;
+    if (i % jedes === (opt.versatz || 0) % jedes) svg += `<text x="${(i * slot + slot / 2).toFixed(1)}" y="${h - 4}" text-anchor="middle">${esc(d.kurz ?? d.label)}</text>`;
   });
   if (mittel > 0 && n > 2) svg += `<line class="mittel" x1="0" x2="${b}" y1="${y(mittel).toFixed(1)}" y2="${y(mittel).toFixed(1)}"/>`;
   svg += "</svg>";
@@ -1187,13 +1187,14 @@ async function eintraegeAnsicht() {
         <button class="chip ${s.herkunft ? "aktiv" : ""}" id="f-herkunft">${s.herkunft ? esc(HERKUNFT.find((h) => h[0] === s.herkunft)?.[1] || "Herkunft") : "Herkunft"} ▾</button>
       </div>
       <div class="summenzeile"><span id="anzahl"></span><span id="summe" class="zahl"></span></div>
-      <button class="massen-knopf" id="massen" hidden></button>
+      <div class="such-aktionen"><button class="massen-knopf" id="sv-knopf" hidden></button><button class="massen-knopf" id="massen" hidden></button></div>
       <div class="offline-hinweis" id="offline-hinweis" hidden></div>
     </div>
+    <div id="such-verlauf" hidden></div>
     <div id="liste"></div>
     <div style="text-align:center;margin:16px 0"><button class="knopf zweit" id="mehr-laden" hidden>Weitere laden</button></div>`;
   let timer;
-  $("#q").oninput = (ev) => { $("#q-weg").hidden = !ev.target.value; clearTimeout(timer); timer = setTimeout(() => { s.q = ev.target.value; listeNeu(); }, 250); suchVorschlaege(); };
+  $("#q").oninput = (ev) => { $("#q-weg").hidden = !ev.target.value; clearTimeout(timer); timer = setTimeout(() => { s.q = ev.target.value; svLoesen(); listeNeu(); }, 250); suchVorschlaege(); };
   $("#q").addEventListener("focus", () => suchVorschlaege());
   $("#q").addEventListener("blur", () => setTimeout(() => { const v = $("#such-vorschlaege"); if (v) v.hidden = true; }, 150));
   $("#q").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { $("#such-vorschlaege").hidden = true; ev.target.blur(); } });
@@ -1202,7 +1203,7 @@ async function eintraegeAnsicht() {
     ev.preventDefault();
     clearTimeout(timer);
     $("#q").value = ""; $("#q-weg").hidden = true;
-    const warAktiv = !!s.q; s.q = "";
+    const warAktiv = !!s.q; s.q = ""; svLoesen();
     if (warAktiv) eintraegeAnsicht().then(() => $("#q")?.focus()); else $("#q").focus();
   });
   $("#f-pruefen").onclick = () => { s.pruefen = !s.pruefen; eintraegeAnsicht(); };
@@ -1213,7 +1214,7 @@ async function eintraegeAnsicht() {
   $("#f-sort").onclick = () => sortierungWaehlen();
   $("#f-reset")?.addEventListener("click", () => { Object.assign(s, { q: "", kategorie: "", konto: "", herkunft: "", pruefen: false, offen: false, von: "", bis: "" }); eintraegeAnsicht(); });
   $("#f-kat").onclick = () => kategorieFilterWaehlen();
-  $("#export")?.addEventListener("click", () => exportSheet({ ...s }));
+  $("#export")?.addEventListener("click", () => exportSheet({ ...s, wahl: "" }));
   $("#waehlen").onclick = () => (S.auswahl ? auswahlBeenden() : auswahlStarten());
   $("#mehr-laden").onclick = () => listeLaden();
   (s.offen ? $("#f-offen") : null)?.scrollIntoView({ inline: "center", block: "nearest" });
@@ -1484,6 +1485,7 @@ async function listeLaden() {
     if (!e.offline) throw e;
     r = await offlineListe(s, S.liste.offset);
   }
+  const anfang = !S.liste.offset;
   const hinweis = $("#offline-hinweis");
   if (hinweis) {
     hinweis.hidden = !r.offline;
@@ -1505,9 +1507,152 @@ async function listeLaden() {
   const massen = $("#massen");
   if (massen) {
     massen.hidden = !gefiltert || !r.anzahl || !!r.offline || !!S.auswahl;
-    massen.textContent = `Kategorie für ${r.anzahl === 1 ? "diesen Eintrag" : `alle ${r.anzahl.toLocaleString("de-DE")} Einträge`} ändern …`;
+    massen.textContent = `Kategorie ${r.anzahl === 1 ? "" : "für alle "}ändern …`;
     massen.onclick = () => massenKategorie(r.anzahl);
   }
+  if (anfang) suchVerlauf(r.anzahl);
+}
+// ---- Verlauf der Treffer, aufklappbar über der Liste. Ein angetippter Balken setzt den echten Filter „Zeitraum“ (damit
+// Summe, Markieren und Massenänderung dasselbe meinen); S.suche.wahl merkt sich den Balken und den Zeitraum davor.
+const SV_KEY = "ausgaben_suchverlauf", SV_MONATE = 24;
+let svNr = 0, svDaten = null, svEinheit = "monat";
+const svOffen = () => localStorage.getItem(SV_KEY) === "1";
+function svWahl() {
+  const s = S.suche;
+  if (s.wahl && (s.von !== s.wahl.von || s.bis !== s.wahl.bis)) s.wahl = null; // Zeitraum inzwischen anders gesetzt
+  return s.wahl || null;
+}
+function svLoesen() {
+  const w = svWahl();
+  if (w) Object.assign(S.suche, { von: w.altVon, bis: w.altBis, wahl: null });
+  const c = $("#f-zeit"), s = S.suche;
+  if (c) { c.classList.toggle("aktiv", !!(s.von || s.bis)); c.textContent = s.von || s.bis ? zeitText(s.von, s.bis) : "Zeitraum"; }
+}
+async function suchVerlauf(anzahl) {
+  const nr = ++svNr, knopf = $("#sv-knopf"), box = $("#such-verlauf"), s = S.suche, wahl = svWahl();
+  if (!knopf || !box) return;
+  knopf.hidden = !filterAktiv() || (!anzahl && !wahl) || !!S.auswahl;
+  knopf.textContent = svOffen() ? "Verlauf ▴" : "Verlauf ▾";
+  knopf.setAttribute("aria-expanded", String(svOffen()));
+  knopf.onclick = () => {
+    const auf = !svOffen();
+    try { localStorage.setItem(SV_KEY, auf ? "1" : "0"); } catch (_) { /* egal */ }
+    if (!auf && svWahl()) { svLoesen(); listeNeu(); } else suchVerlauf(S.liste.anzahl);
+  };
+  if (knopf.hidden || !svOffen()) { box.hidden = true; box.innerHTML = ""; return; }
+  const filter = { ...listenFilter(), von: wahl ? wahl.altVon : s.von, bis: wahl ? wahl.altBis : s.bis };
+  const such = sucheZerlegen(s.q);
+  const von = [filter.von, such.von].filter(Boolean).sort().at(-1), bis = [filter.bis, such.bis].filter(Boolean).sort()[0];
+  const tage = !!von && (ausIso(bis || isoTag(new Date())) - ausIso(von)) / 864e5 <= 62;
+  box.hidden = false; box.style.opacity = box.innerHTML ? ".5" : "";
+  let reihe, teil = false;
+  try { reihe = await api("auswertung/suchverlauf?" + qs({ ...filter, einheit: tage ? "tag" : "monat" })); }
+  catch (e) {
+    try {
+      if (!e.offline) throw e;
+      const b = await api(BESTAND_URL), map = new Map();
+      teil = b.anzahl > BESTAND_MAX;
+      for (const x of offlineFiltern(b.eintraege || [], { ...filter, sortierung: "" }).liste) {
+        const p = x.datum.slice(0, tage ? 10 : 7), ein = !!kat(x.kategorie_id)?.einnahme;
+        const z = map.get(p) || { periode: p, ausgaben: 0, einnahmen: 0, anzahl: 0, anzahl_ein: 0 };
+        z.anzahl++; if (ein) { z.einnahmen -= x.betrag_eur || 0; z.anzahl_ein++; } else z.ausgaben += eigen(x);
+        map.set(p, z);
+      }
+      reihe = [...map.values()].sort((a, c) => (a.periode < c.periode ? -1 : 1));
+    } catch (err) { if (nr === svNr && box.isConnected) { box.style.opacity = ""; box.innerHTML = `<div class="block leise">${esc(err.message)}</div>`; } return; }
+  }
+  if (nr !== svNr || !box.isConnected) return; // inzwischen weitergetippt
+  box.style.opacity = "";
+  // Nur Einnahmen gefunden (z. B. „Gehalt“): dann zeigen die Balken diese, sonst immer die Ausgaben
+  const nurEin = reihe.length > 0 && reihe.every((r) => r.anzahl === r.anzahl_ein);
+  svDaten = { tage, von, bis, teil, nurEin, auchEin: !nurEin && reihe.some((r) => r.anzahl_ein),
+    map: new Map(reihe.map((r) => [r.periode, nurEin ? { wert: r.einnahmen, n: r.anzahl } : { wert: r.ausgaben, n: r.anzahl - r.anzahl_ein }])) };
+  svZeichnen();
+}
+function svZeichnen() {
+  const box = $("#such-verlauf"), d = svDaten, heute = new Date(), perioden = [...d.map.keys()];
+  if (!perioden.length) { box.hidden = true; return; }
+  const iso = (x) => isoTag(x).slice(0, 7), monat = (k) => ausIso(k + "-01"), plus = (x, n) => new Date(x.getFullYear(), x.getMonth() + n, 1);
+  const wert = (k) => d.map.get(k) || { wert: 0, n: 0 };
+  const jahreMoeglich = !d.tage && perioden[0].slice(0, 4) !== (d.bis || isoTag(heute)).slice(0, 4);
+  const e = d.tage ? "tag" : jahreMoeglich && svEinheit === "jahr" ? "jahr" : "monat";
+  const daten = []; let titel, gekuerzt = false;
+  if (e === "tag") {
+    for (let t = ausIso(d.von), ende = ausIso(d.bis || isoTag(heute)); t <= ende; t = tagPlus(t, 1)) { const k = isoTag(t); daten.push({ schluessel: k, von: k, bis: k, label: tagLabel(k), kurz: String(t.getDate()), ...wert(k) }); }
+    titel = "Je Tag";
+  } else if (e === "jahr") {
+    const ende = Math.max(+perioden.at(-1).slice(0, 4), +(d.bis || isoTag(heute)).slice(0, 4));
+    for (let j = +perioden[0].slice(0, 4); j <= ende; j++) {
+      const x = perioden.filter((p) => +p.slice(0, 4) === j).map(wert);
+      daten.push({ schluessel: String(j), von: `${j}-01-01`, bis: `${j}-12-31`, label: String(j), kurz: String(j), wert: x.reduce((a, b) => a + b.wert, 0), n: x.reduce((a, b) => a + b.n, 0) });
+    }
+    titel = "Je Jahr";
+  } else {
+    const letzter = [d.bis ? d.bis.slice(0, 7) : iso(heute), perioden.at(-1)].sort().at(-1), ende = monat(letzter);
+    let a = monat(d.von ? d.von.slice(0, 7) : perioden[0]);
+    if (a < plus(ende, 1 - SV_MONATE)) { a = plus(ende, 1 - SV_MONATE); gekuerzt = perioden[0] < iso(a); }
+    if (!d.von && a > plus(ende, -5)) a = plus(ende, -5); // wenige Treffer: trotzdem ein halbes Jahr zeigen
+    for (; a <= ende; a = plus(a, 1)) {
+      const k = iso(a);
+      daten.push({ schluessel: k, von: k + "-01", bis: isoTag(tagPlus(plus(a, 1), -1)), label: `${MONATE[a.getMonth()]} ${a.getFullYear()}`, kurz: a.getMonth() === 0 ? "'" + String(a.getFullYear()).slice(2) : MON_KURZ[a.getMonth()], ...wert(k) });
+    }
+    titel = gekuerzt ? `Letzte ${SV_MONATE} Monate` : "Je Monat";
+  }
+  const wahl = svWahl(), i = wahl ? daten.findIndex((x) => x.von === wahl.von && x.bis === wahl.bis) : -1;
+  if (i >= 0) daten[i].aktiv = true;
+  const { svg } = balken(daten, { hoehe: 160, titel: "Verlauf der Treffer", maxLabels: 8, versatz: e === "monat" ? Math.max(0, daten.findIndex((x) => x.schluessel.endsWith("-01"))) : 0 });
+  // Kennzahlen über alle Treffer, nicht nur die gezeichneten Monate
+  const alle = [...d.map.values()].filter((x) => x.n), summe = alle.reduce((a, x) => a + x.wert, 0), n = alle.reduce((a, x) => a + x.n, 0);
+  const kachel = (name, w, farbe = "") => `<div><span class="leise">${name}</span><b class="zahl" ${farbe ? `style="color:var(--${farbe})"` : ""}>${w}</b></div>`;
+  let dritte, fuss = "";
+  const fenster = (ab) => Array.from({ length: 12 }, (_, m) => wert(iso(plus(heute, ab + m))).wert).reduce((a, b) => a + b, 0);
+  const neu = d.tage ? 0 : fenster(-12), alt = d.tage ? 0 : fenster(-24);
+  if (!d.tage && !d.von && !d.bis && !d.teil && perioden[0] <= iso(plus(heute, -24)) && alt > 0 && neu > 0) {
+    const p = Math.round((neu / alt - 1) * 100);
+    dritte = kachel("12 Monate", `${p > 0 ? "+" : p < 0 ? "−" : "±"}${Math.abs(p).toLocaleString("de-DE")} %`, p === 0 ? "" : (p > 0) === d.nurEin ? "gutschrift" : "pruefen");
+    fuss = `Letzte 12 volle Monate ${geld(neu)}, die 12 davor ${geld(alt)}.`;
+  } else {
+    const hoch = daten.reduce((m, x) => (x.wert > m.wert ? x : m), { wert: 0 });
+    dritte = kachel(e === "tag" ? "Höchster Tag" : e === "jahr" ? "Höchstes Jahr" : "Höchster Monat", hoch.wert ? geld(hoch.wert) : "–");
+  }
+  const ohne = d.tage ? daten.some((x) => !x.n) : alle.length < (monat(perioden.at(-1)).getFullYear() - monat(perioden[0]).getFullYear()) * 12 + monat(perioden.at(-1)).getMonth() - monat(perioden[0]).getMonth() + 1;
+  if (ohne) fuss += ` ${d.tage ? "Tage" : "Monate"} ohne Treffer zählen im Ø nicht mit.`;
+  if (d.auchEin) fuss += " Einnahmen sind nicht im Diagramm.";
+  if (d.teil) fuss += ` Offline: nur die letzten ${BESTAND_MAX.toLocaleString("de-DE")} Einträge.`;
+  const a = i >= 0 ? daten[i] : null;
+  box.innerHTML = `<div class="block sv">
+    <div class="kd-titel"><span>${titel}</span>${jahreMoeglich ? `<div class="segment">${[["monat", "Monate"], ["jahr", "Jahre"]].map(([w, t]) => `<button data-sv="${w}" class="${w === e ? "aktiv" : ""}">${t}</button>`).join("")}</div>` : ""}</div>
+    ${svg}
+    <div class="diagramm-info">${a ? `<span>${esc(a.label)}: <b class="zahl">${geld(a.wert)}</b> · ${a.n.toLocaleString("de-DE")} ${a.n === 1 ? "Eintrag" : "Einträge"}</span><button class="knopf zweit klein" id="sv-alle">Alle zeigen</button>` : "Balken antippen: Liste zeigt nur diesen Zeitraum"}</div>
+    <div class="ein-vergleich">${kachel(d.tage ? "Ø je Tag" : "Ø je Monat", geld(summe / Math.max(1, alle.length)))}${kachel("Ø je Eintrag", geld(summe / Math.max(1, n)))}${dritte}</div>
+    ${fuss ? `<div class="leise sv-fuss">${fuss.trim()}</div>` : ""}</div>`;
+  const neuFiltern = () => { const l = $("#liste"); l.style.minHeight = `${l.offsetHeight}px`; listeNeu().finally(() => (l.style.minHeight = "")); }; // Seite bleibt an ihrem Platz
+  const waehlen = (x) => {
+    const schon = svWahl(), s = S.suche;
+    if (!x || (schon && schon.von === x.von && schon.bis === x.bis)) svLoesen();
+    else {
+      const altVon = schon ? schon.altVon : s.von, altBis = schon ? schon.altBis : s.bis;
+      // nie über den vorher gesetzten Zeitraum hinaus
+      const v = altVon && altVon > x.von ? altVon : x.von, b = altBis && altBis < x.bis ? altBis : x.bis;
+      x.von = v; x.bis = b;
+      Object.assign(s, { von: v, bis: b, wahl: { von: v, bis: b, altVon, altBis } });
+      const c = $("#f-zeit"); c.classList.add("aktiv"); c.textContent = zeitText(v, b);
+    }
+    neuFiltern();
+  };
+  // Die ganze Spalte zählt, nicht nur der Balken: bei 24 Monaten ist er am iPhone sonst kaum zu treffen
+  const bild = $("svg", box), balkenListe = $$("rect.bar", bild);
+  bild.style.cursor = "pointer";
+  bild.onclick = (ev) => {
+    const naechster = balkenListe.map((r) => { const k = r.getBoundingClientRect(); return Math.abs(k.left + k.width / 2 - ev.clientX); });
+    const k = naechster.indexOf(Math.min(...naechster));
+    if (daten[k].n) waehlen(daten[k]);
+  };
+  $("#sv-alle")?.addEventListener("click", () => waehlen(null));
+  $$("[data-sv]", box).forEach((b) => (b.onclick = () => {
+    svEinheit = b.dataset.sv;
+    if (svWahl()) { svLoesen(); neuFiltern(); } else svZeichnen();
+  }));
 }
 // ---- Markieren (wie „Auswählen“ in iOS): einzelne Einträge oder alle Treffer, dann löschen oder Kategorie ändern
 // S.auswahl = { ids: Set, alle: bool, ausser: Set } – bei „alle“ zählen alle Treffer der Liste, auch nicht geladene
@@ -1520,7 +1665,7 @@ function auswahlStarten(id) {
   S.auswahl = { ids: new Set(id ? [id] : []), alle: false, ausser: new Set() };
   document.body.classList.add("markieren");
   if (wischOffen) wischSchliessen(wischOffen);
-  $("#waehlen").textContent = "Fertig"; $("#export")?.remove(); const m = $("#massen"); if (m) m.hidden = true;
+  $("#waehlen").textContent = "Fertig"; $("#export")?.remove(); for (const x of ["#massen", "#sv-knopf", "#such-verlauf"]) { const m = $(x); if (m) m.hidden = true; }
   auswahlZeigen();
 }
 function auswahlBeenden(neu = true) {

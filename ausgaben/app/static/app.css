@@ -707,6 +707,14 @@ html.mit-offline-leiste #ansicht { padding-bottom: calc(130px + var(--unten-leis
 
 /* Massenänderung unter der Summenzeile (Einträge mit Suche/Filter) */
 .massen-knopf { display: block; margin: 2px 4px 6px auto; padding: 4px 0; background: none; border: 0; color: var(--akzent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.such-aktionen { display: flex; flex-wrap: wrap; column-gap: 16px; }
+.such-aktionen #sv-knopf { margin-left: 4px; }
+.sv { margin: 6px 0 14px; }
+.sv > .kd-titel { align-items: center; margin-top: 0; }
+.sv .segment button { padding: 5px 12px; font-size: 13px; }
+.sv .diagramm-info { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 34px; }
+.sv .ein-vergleich { margin: 8px 0 0; align-items: end; }
+.sv-fuss { margin-top: 8px; font-size: 12.5px; }
 
 /* Haushaltsbilanz: Einnahmen als Linie über den Balken */
 .fv-diagramm .ein-linie { fill: none; stroke: var(--einnahme-linie); stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }

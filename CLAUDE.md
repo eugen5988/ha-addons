@@ -128,6 +128,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   gleiche Regeln offline in `sucheZerlegen` (`app.js`) – beide gleich halten
 - Durchsicht (`nachholenAnsicht`): Suche im Browser mit `sucheZerlegen` + `suchePasst` (auch von `offlineFiltern` genutzt). Mit Suchtext
   entscheidet der Knopf nur über die Treffer, nie über ausgeblendete Umsätze; `S.nach` hält Auswahl/Änderungen bis zur Entscheidung
+- Verlauf der Treffer (`suchVerlauf`/`svZeichnen` in `app.js`, `auswertung.suchverlauf`): gleiche Filter und Summen wie die Liste. Balken antippen setzt den echten
+  Filter „Zeitraum“ (`S.suche.wahl` merkt den vorherigen), damit Markieren und Massenänderung nur das Sichtbare treffen; lösen mit `svLoesen()`
 - Filter „Herkunft“: `auswertung.HERKUNFT` (hand/csv/bank/tr/next; CSV = `quelle='bank'` mit `quelle_ref LIKE 'datei%'`),
   offline `herkunftPasst` in `app.js` – beide gleich halten
 - Markieren: `S.auswahl` + `auswahlStarten/auswahlZeigen` in `app.js` (Leiste `#auswahl-leiste`, `body.markieren`);

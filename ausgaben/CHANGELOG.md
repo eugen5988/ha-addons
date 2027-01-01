@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.90.0
+
+- Einträge: „Verlauf ▾“ klappt bei jeder Suche und jedem Filter ein Diagramm über den Treffern auf, je Monat oder je Jahr
+- Balken antippen: Die Liste darunter zeigt nur diesen Zeitraum, noch einmal antippen zeigt wieder alle Treffer
+- Dazu der Durchschnitt je Monat und je Eintrag und die Veränderung der letzten 12 Monate gegenüber den 12 davor
+
 ## 1.89.1
 
 - Aufteilen: Oben links geht es jetzt zurück zum Eintrag statt ganz heraus. Noch nicht gesicherte Änderungen am Eintrag bleiben dabei stehen

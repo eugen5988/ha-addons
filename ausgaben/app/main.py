@@ -622,6 +622,12 @@ def zeitreihe(request: Request):
     return auswertung.zeitreihe(p, einheit)
 
 
+@app.get("/api/auswertung/suchverlauf")
+def suchverlauf(request: Request):
+    p = dict(request.query_params)
+    return auswertung.suchverlauf(p, "tag" if p.get("einheit") == "tag" else "monat")
+
+
 def _begriffe(text):
     """Erkennungsbegriffe einer Einnahme-Kategorie: klein, Komma-getrennt, ohne Doppelte."""
     teile = [t.strip().lower() for t in str(text or "").replace(";", ",").replace("\n", ",").split(",")]

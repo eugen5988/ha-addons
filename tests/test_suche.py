@@ -86,4 +86,18 @@ with TestClient(app) as c:
     pruef("Vorschläge: Anzahl und letzter Betrag", (v[0]["n"], v[0]["letzter_betrag"]) == (6, 6))
     pruef("Vorschläge: Sonderzeichen", c.get("/api/vorschlaege", params={"q": "(Sim"}, headers=H).json()[0]["bezeichnung"] == "Zubehör (Sim-Set)")
 
+    # Verlauf der Treffer: gleiche Summen wie die Liste, Einnahmen getrennt
+    ein = db.q1("SELECT id FROM kategorien WHERE einnahme=1")["id"]
+    db.x("INSERT INTO kategorien(name, ausblenden) VALUES ('Verborgen', 1)")
+    verb = db.q1("SELECT id FROM kategorien WHERE name='Verborgen'")["id"]
+    for d, b, k, ant in [("2025-01-05", 30, kat, None), ("2025-01-20", 10, kat, 0.5), ("2025-03-02", 20, verb, None), ("2025-03-03", -100, ein, None)]:
+        db.x("INSERT INTO eintraege(datum, betrag, waehrung, betrag_eur, kategorie_id, bezeichnung, anteil) "
+             "VALUES (?, ?, 'EUR', ?, ?, 'Stromtest', ?)", (d + "T10:00:00", b, b, k, ant))
+    sv = lambda **p: c.get("/api/auswertung/suchverlauf", params={"q": "Stromtest", **p}, headers=H).json()
+    r, l = sv(), c.get("/api/eintraege", params={"q": "Stromtest"}, headers=H).json()
+    pruef("Verlauf je Monat", [(x["periode"], x["ausgaben"], x["einnahmen"], x["anzahl"], x["anzahl_ein"]) for x in r] ==
+          [("2025-01", 35, 0, 2, 0), ("2025-03", 20, 100, 2, 1)])
+    pruef("Verlauf und Liste gleich", (sum(x["ausgaben"] for x in r), sum(x["einnahmen"] for x in r)) == (l["summe"], l["einnahmen"]))
+    pruef("Verlauf je Tag und mit Zeitraum", [x["periode"] for x in sv(einheit="tag", von="2025-01-06", bis="2025-03-02")] == ["2025-01-20", "2025-03-02"])
+
 print("Alle Such-Tests bestanden")
