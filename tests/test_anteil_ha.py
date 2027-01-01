@@ -35,6 +35,9 @@ def core_get(pfad):
 
 
 anteile._core_get = core_get
+# In den ersten 15 Minuten eines Monats liest die App absichtlich nichts – der Test soll auch dann laufen
+_lesen = anteile.ha_lesen_und_merken
+anteile.ha_lesen_und_merken = lambda jetzt=None: _lesen(jetzt or datetime.now().replace(hour=12))
 heute = datetime.now()
 monat_jetzt = heute.strftime("%Y-%m")
 vormonat = anteile.vormonat(heute.date())
