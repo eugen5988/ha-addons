@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.88.0
+
+- PayPal: Bei Abbuchungen vom Bankkonto liest die App jetzt den Händler aus dem Verwendungszweck (zum Beispiel Netflix). Damit geht dort auch „Künftig genauso einordnen“, je Händler getrennt
+- PayPal: Vorhandene Einträge werden einmalig dem richtigen Händler zugeordnet, Kategorie und Name bleiben unverändert
+
 ## 1.87.1
 
 - App-Wechsel: Wer aus einer anderen App zurückkommt, bleibt auf der geöffneten Unterseite, auch an derselben Stelle. Bisher sprang die App oft auf „Mehr“ zurück

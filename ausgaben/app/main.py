@@ -116,6 +116,7 @@ async def lebenszyklus(_app):
     logos.schema_anlegen()
     ueberweisung.schema_anlegen()
     umbuchung.bestand_bereinigen()
+    kategorisierung.paypal_bestand()
     logos.im_hintergrund()
     fints_sync.nach_abruf = _nach_bankabruf
     tr_sync.nach_abruf = _nach_bankabruf
@@ -284,6 +285,8 @@ def eintraege(request: Request):
     muster = kategorisierung.mehrdeutige_muster()
     for z in zeilen:  # mehrdeutige Händler (PayPal & Co.) werden nicht gelernt: Häkchen dann ausblenden
         z["mehrdeutig"] = bool(z.get("haendler_roh")) and kategorisierung.ist_mehrdeutig(z["haendler_roh"], muster)
+        if z["mehrdeutig"] and kategorisierung.von_hand_merkbar(z["haendler_roh"]):
+            z.update(mehrdeutig=False, regel_von_hand=True)  # Schalter da, geht aber nicht von selbst an
     return {"eintraege": zeilen, "summe": round(summe["s"], 2), "anzahl": summe["n"] + ein["n"],
             "einnahmen": round(ein["s"], 2)}
 

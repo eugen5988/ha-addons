@@ -21,6 +21,8 @@ Der Nutzer spricht Deutsch; Oberfläche, Texte, Commit-Nachrichten und Changelog
   (Ingress-IP frei, sonst Token)
 - `db.py` – SQLite-Schema und Hilfsfunktionen (`q`, `q1`, `x`, `einstellung`, `setze_einstellung`)
 - `kategorisierung.py` – Regel → Verlauf → Claude; `frage_claude`
+- PayPal-Lastschriften: `kategorisierung.paypal_ziel` macht aus Gegenpartei + Zweck „PayPal *Händler“ (`eintraege.haendler_roh`, wie bei Kartenzahlungen); `u["gegenpartei"]`
+  bleibt der Text der Bank (daraus entsteht `ref`)
 - `beleg.py` – Kassenbon-Scan (Claude Vision)
 - `tls.py` – eigene CA und Serverzertifikat (Port 8443), lernt aufgerufene Adressen
 - `static/sw.js` – Service Worker (Offline-Start, letzte API-Antworten); Warteschlange für Offline-Einträge in `app.js`

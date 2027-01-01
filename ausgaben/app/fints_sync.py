@@ -1071,7 +1071,7 @@ def _art(u, eigene, begriffe):
         return "einnahme"
     if any(b and b in text for b in begriffe):
         return "umbuchung"
-    if u["betrag_konto"] < 0 and umbuchung.ist_eigenes_konto(u["gegenpartei"]):
+    if u["betrag_konto"] < 0 and any(umbuchung.ist_eigenes_konto(n) for n in {u["gegenpartei"], kategorisierung.paypal_ziel(u["gegenpartei"], u["zweck"])}):
         return "umbuchung"
     if u["betrag_konto"] < 0 and kategorisierung.bargeld_ignorieren() and \
             kategorisierung.ist_bargeldabhebung("", u["buchungstext"], u["zweck"], u["gegenpartei"]):
@@ -1184,7 +1184,7 @@ def _haendler(u):
     name = u["gegenpartei"]
     if not name:
         name = re.split(r"\s{2,}|/|//", u["zweck"])[0][:60]
-    return name.strip() or u["buchungstext"] or "Bankumsatz"
+    return kategorisierung.paypal_ziel(name.strip(), u["zweck"]) or u["buchungstext"] or "Bankumsatz"
 
 
 def _laufend_speichern(bank, roh, von):
@@ -1443,13 +1443,13 @@ def nachholen_uebernehmen(eintraege):
             "notiz, konto_id, quelle, quelle_ref, haendler_roh, pruefen, kategorisiert_durch, erstellt, geaendert) "
             "VALUES (?,?,?,?,?,?,?,?,?,'bank',?,?,?,?,?,?)",
             (e["datum"], e["betrag"], e["waehrung"], e["kurs"], e["betrag_eur"], kat, bez, (n["zweck"] or "")[:160],
-             n["konto_id"], n["ref"], n["gegenpartei"] or bez, 0 if kat else 1,
+             n["konto_id"], n["ref"], kategorisierung.paypal_ziel(n["gegenpartei"], n["zweck"]) or bez, 0 if kat else 1,
              "nutzer" if wunsch.get("kategorie_id") else n["kategorisiert_durch"], jetzt, jetzt))
         db.x("UPDATE bank_nachholen SET status='uebernommen' WHERE id=?", (n["id"],))
         if anz:
             angelegt += 1
             if wunsch.get("kategorie_id") and wunsch.get("kategorie_id") != n["kategorie_id"]:
-                kategorisierung.lerne_aus_korrektur({"haendler_roh": n["gegenpartei"], "kategorie_id": kat,
+                kategorisierung.lerne_aus_korrektur({"haendler_roh": kategorisierung.paypal_ziel(n["gegenpartei"], n["zweck"]), "kategorie_id": kat,
                                                      "bezeichnung": bez})
     return angelegt
 

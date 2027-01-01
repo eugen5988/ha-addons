@@ -94,6 +94,45 @@ def ist_mehrdeutig(haendler_roh, muster_liste=None):
     return False
 
 
+_PP_KAUF = r"\s*".join("IhrEinkaufbei")  # Banken brechen den Zweck mitten im Wort um: „Ihr Ein kauf bei“
+_PP_ZIEL = re.compile(rf"PP\.\d+\.PP\W*(?P<vorn>.*?)[\s,;]*(?:{_PP_KAUF}\s*(?P<hinten>.*))?$", re.I | re.S)
+_PP_ENDE = re.compile(r"\s{2,}|\b(?:EREF|MREF|CRED|KREF|SVWZ|ABWA|End-to-End|Mandat|Referenz)\b", re.I)
+_PP_KEIN_HAENDLER = re.compile(r"guthaben|abbuchung|einzahlung|auszahlung|transfer|lastschrift", re.I)
+
+
+def paypal_ziel(haendler_roh, zweck):
+    """Lastschrift „PayPal Europe“: Der Händler steht nur im Zweck („…/PP.1234.PP/. Musterladen, Ihr Einkauf bei Musterladen“).
+    → „PayPal *Musterladen“, dieselbe Schreibweise wie bei Kartenzahlungen; so greifen Regeln, Verlauf und Eigenanteil je Händler.
+    Ohne erkennbaren Händler unverändert."""
+    roh = haendler_roh or ""
+    if "paypal" not in roh.lower() or "*" in roh:
+        return haendler_roh
+    m = _PP_ZIEL.search((zweck or "").strip()) or re.search(rf"(?P<vorn>){_PP_KAUF}\s*(?P<hinten>.+)$", zweck or "", re.I | re.S)
+    for name in (m["vorn"], m["hinten"]) if m else ():
+        name = _PP_ENDE.split((name or "").strip())[0].strip(" .,;/")[:60]
+        if normalisiere(name) and not _PP_KEIN_HAENDLER.search(name):
+            return f"PayPal *{name}"
+    return haendler_roh
+
+
+def paypal_bestand():
+    """Einmalig (1.88.0): vorhandene PayPal-Lastschriften nach ihrem Händler benennen, damit der Verlauf sie kennt."""
+    if db.einstellung("paypal_ziele"):
+        return
+    zeilen = db.q("SELECT id, haendler_roh, notiz FROM eintraege WHERE quelle='bank' AND haendler_roh LIKE '%paypal%'")
+    neu = [(n, z["id"]) for z in zeilen if (n := paypal_ziel(z["haendler_roh"], z["notiz"])) != z["haendler_roh"]]
+    db.transaktion(lambda c: c.executemany("UPDATE eintraege SET haendler_roh=? WHERE id=?", neu))
+    db.setze_einstellung("paypal_ziele", "1")
+    if neu:
+        log.info("%d PayPal-Einträge einem Händler zugeordnet", len(neu))
+
+
+def von_hand_merkbar(haendler_roh):
+    """„paypal!“ lässt jede PayPal-Zahlung prüfen. Steht der Händler fest, darf eine von Hand eingeschaltete Regel trotzdem gelten."""
+    return "paypal" in (haendler_roh or "").lower() and ist_mehrdeutig(haendler_roh) and \
+        not ist_mehrdeutig(haendler_roh, [m for m in mehrdeutige_muster() if not m.startswith("paypal")] + ["paypal"])
+
+
 def neutraler_name(haendler_roh):
     """Bezeichnung für mehrdeutige Händler: nur der Zahlungsdienst („PayPal“), kein geratener Zweck –
     der wahre Zweck steht erst nach dem Prüfen fest."""
@@ -197,7 +236,10 @@ def lerne_aus_korrektur(eintrag, ausdruecklich=False):
     """Nach einer Nutzerkorrektur Regel anlegen/aktualisieren (nicht fuer mehrdeutige Haendler und nicht, wenn das Merken fuer
     den Haendler abgeschaltet ist – ausser der Nutzer verlangt es ausdruecklich)."""
     roh = eintrag.get("haendler_roh")
-    if not roh or eintrag.get("kategorie_id") is None or ist_mehrdeutig(roh):
+    if not roh or eintrag.get("kategorie_id") is None:
+        return
+    von_hand = von_hand_merkbar(roh)
+    if ist_mehrdeutig(roh) and not (von_hand and ausdruecklich):
         return
     n = normalisiere(roh)
     if not n:
@@ -209,8 +251,8 @@ def lerne_aus_korrektur(eintrag, ausdruecklich=False):
     db.x(
         "INSERT INTO regeln(muster, kategorie_id, bezeichnung, quelle, geaendert) VALUES (?,?,?,?,?) "
         "ON CONFLICT(muster) DO UPDATE SET kategorie_id=excluded.kategorie_id, "
-        "bezeichnung=excluded.bezeichnung, geaendert=excluded.geaendert",
-        (n, eintrag["kategorie_id"], eintrag.get("bezeichnung"), "nutzer", db.jetzt_iso()),
+        "bezeichnung=excluded.bezeichnung, quelle=excluded.quelle, geaendert=excluded.geaendert",
+        (n, eintrag["kategorie_id"], eintrag.get("bezeichnung"), "von_hand" if von_hand else "nutzer", db.jetzt_iso()),
     )
 
 
@@ -405,6 +447,8 @@ def kategorisiere(neue):
         mehrdeutig = ist_mehrdeutig(roh)
         # Mehrdeutige Händler (PayPal & Co.) nie per Regel einordnen: dahinter stecken wechselnde Zwecke
         r = None if mehrdeutig else regel_fuer(roh)
+        if mehrdeutig and von_hand_merkbar(roh) and (h := _regel_suchen(normalisiere(roh))) and h["quelle"] == "von_hand":
+            r, mehrdeutig = regel_fuer(roh), False
         if r and not r["mehrdeutig"]:
             e.update(kategorie_id=r["kategorie_id"], bezeichnung=r["bezeichnung"] or roh,
                      kategorisiert_durch="regel", ki_sicherheit=1.0, pruefen=1 if mehrdeutig else 0)

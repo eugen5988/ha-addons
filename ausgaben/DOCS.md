@@ -92,7 +92,8 @@ Datenbank und in Backups.
 ## Kategorien
 
 Reihenfolge: gelernte Zuordnung → eigener Verlauf → Claude. Unsichere Fälle und mehrdeutige Händler
-(PayPal ohne Ziel, Amazon …) landen in **Prüfen**. Bestätigte Vorschläge werden zu Regeln, sodass
+(PayPal ohne Ziel, Amazon …) landen in **Prüfen**. Bei PayPal-Lastschriften liest die App den Händler aus dem
+Verwendungszweck („Ihr Einkauf bei …“), Zuordnungen gelten dann je Händler. Bestätigte Vorschläge werden zu Regeln, sodass
 Claude mit der Zeit seltener gefragt wird. Verbrauch und Kosten der KI stehen unter
 Mehr → KI-Kategorisierung.
 

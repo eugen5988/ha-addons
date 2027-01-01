@@ -2285,7 +2285,7 @@ function erfassen(e = null) {
     if (!box) return;
     const r = regelStand?.regel, name = $("#bezeichnung").value.trim();
     const geaendert = katId !== e.kategorie_id || name !== (e.bezeichnung || ""), passt = r?.kategorie_id === katId;
-    if (!regelBeruehrt) box.checked = !regelStand?.aus && (geaendert || (r ? passt : !!e.pruefen && !!regelStand));
+    if (!regelBeruehrt) box.checked = !regelStand?.aus && (e.regel_von_hand ? !!r && passt : geaendert || (r ? passt : !!e.pruefen && !!regelStand));
     const h = `„${esc(e.haendler_roh)}“`, regel = (kid, bez) => `${h} → ${esc(`${kat(kid)?.icon || ""} ${kat(kid)?.name || "?"}`.trim())}${bez ? `, „${esc(bez)}“` : ""}`;
     let text;
     if (box.checked) text = passt && !geaendert ? `Regel: ${regel(r.kategorie_id, r.bezeichnung)}` : `${r ? "Regel wird beim Sichern geändert" : "Neue Regel beim Sichern"}: ${regel(katId, name)}`;
